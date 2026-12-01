@@ -66,6 +66,7 @@ public sealed partial class ProjectConfig
         [ResourceTypes.Category(ResourceType.Sequence)] = "sequences",
         [ResourceTypes.Category(ResourceType.Song)] = "songs",
         [ResourceTypes.Category(ResourceType.Level)] = "levels",
+        [ResourceTypes.Category(ResourceType.Region)] = "regions",
     };
 
     /// <summary>Creates the standard config for a new project.</summary>
@@ -117,6 +118,16 @@ public sealed partial class ProjectConfig
         }
 
         Directories ??= StandardDirectories();
+
+        // Categories added after a project was created (e.g. regions) use their standard directory.
+        foreach ((string category, string directory) in StandardDirectories())
+        {
+            if (category != CodeCategory)
+            {
+                Directories.TryAdd(category, directory);
+            }
+        }
+
         if (!Directories.ContainsKey(CodeCategory))
         {
             throw new ProjectException($"{FileName}: the '{CodeCategory}' directory mapping is required.");
@@ -168,6 +179,7 @@ public static class ResourceTypes
         ResourceType.Sequence => "sequences",
         ResourceType.Song => "songs",
         ResourceType.Level => "levels",
+        ResourceType.Region => "regions",
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 
@@ -187,6 +199,7 @@ public static class ResourceTypes
         ResourceType.Font => ".font",
         ResourceType.Animation => ".anim",
         ResourceType.Level => ".level",
+        ResourceType.Region => ".region",
         ResourceType.Sample => ".wav",
         ResourceType.Wavetable => ".wavetable",
         ResourceType.Instrument => ".instrument",

@@ -15,7 +15,7 @@ namespace ZTX16Graphics;
 /// E eraser, F fill, I pipette, S select, Ctrl+C/X/V, Ctrl+Z/Y, Del clears, [ ] brush size, G grid, H/V flip,
 /// R rotate, Esc cancels, Ctrl+S save, Ctrl+O open. Host keys: F1 help, F2 Console, F3 code editor, F4 this editor.
 /// </remarks>
-public sealed class Editor : ICartridge
+public sealed partial class Editor : ICartridge
 {
     // Layers: 0 static background (panels, checkerboards), 1 pixels, 2 overlays and interface.
     private const int Back = 0, Pixels = 1, Ui = 2;
@@ -45,7 +45,7 @@ public sealed class Editor : ICartridge
     // Panels.
     private const int PanelNone = 0, PanelExplorer = 1, PanelPrompt = 2, PanelConfirm = 3, PanelPaletteMenu = 4, PanelColor = 5;
 
-    private static readonly string[] ToolbarLabels = { "OPEN", "SAVE", "SAVE AS", "IMPORT", "EXPORT" };
+    private static readonly string[] ToolbarLabels = { "NEW", "OPEN", "SAVE", "SAVE AS", "IMPORT", "EXPORT" };
     private static readonly string[] ToolNames = { "BRUSH", "ERASER", "FILL", "PIPETTE", "SELECT", "COPY", "PASTE", "FLIP H", "FLIP V", "ROTATE" };
     private static readonly string[] PaletteMenu = { "EDIT COLOR", "LOAD PALETTE", "SAVE PALETTE", "SAVE PALETTE AS" };
 
@@ -65,8 +65,8 @@ public sealed class Editor : ICartridge
 
     private readonly Image _image = new();
     private readonly Theme _theme = new();
-    private readonly int[] _toolbarX = new int[5];
-    private readonly int[] _toolbarWidth = new int[5];
+    private readonly int[] _toolbarX = new int[6];
+    private readonly int[] _toolbarWidth = new int[6];
     private byte[][] _icons = new byte[IconCount][];
     private bool _backgroundDirty = true;
 
@@ -158,6 +158,7 @@ public sealed class Editor : ICartridge
         }
 
         PollDialog();
+        AdvancePlayback();
         int mx = Input.MouseX, my = Input.MouseY;
 
         // Tooltips appear once the mouse rests on a control for a moment.
@@ -185,6 +186,12 @@ public sealed class Editor : ICartridge
 
     private void Keys()
     {
+        if (_creating)
+        {
+            NewFormKeys();
+            return;
+        }
+
         bool ctrl = Input.IsKeyDown(Key.LeftControl) || Input.IsKeyDown(Key.RightControl);
         bool shift = Input.IsKeyDown(Key.LeftShift) || Input.IsKeyDown(Key.RightShift);
         if (ctrl)
@@ -223,7 +230,7 @@ public sealed class Editor : ICartridge
                 }
                 else
                 {
-                    Save();
+                    SaveAll();
                 }
             }
 
@@ -287,6 +294,7 @@ public sealed class Editor : ICartridge
             _dragBar = 0;
             _dragTileX = -1;
             _selAnchorX = -1;
+            FinishRectDrag();
         }
 
         if (_dragBar != 0)
@@ -332,6 +340,11 @@ public sealed class Editor : ICartridge
                 }
             }
 
+            if (AssetViewMouse(tx, ty, leftPressed, left))
+            {
+                return;
+            }
+
             if (_pasting)
             {
                 if (leftPressed)
@@ -363,10 +376,34 @@ public sealed class Editor : ICartridge
             return;
         }
 
-        // Main screen.
+        // Main screen (the sprite preview in the sprite and animation modes).
+        if (SpriteView() && In(mx, my, MainX, MainY, MainWidth, MainHeight))
+        {
+            SpriteMainMouse(mx, my, leftPressed, wheel);
+            return;
+        }
+
         if (In(mx, my, MainX, MainY, MainWidth, MainHeight) || _painting || _selAnchorX >= 0)
         {
             MainMouse(mx, my, left, right, leftPressed, rightPressed, wheel);
+            return;
+        }
+
+        // Mode panel at the bottom: modes, the asset, and the mode's own tools.
+        if (In(mx, my, 0, 0, LeftWidth, ModePanelTop))
+        {
+            ModePanelMouse(mx, my, leftPressed, left, wheel);
+            return;
+        }
+
+        // The new-file form replaces the palette while creating.
+        if (_creating && In(mx, my, 0, PaletteY, LeftWidth, 26))
+        {
+            if (leftPressed)
+            {
+                NewFormMouse(mx, my);
+            }
+
             return;
         }
 
@@ -657,9 +694,9 @@ public sealed class Editor : ICartridge
         _backgroundDirty = true;
     }
 
-    private int MainRangeX() => Max(0, (_selTileWidth * 8) - (MainWidth / _zoom));
+    private int MainRangeX() => Max(0, ContentWidth() - (MainWidth / _zoom));
 
-    private int MainRangeY() => Max(0, (_selTileHeight * 8) - (MainHeight / _zoom));
+    private int MainRangeY() => Max(0, ContentHeight() - (MainHeight / _zoom));
 
     private bool MainScrollsX() => MainRangeX() > 0;
 
@@ -683,12 +720,21 @@ public sealed class Editor : ICartridge
         _selTileHeight = height;
         _hasSelection = false;
 
-        // Fit the region into the main screen (at least 2× zoom; scroll if it is larger).
-        int fit = Min(MainWidth / (width * 8), MainHeight / (height * 8));
-        _zoom = Clamp(fit, 2, 16);
-        _mainScrollX = 0;
-        _mainScrollY = 0;
-        _backgroundDirty = true;
+        if (_mode == ModeRegion && !_creating)
+        {
+            _assetModified = true;
+        }
+
+        // Fit the region into the main screen (at least 2× zoom; scroll if it is larger). The main screen of the
+        // sprite and animation modes shows the sprite instead and keeps its zoom.
+        if (!SpriteView())
+        {
+            int fit = Min(MainWidth / (width * 8), MainHeight / (height * 8));
+            _zoom = Clamp(fit, 2, 16);
+            _mainScrollX = 0;
+            _mainScrollY = 0;
+            _backgroundDirty = true;
+        }
 
         // Keep the region visible in the tilemap view.
         int px = _selTileX * 8, py = _selTileY * 8;
@@ -809,11 +855,12 @@ public sealed class Editor : ICartridge
 
     private void ToolbarButton(int index)
     {
-        if (index == 0) OpenExplorer(".png");
-        if (index == 1) Save();
-        if (index == 2) SaveAs();
-        if (index == 3) StartImport();
-        if (index == 4) StartExport();
+        if (index == 0) OpenNewMenu();
+        if (index == 1) OpenExplorer(".png");
+        if (index == 2) SaveAll();
+        if (index == 3) SaveAs();
+        if (index == 4) StartImport();
+        if (index == 5) StartExport();
     }
 
     private void RequestOpen(string path)
@@ -825,14 +872,41 @@ public sealed class Editor : ICartridge
             return;
         }
 
+        if (IsAssetFile(lower))
+        {
+            RequestAsset(path);
+            return;
+        }
+
+        if (path == _path && _path.Length > 0)
+        {
+            SetMode(ModeMap);
+            return;
+        }
+
         if (_image.Modified)
         {
             _pendingPath = path;
+            _confirmAsset = false;
             _panel = PanelConfirm;
             return;
         }
 
         OpenImage(path);
+        SetMode(ModeMap);
+    }
+
+    private void OpenPending()
+    {
+        if (_confirmAsset)
+        {
+            OpenAsset(_pendingPath);
+        }
+        else
+        {
+            OpenImage(_pendingPath);
+            SetMode(ModeMap);
+        }
     }
 
     private void OpenImage(string path)
@@ -989,21 +1063,29 @@ public sealed class Editor : ICartridge
         {
             PromptInput();
         }
+        else if (_panel == PanelNewMenu)
+        {
+            NewMenuInput(mx, my);
+        }
+        else if (_panel == PanelChooser)
+        {
+            ChooserInput(mx, my);
+        }
         else if (_panel == PanelConfirm)
         {
             string typed = Strings.ToLower(Input.GetText());
             if (typed == "y" || Input.WasKeyPressed(Key.Enter))
             {
                 _panel = PanelNone;
-                if (Save())
+                if (_confirmAsset ? SaveAsset() : Save())
                 {
-                    OpenImage(_pendingPath);
+                    OpenPending();
                 }
             }
             else if (typed == "n")
             {
                 _panel = PanelNone;
-                OpenImage(_pendingPath);
+                OpenPending();
             }
             else if (Input.WasKeyPressed(Key.Escape))
             {
@@ -1192,6 +1274,11 @@ public sealed class Editor : ICartridge
             _entries.Add("../");
         }
 
+        if (_pickFolder)
+        {
+            _entries.Add("./");                 // use this folder
+        }
+
         string? listing = Workspace.List(_explorerDir);
         if (listing is null)
         {
@@ -1206,7 +1293,7 @@ public sealed class Editor : ICartridge
             {
                 string entry = all[i];
                 string lower = Strings.ToLower(entry);
-                if ((Strings.EndsWith(entry, "/") && lower != "bin/" && lower != "obj/") || Strings.EndsWith(lower, _explorerFilter))
+                if ((Strings.EndsWith(entry, "/") && lower != "bin/" && lower != "obj/") || (!_pickFolder && Strings.EndsWith(lower, _explorerFilter)))
                 {
                     _entries.Add(entry);
                 }
@@ -1231,6 +1318,7 @@ public sealed class Editor : ICartridge
         if (Input.WasKeyPressed(Key.Escape))
         {
             _panel = PanelNone;
+            _pickFolder = false;
             return;
         }
 
@@ -1267,6 +1355,14 @@ public sealed class Editor : ICartridge
         }
 
         string entry = _entries[index];
+        if (entry == "./")
+        {
+            _newDir = _explorerDir;
+            _pickFolder = false;
+            _panel = PanelNone;
+            return;
+        }
+
         if (entry == "../")
         {
             _explorerDir = Parent(_explorerDir);
@@ -1304,14 +1400,24 @@ public sealed class Editor : ICartridge
         Graphics.Clear(Ui);
         DrawPixelsAreas();
         DrawOverlays();
+        DrawAssetOverlays();
         DrawToolbar();
-        DrawPalette();
+        if (_creating)
+        {
+            DrawNewForm();
+        }
+        else
+        {
+            DrawPalette();
+        }
         DrawTools();
         DrawSettings();
         DrawAreaRow();
         DrawZoomSlider();
-        DrawAnimationPlaceholder();
+        DrawModePanel();
         DrawScrollbars();
+        if (_panel == PanelNewMenu) DrawNewMenu();
+        if (_panel == PanelChooser) DrawChooser();
         DrawTooltip();
         if (_panel == PanelExplorer) DrawExplorer();
         if (_panel == PanelPrompt) DrawPrompt();
@@ -1326,7 +1432,7 @@ public sealed class Editor : ICartridge
         Graphics.Clear(Back);
         Graphics.FillRect(Back, 0, 0, Screen, Screen, _theme.Panel);
         Checker(ViewX, ViewY, ViewWidth, ViewHeight, 4);
-        int w = Min(MainWidth, _selTileWidth * 8 * _zoom), h = Min(MainHeight, _selTileHeight * 8 * _zoom);
+        int w = Min(MainWidth, ContentWidth() * _zoom), h = Min(MainHeight, ContentHeight() * _zoom);
         Graphics.FillRect(Back, MainX, MainY, MainWidth, MainHeight, _theme.Dark);
         Checker(MainX, MainY, w, h, Max(2, _zoom / 2));
     }
@@ -1349,6 +1455,12 @@ public sealed class Editor : ICartridge
         Graphics.DrawPixels(Pixels, ViewX, ViewY, pixels, Image.Size, _viewScrollX, _viewScrollY, ViewWidth, ViewHeight, 1, true);
 
         int ox = _selTileX * 8, oy = _selTileY * 8;
+        if (SpriteView())
+        {
+            DrawSpritePreview(pixels);
+            return;
+        }
+
         int w = Min(MainWidth / _zoom, (_selTileWidth * 8) - _mainScrollX);
         int h = Min(MainHeight / _zoom, (_selTileHeight * 8) - _mainScrollY);
         if (w > 0 && h > 0)
@@ -1460,7 +1572,7 @@ public sealed class Editor : ICartridge
             Text.Draw(Ui, ToolbarLabels[i], _toolbarX[i] + 3, ToolbarY + 2, hover ? _theme.Dark : _theme.Light, Font);
         }
 
-        int x = _toolbarX[4] + _toolbarWidth[4] + 6;
+        int x = _toolbarX[5] + _toolbarWidth[5] + 6;
         string text = _statusTicks > 0 ? _status : (_image.Modified ? "*" : "") + (_path.Length > 0 ? FileName(_path) : "untitled");
         int room = (Screen - x - 2) / CharWidth;
         if (text.Length > room)
@@ -1598,16 +1710,6 @@ public sealed class Editor : ICartridge
         Graphics.FillRect(Ui, ZoomX, SliderFromZoom(_zoom), ZoomWidth, 4, _theme.Accent);
     }
 
-    private void DrawAnimationPlaceholder()
-    {
-        Graphics.FillRect(Ui, 0, 78, LeftWidth, 1, _theme.Mid);
-        Text.Draw(Ui, "ANIMATION", 2, 69, _theme.Mid, Font);
-        Text.Draw(Ui, "timeline, frames", 2, 59, _theme.Mid, Font);
-        Text.Draw(Ui, "and sprites:", 2, 52, _theme.Mid, Font);
-        Text.Draw(Ui, "next stage", 2, 45, _theme.Mid, Font);
-        Graphics.FillRect(Ui, LeftWidth - 1, 0, 1, ToolbarY, _theme.Mid);
-    }
-
     // ---- tooltips -----------------------------------------------------------------------------------------
 
     private const int TooltipDelay = 20;
@@ -1642,6 +1744,12 @@ public sealed class Editor : ICartridge
 
     private string TooltipAt(int mx, int my)
     {
+        string asset = AssetTooltip(mx, my);
+        if (asset.Length > 0 || (_creating && In(mx, my, 0, PaletteY, LeftWidth, 26)))
+        {
+            return asset;
+        }
+
         if (In(mx, my, ZoomX, MainY, ZoomWidth, MainHeight))
         {
             int zoom = _zoom;
@@ -1706,12 +1814,12 @@ public sealed class Editor : ICartridge
         Scrollbar(ViewX + ViewWidth, ViewY, Bar, ViewHeight, _viewScrollY, Image.Size - ViewHeight, ViewHeight, Image.Size, false);
         if (MainScrollsX())
         {
-            Scrollbar(MainX, MainY - Bar, MainWidth, Bar, _mainScrollX, MainRangeX(), MainWidth / _zoom, _selTileWidth * 8, true);
+            Scrollbar(MainX, MainY - Bar, MainWidth, Bar, _mainScrollX, MainRangeX(), MainWidth / _zoom, ContentWidth(), true);
         }
 
         if (MainScrollsY())
         {
-            Scrollbar(MainX + MainWidth, MainY, Bar, MainHeight, _mainScrollY, MainRangeY(), MainHeight / _zoom, _selTileHeight * 8, false);
+            Scrollbar(MainX + MainWidth, MainY, Bar, MainHeight, _mainScrollY, MainRangeY(), MainHeight / _zoom, ContentHeight(), false);
         }
     }
 
@@ -1734,7 +1842,7 @@ public sealed class Editor : ICartridge
     private void DrawExplorer()
     {
         Box(16, 20, Screen - 32, ExplorerTopY + 12 - 20);
-        Text.Draw(Ui, (_explorerFilter == ".pal" ? "LOAD PALETTE  " : "OPEN  ") + _explorerDir, 20, ExplorerTopY + 3, _theme.Accent, Font);
+        Text.Draw(Ui, (_pickFolder ? "CHOOSE FOLDER  " : _explorerFilter == ".pal" ? "LOAD PALETTE  " : "OPEN  ") + _explorerDir, 20, ExplorerTopY + 3, _theme.Accent, Font);
         int rows = ExplorerRows();
         for (int r = 0; r < rows; r++)
         {
@@ -1751,6 +1859,12 @@ public sealed class Editor : ICartridge
             }
 
             string entry = _entries[index];
+            if (entry == "./")
+            {
+                Text.Draw(Ui, "[ USE THIS FOLDER ]", 20, y + 1, _theme.Accent, Font);
+                continue;
+            }
+
             Text.Draw(Ui, (Strings.EndsWith(entry, "/") ? "[D] " : "    ") + entry, 20, y + 1, Strings.EndsWith(entry, "/") ? _theme.Accent : _theme.Light, Font);
         }
 
@@ -1776,7 +1890,7 @@ public sealed class Editor : ICartridge
     {
         Box(40, 108, Screen - 80, 30);
         Text.Draw(Ui, "Save this file?", 46, 128, _theme.Accent, Font);
-        Text.Draw(Ui, _path.Length > 0 ? FileName(_path) : "untitled", 46, 120, _theme.Light, Font);
+        Text.Draw(Ui, _confirmAsset ? FileName(_assetPath) : _path.Length > 0 ? FileName(_path) : "untitled", 46, 120, _theme.Light, Font);
         Text.Draw(Ui, "Y yes  N no  Esc cancel", 46, 111, _theme.Light, Font);
     }
 

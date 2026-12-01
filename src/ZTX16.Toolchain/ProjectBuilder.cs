@@ -151,6 +151,7 @@ public static class ProjectBuilder
         ResourceType.Sprite => SpriteFormat.Encode(SpriteFormat.ParseJson(File.ReadAllText(resource.FullPath), resource.RelativePath)),
         ResourceType.Font => FontFormat.Encode(FontFormat.ParseJson(File.ReadAllText(resource.FullPath), resource.RelativePath)),
         ResourceType.Animation => AnimationFormat.Encode(AnimationFormat.ParseJson(File.ReadAllText(resource.FullPath), resource.RelativePath)),
+        ResourceType.Region => RegionFormat.Encode(RegionFormat.ParseJson(File.ReadAllText(resource.FullPath), resource.RelativePath)),
         ResourceType.Level => LevelFormat.Encode(LevelFormat.ParseJson(File.ReadAllText(resource.FullPath), resource.RelativePath)),
         ResourceType.Sample => SampleFormat.Encode(SampleFormat.FromWav(File.ReadAllBytes(resource.FullPath), resource.RelativePath)),
         ResourceType.Wavetable => WavetableFormat.Encode(WavetableFormat.ParseJson(File.ReadAllText(resource.FullPath), resource.RelativePath)),
@@ -244,6 +245,7 @@ public static class ProjectBuilder
             {
                 ResourceType.Sprite => SpriteFormat.Decode(resources[i].Data, resources[i].Name).Tilemap,
                 ResourceType.Font => FontFormat.Decode(resources[i].Data, resources[i].Name).Tilemap,
+                ResourceType.Region => RegionFormat.Decode(resources[i].Data, resources[i].Name).Tilemap,
                 _ => null,
             };
 

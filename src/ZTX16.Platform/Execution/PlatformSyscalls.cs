@@ -159,6 +159,13 @@ internal static class PlatformSyscalls
             return (uint)index < (uint)tiles.Length ? tiles[index] : throw new ArgumentOutOfRangeException(nameof(index), index, $"The sprite has {tiles.Length} tiles.");
         });
 
+        // Tile regions
+        BindWithContext("region.tilemap", (c, a) => c.NewString(resources.Region(Name(c, a[0])).Tilemap));
+        BindWithContext("region.x", (c, a) => resources.Region(Name(c, a[0])).X);
+        BindWithContext("region.y", (c, a) => resources.Region(Name(c, a[0])).Y);
+        BindWithContext("region.width", (c, a) => resources.Region(Name(c, a[0])).Width);
+        BindWithContext("region.height", (c, a) => resources.Region(Name(c, a[0])).Height);
+
         // Animations
         BindWithContext("animation.frame_count", (c, a) => resources.Animation(Name(c, a[0])).Frames.Length);
         BindWithContext("animation.duration", (c, a) => Frame(c, a).Duration);

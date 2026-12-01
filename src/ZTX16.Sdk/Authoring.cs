@@ -223,6 +223,38 @@ public static class Images
     public static string Error() => throw new NotInVmException();
 }
 
+/// <summary>
+/// Tile regions, sprites and animations for the graphics editor as flat integer arrays. <see cref="Load"/> layouts by
+/// extension: <c>.region</c> x, y, width, height; <c>.sprite</c> width, height, tiles; <c>.anim</c> width, height,
+/// base tiles, frame count, then per frame duration, swap count and (index, tile) pairs.
+/// </summary>
+public static class Assets
+{
+    /// <summary>Loads a <c>.region</c>, <c>.sprite</c> or <c>.anim</c> file, or null (see <see cref="Error"/>).</summary>
+    [Syscall("assets.load")]
+    public static int[]? Load(string path) => throw new NotInVmException();
+
+    /// <summary>The tilemap name of the last loaded asset ("" if an animation has none).</summary>
+    [Syscall("assets.tilemap")]
+    public static string Tilemap() => throw new NotInVmException();
+
+    /// <summary>The last load error.</summary>
+    [Syscall("assets.error")]
+    public static string Error() => throw new NotInVmException();
+
+    /// <summary>Writes a <c>.region</c> file. Returns an error message or "".</summary>
+    [Syscall("assets.save_region")]
+    public static string SaveRegion(string path, string tilemap, int x, int y, int width, int height) => throw new NotInVmException();
+
+    /// <summary>Writes a <c>.sprite</c> file. Returns an error message or "".</summary>
+    [Syscall("assets.save_sprite")]
+    public static string SaveSprite(string path, string tilemap, int width, int[] tiles) => throw new NotInVmException();
+
+    /// <summary>Writes an <c>.anim</c> file with its preview sprite; <paramref name="frames"/>: count, then per frame duration, swap count, pairs. Returns an error message or "".</summary>
+    [Syscall("assets.save_animation")]
+    public static string SaveAnimation(string path, string tilemap, int width, int[] baseTiles, int[] frames) => throw new NotInVmException();
+}
+
 /// <summary>The API reference for the Help app.</summary>
 public static class Reference
 {

@@ -93,6 +93,18 @@ public static class Tiles
         Graphics.DrawTilesTransformed(layer, tilemap, tileX, tileY, widthInTiles, heightInTiles, x, y, transform.Flags,
             transform.ScaleX, transform.ScaleY, transform.Rotation, transform.PivotX, transform.PivotY, offsetX, offsetY);
     }
+
+    /// <summary>Draws a Tile Region resource with its lower-left corner at (x, y).</summary>
+    public static void DrawRegion(int layer, string region, int x, int y)
+    {
+        Graphics.DrawTiles(layer, Regions.Tilemap(region), Regions.X(region), Regions.Y(region), Regions.Width(region), Regions.Height(region), x, y);
+    }
+
+    /// <summary>Draws a Tile Region resource with a transform.</summary>
+    public static void DrawRegion(int layer, string region, int x, int y, Transform transform)
+    {
+        Draw(layer, Regions.Tilemap(region), Regions.X(region), Regions.Y(region), Regions.Width(region), Regions.Height(region), x, y, transform);
+    }
 }
 
 /// <summary>

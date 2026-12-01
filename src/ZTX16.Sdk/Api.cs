@@ -245,6 +245,9 @@ public enum ResourceType
 
     /// <summary>Level.</summary>
     Level = 11,
+
+    /// <summary>Tile Region: a named rectangle of tiles in a tilemap.</summary>
+    Region = 12,
 }
 
 /// <summary>Read-only access to the resources packaged in the cartridge, addressed by type and name.</summary>
@@ -281,6 +284,30 @@ public static class Sprites
     /// <summary>Tile ID at <paramref name="index"/> (row-major, bottom row first).</summary>
     [Syscall("sprite.tile")]
     public static int Tile(string sprite, int index) => throw new NotInVmException();
+}
+
+/// <summary>Tile Region resources: named rectangles of tiles (lower-left origin, in tiles). Draw them with <c>Tiles.DrawRegion</c>.</summary>
+public static class Regions
+{
+    /// <summary>Name of the Tilemap resource the region is in.</summary>
+    [Syscall("region.tilemap")]
+    public static string Tilemap(string region) => throw new NotInVmException();
+
+    /// <summary>Left column in tiles.</summary>
+    [Syscall("region.x")]
+    public static int X(string region) => throw new NotInVmException();
+
+    /// <summary>Bottom row in tiles (row 0 at the bottom).</summary>
+    [Syscall("region.y")]
+    public static int Y(string region) => throw new NotInVmException();
+
+    /// <summary>Width in tiles.</summary>
+    [Syscall("region.width")]
+    public static int Width(string region) => throw new NotInVmException();
+
+    /// <summary>Height in tiles.</summary>
+    [Syscall("region.height")]
+    public static int Height(string region) => throw new NotInVmException();
 }
 
 /// <summary>

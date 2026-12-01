@@ -735,3 +735,33 @@ structs, which the VM does not support; C# 12 uses arrays.
   borders and outside the window). `Input.SetCursorVisible(bool)` / `Input.IsCursorVisible()` (syscalls
   `input.set_cursor_visible`, `input.cursor_visible`; per session, default visible) let a cartridge hide it to draw
   its own cursor.
+
+## Graphics editor: NEW menu, modes, tile regions, sprites and animations
+
+- **Tile Region resource** (`regions/*.region`, `ResourceType.Region = 12`): JSON `{ "tilemap", "x", "y", "width",
+  "height" }` in tiles, lower-left origin, inside the 32×32-tile tilemap. Built, validated (the tilemap must exist),
+  extracted; runtime `Regions.Tilemap/X/Y/Width/Height` (syscalls `region.*`) and Core `Tiles.DrawRegion`. Directory
+  categories missing from an older `config.json` now fall back to their standard directory, so existing projects
+  pick up `regions/`.
+- **`.anim` preview sprite**: the editor also writes `tilemap`, `width` and `base` (the sprite's tile IDs) into
+  animation files; the build ignores them. Animations without them preview as one row built from frame 0.
+- Authoring syscalls `assets.load/tilemap/error/save_region/save_sprite/save_animation` (`Assets` in the SDK,
+  `AssetCodec` in the platform) exchange these files as flat integer arrays, since the VM has no JSON.
+- Toolbar **NEW** (dropdown): new tilemap (EMPTY or COPY of the current one), tile region, sprite, animation. The
+  form replaces the palette: NAME (typed), PATH (click: the explorer in folder mode, "[ USE THIS FOLDER ]"), OK /
+  CANCEL (Enter / Esc). For regions, sprites and animations the **rectangle tool** appears on the tilemap: four
+  corner points joined by lines; drag a corner (the opposite one stays) or drag a new rectangle. Defaults: the
+  project's `tilemaps/ regions/ sprites/ animations/` folder.
+- **Mode panel** (bottom left): MAP · RGN · SPR · ANIM. A tab opens a chooser over the left column: "+ NEW", the
+  files of that kind in the project folder, "OTHER FOLDER...". Opening an asset also opens the tilemap it names
+  (asking to save changes first). Under the tabs: the file name (`*` = unsaved) and the mode's tools.
+  - MAP: pixel editing only. RGN: SELECT (rectangle tool), SAVE; the region is the main screen's area.
+  - SPR: SELECT (re-picks the sprite's tiles from a rectangle), SWAP (click a sprite tile in the main screen, then a
+    tilemap tile), SAVE. The main screen shows the composed sprite (painting happens in MAP or RGN).
+  - ANIM: timeline (one cell per tick, scroll with the wheel or the bar under it, click/drag to scrub; keyframes,
+    frame 0, the played range), transport: previous frame (also below 0, no keyframe), stop/reset, play/pause
+    (first to last keyframe, one tick per frame), to the end, next frame, LP loop; then SWAP, DEL (delete the
+    keyframe), SAVE. SWAP on a frame without a keyframe creates one with the current tile state; a keyframe made at
+    a negative frame becomes frame 0 and the others shift. Saved as frames whose durations are the gaps between
+    keyframes (the last keeps the file's last duration, 1 for new animations), each with the full tile state.
+- Ctrl+S / SAVE saves the tilemap if changed and the current asset.

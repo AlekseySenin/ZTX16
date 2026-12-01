@@ -13,7 +13,7 @@ namespace ZTX16.Platform.Execution;
 internal static class AuthoringSyscalls
 {
     /// <summary>Name prefixes of the authoring syscalls.</summary>
-    public static readonly string[] Prefixes = ["workspace.", "projects.", "apps.", "code.", "images."];
+    public static readonly string[] Prefixes = ["workspace.", "projects.", "apps.", "code.", "images.", "assets."];
 
     /// <summary>True if <paramref name="name"/> is an authoring syscall.</summary>
     public static bool IsAuthoring(string name) => Prefixes.Any(name.StartsWith);
@@ -272,6 +272,23 @@ internal static class AuthoringSyscalls
             }
         });
         bind("images.error", (c, _) => c.NewString(context!.ImageError));
+
+        // Assets: tile regions, sprites and animations of the graphics editor as flat integer arrays.
+        bind("assets.load", (c, a) =>
+        {
+            int[]? data = AssetCodec.Load(Ws(), Text(c, a[0]), out string tilemap, out string error);
+            context!.AssetTilemap = tilemap;
+            context.AssetError = error;
+            return data is null ? 0 : c.NewInt32Array(data);
+        });
+        bind("assets.tilemap", (c, _) => c.NewString(context!.AssetTilemap));
+        bind("assets.error", (c, _) => c.NewString(context!.AssetError));
+        bind("assets.save_region", (c, a) => c.NewString(AssetCodec.SaveRegion(Ws(), Text(c, a[0]), Text(c, a[1]),
+            ToI32(a[2]), ToI32(a[3]), ToI32(a[4]), ToI32(a[5]))));
+        bind("assets.save_sprite", (c, a) => c.NewString(AssetCodec.SaveSprite(Ws(), Text(c, a[0]), Text(c, a[1]),
+            ToI32(a[2]), c.ReadInt32Array(a[3]) ?? [])));
+        bind("assets.save_animation", (c, a) => c.NewString(AssetCodec.SaveAnimation(Ws(), Text(c, a[0]), Text(c, a[1]),
+            ToI32(a[2]), c.ReadInt32Array(a[3]) ?? [], c.ReadInt32Array(a[4]) ?? [])));
 
         // A 256×256 indexed PNG from tilemap pixels (row 0 at the bottom) and a 32 × RGB palette.
         byte[]? TilemapPng(byte[]? pixels, byte[]? palette)

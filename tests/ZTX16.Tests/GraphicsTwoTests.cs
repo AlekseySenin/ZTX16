@@ -421,6 +421,53 @@ public class GraphicsCartridgeTests
     }
 
     [Fact]
+    public void TileRegionResourcesDrawAndRoundTrip()
+    {
+        using var dir = new TempDirectory();
+        dir.Write(ProjectConfig.FileName, """{ "name": "Art", "gameId": "dev.test.art", "directories": { "code": "code", "tilemaps": "tilemaps", "regions": "regions" } }""");
+        dir.Write("code/Game.cs", """
+            using ZTX16;
+            public sealed class Game : ICartridge
+            {
+                public void Initialize() { }
+                public void Tick() { }
+                public void Render()
+                {
+                    Tiles.DrawRegion(0, "block", 10, 10);
+                    Graphics.SetPixel(1, 0, 0, Regions.Width("both") + (10 * Regions.X("block")));
+                }
+            }
+            """);
+        File.WriteAllBytes(Path.Combine(dir.Path, "tilemaps", "art.png").EnsureDirectory(), TileArt.Png());
+        dir.Write("regions/block.region", """{ "tilemap": "art", "x": 1, "y": 0, "width": 1, "height": 1 }""");
+        dir.Write("regions/both.region", """{ "tilemap": "art", "x": 0, "y": 0, "width": 2, "height": 1 }""");
+
+        CartridgeContent cartridge = ProjectBuilder.Build(dir.Path, ProjectFixtures.CoreDirectory);
+        var session = new RuntimeSession(VmProgram.Load(cartridge.Executable), 48000, new ResourceStore(cartridge.Resources));
+        session.Initialize();
+        session.RunTick(TimeSpan.Zero);
+        Assert.Equal(4, session.Graphics.Layers[0].GetPixel(10, 10));        // tile 1 (colour 4) at the region's place
+        Assert.Equal(12, session.Graphics.Layers[1].GetPixel(0, 0));         // width 2 + 10 × x 1
+
+        using var extracted = new TempDirectory();
+        Directory.Delete(extracted.Path);
+        ProjectExtractor.Extract(cartridge, extracted.Path);
+        Assert.Equal(new RegionDefinition("art", 1, 0, 1, 1),
+            RegionFormat.ParseJson(File.ReadAllText(Path.Combine(extracted.Path, "regions", "block.region")), "block.region"));
+    }
+
+    [Fact]
+    public void RegionsMustReferAnExistingTilemapAndFitIt()
+    {
+        using var dir = new TempDirectory();
+        dir.Write(ProjectConfig.FileName, """{ "name": "Art", "gameId": "dev.test.art", "directories": { "code": "code", "regions": "regions" } }""");
+        dir.Write("code/Game.cs", "using ZTX16; public sealed class Game : ICartridge { public void Initialize() { } public void Tick() { } public void Render() { } }");
+        dir.Write("regions/r.region", """{ "tilemap": "nowhere", "x": 0, "y": 0, "width": 1, "height": 1 }""");
+        Assert.Contains("'nowhere'", Assert.Throws<ProjectException>(() => ProjectBuilder.Build(dir.Path, ProjectFixtures.CoreDirectory)).Message);
+        Assert.Throws<ProjectException>(() => RegionFormat.ParseJson("""{ "tilemap": "a", "x": 31, "y": 0, "width": 2, "height": 1 }""", "r"));
+    }
+
+    [Fact]
     public void MissingTilemapReferenceFailsTheBuild()
     {
         using var dir = new TempDirectory();

@@ -396,6 +396,12 @@ public sealed class AuthoringContext
     /// <summary>Last image operation error, and the size of the last imported image.</summary>
     internal string ImageError { get; set; } = string.Empty;
 
+    /// <summary>Tilemap name of the last asset loaded with <c>assets.load</c>.</summary>
+    internal string AssetTilemap { get; set; } = string.Empty;
+
+    /// <summary>The last asset error.</summary>
+    internal string AssetError { get; set; } = string.Empty;
+
     internal int ImportWidth { get; set; }
 
     internal int ImportHeight { get; set; }

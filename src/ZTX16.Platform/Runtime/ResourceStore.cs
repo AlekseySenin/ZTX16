@@ -14,6 +14,7 @@ public sealed class ResourceStore
     private readonly Dictionary<string, byte[]> _tilemaps = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SpriteDefinition> _sprites = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AnimationDefinition> _animations = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegionDefinition> _regions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, LevelStream> _levels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, sbyte[]> _samples = new(StringComparer.Ordinal);
     private readonly Dictionary<string, sbyte[]> _wavetables = new(StringComparer.Ordinal);
@@ -75,6 +76,22 @@ public sealed class ResourceStore
         SpriteDefinition sprite = SpriteFormat.Decode(data, name);
         _sprites[name] = sprite;
         return sprite;
+    }
+
+    /// <summary>A Tile Region resource definition.</summary>
+    /// <exception cref="ArgumentException">The region does not exist.</exception>
+    public RegionDefinition Region(string name)
+    {
+        if (_regions.TryGetValue(name, out RegionDefinition? cached))
+        {
+            return cached;
+        }
+
+        byte[] data = _data.GetValueOrDefault((ResourceType.Region, name))
+            ?? throw new ArgumentException($"Region resource '{name}' not found.");
+        RegionDefinition region = RegionFormat.Decode(data, name);
+        _regions[name] = region;
+        return region;
     }
 
     /// <summary>An Animation resource definition.</summary>
