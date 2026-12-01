@@ -357,9 +357,9 @@ public sealed class Actor
     /// <summary>Shows one tile of the layer's tilemap.</summary>
     public void SetTile(int tileId)
     {
-        if (tileId < 0 || tileId > 1023)
+        if (tileId < 0 || tileId > Graphics.MaxTileId)
         {
-            Intrinsics.Fail("Actor: tile ID must be 0..1023");
+            Intrinsics.Fail("Actor: tile ID must be 0..4095");
         }
 
         RequireTilemap();
@@ -371,9 +371,9 @@ public sealed class Actor
     /// <summary>Shows a rectangle of tiles of the layer's tilemap (column, row from the bottom, size in tiles).</summary>
     public void SetTileRegion(int tileX, int tileY, int width, int height)
     {
-        if (tileX < 0 || tileY < 0 || width < 1 || height < 1 || tileX + width > 32 || tileY + height > 32)
+        if (tileX < 0 || tileY < 0 || width < 1 || height < 1 || tileX + width > Graphics.TilemapTiles || tileY + height > Graphics.TilemapTiles)
         {
-            Intrinsics.Fail("Actor: the tile region must lie inside the 32x32-tile tilemap");
+            Intrinsics.Fail("Actor: the tile region must lie inside the 64x64-tile tilemap");
         }
 
         RequireTilemap();
@@ -416,7 +416,7 @@ public sealed class Actor
         int x = X + offsetX, y = Y + offsetY;
         if (Visual == ActorVisual.Tile)
         {
-            Tiles.Draw(graphicsLayer, Layer.Tilemap!, TileId % 32, TileId / 32, 1, 1, x, y, Transform);
+            Tiles.Draw(graphicsLayer, Layer.Tilemap!, TileId % Graphics.TilemapTiles, TileId / Graphics.TilemapTiles, 1, 1, x, y, Transform);
         }
         else if (Visual == ActorVisual.TileRegion)
         {

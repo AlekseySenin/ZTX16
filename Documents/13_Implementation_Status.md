@@ -13,7 +13,7 @@ The following are conceptually closed for the initial implementation:
 - Graphics Layer sizes in whole 256×256 screen units;
 - eight Display Layers mapped 1:1 onto Graphics Layers;
 - integer runtime coordinates, default lower-left Pivot;
-- 8×8 Tiles and 32×32 Tilemaps;
+- 4×4 Tiles and 64×64-Tile Tilemaps;
 - Sprite composition model;
 - per-draw PixelOffset and Transform;
 - bitmap Font model;

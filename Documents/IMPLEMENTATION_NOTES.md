@@ -309,11 +309,11 @@ structs, which the VM does not support; C# 12 uses arrays.
 - **Tilemap** (`tilemaps/*.png`): an **indexed-color PNG** (bit depth 1/2/4/8, no interlacing) up to
   256×256 with sides that are multiples of 8; the palette index of each pixel is its ColorIndex (0 =
   transparent, at most 31). The image sits at the lower-left of the tilemap, so **tile 0 is the image's
-  lower-left tile** and `id = row * 32 + column` with row 0 at the bottom (the ZTX16 origin rule). The cartridge
+  lower-left tile** and `id = row * 64 + column` with row 0 at the bottom (the ZTX16 origin rule). The cartridge
   stores 65 536 ColorIndex bytes (bottom row first) plus the PNG's first 32 palette colors, so extraction
   writes back a PNG with the artist's colors. The toolchain has its own PNG codec (no dependency).
 - **Sprite** (`sprites/*.sprite`): JSON `{ "tilemap": …, "width": …, "tiles": [ … ] }`, tile IDs listed
-  **bottom row first**, grids up to 32×32 tiles.
+  **bottom row first**, grids up to 64×64 tiles.
 - **Font** (`fonts/*.font`): JSON with `tilemap`, `glyphWidth`/`glyphHeight` (tiles, 1..4), `lineHeight`
   and default `advance` (pixels), `ranges` (`first`, `last`, `tile`) and per-character `characters`
   overrides (`char` or `code`, `tile`, `advance`). A range lays glyphs out left to right from its start tile
@@ -365,7 +365,7 @@ structs, which the VM does not support; C# 12 uses arrays.
 - Animation resource: `animations/<name>.anim` (JSON), e.g.
   `{"frames":[{"duration":5,"tiles":[[0,0],[1,1]]},{"duration":5,"tiles":[[0,2],[1,3]]}]}`. Each frame has a
   duration in ticks (≥ 1) and a list of `[spriteTileIndex, tileId]` swaps; the index addresses the sprite's
-  tiles row-major, **bottom row first** (as in `.sprite`), up to 1023; tile IDs are 0..1023. A frame changes
+  tiles row-major, **bottom row first** (as in `.sprite`), up to 4095; tile IDs are 0..4095. A frame changes
   only the tiles it lists. Animations name no tilemap or sprite: the sprite they are played on decides.
 - Syscalls `animation.frame_count/duration/swap_count/swap_index/swap_tile` read the resource; the Core
   library builds on them: `Animation.Load(name)` copies the frames into the cartridge heap.
@@ -739,7 +739,7 @@ structs, which the VM does not support; C# 12 uses arrays.
 ## Graphics editor: NEW menu, modes, tile regions, sprites and animations
 
 - **Tile Region resource** (`regions/*.region`, `ResourceType.Region = 12`): JSON `{ "tilemap", "x", "y", "width",
-  "height" }` in tiles, lower-left origin, inside the 32×32-tile tilemap. Built, validated (the tilemap must exist),
+  "height" }` in tiles, lower-left origin, inside the 64×64-tile tilemap. Built, validated (the tilemap must exist),
   extracted; runtime `Regions.Tilemap/X/Y/Width/Height` (syscalls `region.*`) and Core `Tiles.DrawRegion`. Directory
   categories missing from an older `config.json` now fall back to their standard directory, so existing projects
   pick up `regions/`.
@@ -765,3 +765,20 @@ structs, which the VM does not support; C# 12 uses arrays.
     a negative frame becomes frame 0 and the others shift. Saved as frames whose durations are the gaps between
     keyframes (the last keeps the file's last duration, 1 for new animations), each with the full tile state.
 - Ctrl+S / SAVE saves the tilemap if changed and the current asset.
+
+## Tiles of 4×4 pixels; the editor's tools in every mode
+
+- **Tiles are 4×4 pixels** platform-wide: a tilemap (still 256×256 pixels) has 64×64 tiles, tile IDs 0..4095
+  (`id = row * 64 + column`, row 0 at the bottom). Constants: `Graphics.TileSize`, `Graphics.TilemapTiles`,
+  `Graphics.MaxTileId` (SDK) and `TilemapFormat.TileSize/Tiles/TileCount` (toolchain). Sprites up to 64×64 tiles,
+  regions and level regions inside 64×64, font glyphs 1..8 tiles per side (default advance/line height follow
+  the 4-pixel tile), animations index up to 4095 sprite tiles. The built-in 8×8 system font uses 2×2-tile glyphs.
+- Converted: HelloSquare (`ship.sprite` 4×4 tiles, `engine.anim` swaps of 2×2 blocks, level regions doubled, gems as
+  2×2 regions) and the system apps' `small.font` (glyphs 2×2 tiles from tile 3968). Projects made with 8-pixel
+  tiles need the same doubling: tile (c, r) becomes tiles (2c..2c+1, 2r..2r+1).
+- Graphics editor: tile grid, regions (AREA 1..32 tiles), the rectangle tool and SWAP work on 4-pixel tiles.
+  The main screen's tools (brush, eraser, fill, pipette, select, copy/paste, flips, rotate) work in all modes on
+  a **canvas** (`Canvas.cs`): the region's pixels, or the sprite as shown — painting a sprite or an animation frame
+  edits the tilemap tiles it uses. **SWAP** selects a block of sprite tiles (click or drag in the main screen,
+  outlined) and replaces it with the tilemap block clicked; the tilemap shows the tiles the selection uses now and,
+  under the mouse, the block a click would put in.

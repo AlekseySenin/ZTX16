@@ -140,7 +140,8 @@ internal static class Rasterizer
 /// <summary>Pixel sources over tilemap pixels (256×256 ColorIndex values, row 0 at the bottom).</summary>
 internal static class TileSources
 {
-    private const int TileSize = 8;
+    private const int TileSize = ZTX16.Cartridge.TilemapFormat.TileSize;
+    private const int TilesPerRow = ZTX16.Cartridge.TilemapFormat.Tiles;
     private const int TilemapSize = 256;
 
     /// <summary>A rectangular region of tiles, with a per-tile cyclic pixel offset.</summary>
@@ -159,8 +160,8 @@ internal static class TileSources
         {
             int id = tiles[((v / TileSize) * gridWidth) + (u / TileSize)];
             int lx = Mod((u % TileSize) - offsetX), ly = Mod((v % TileSize) - offsetY);
-            int px = ((id % 32) * TileSize) + lx;
-            int py = ((id / 32) * TileSize) + ly;
+            int px = ((id % TilesPerRow) * TileSize) + lx;
+            int py = ((id / TilesPerRow) * TileSize) + ly;
             return tilemap[(py * TilemapSize) + px];
         };
 

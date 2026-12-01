@@ -37,6 +37,15 @@ public static class Graphics
     /// <summary>Display width and height in pixels.</summary>
     public const int ScreenSize = 256;
 
+    /// <summary>Tile size in pixels: tiles are 4×4.</summary>
+    public const int TileSize = 4;
+
+    /// <summary>A tilemap is 256×256 pixels: 64×64 tiles, tile IDs 0..4095 (<c>id = row * 64 + column</c>, row 0 at the bottom).</summary>
+    public const int TilemapTiles = 64;
+
+    /// <summary>The highest tile ID.</summary>
+    public const int MaxTileId = TilemapTiles * TilemapTiles - 1;
+
     /// <summary>Clears a Graphics Layer to ColorIndex 0.</summary>
     [Syscall("graphics.clear")]
     public static void Clear(int layer) => throw new NotInVmException();
@@ -216,7 +225,7 @@ public enum ResourceType
     /// <summary>32-entry color palette.</summary>
     Palette = 1,
 
-    /// <summary>32×32-tile bitmap.</summary>
+    /// <summary>256×256-pixel bitmap of 64×64 tiles (4×4 pixels each).</summary>
     Tilemap = 2,
 
     /// <summary>Composition of tiles.</summary>

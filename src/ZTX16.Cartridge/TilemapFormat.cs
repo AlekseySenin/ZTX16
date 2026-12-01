@@ -1,13 +1,13 @@
 namespace ZTX16.Cartridge;
 
 /// <summary>
-/// Tilemap resources: 32×32 tiles of 8×8 pixels (256×256 ColorIndex values).
+/// Tilemap resources: 64×64 tiles of 4×4 pixels (256×256 ColorIndex values).
 /// </summary>
 /// <remarks>
-/// Project side: an indexed-color PNG up to 256×256 (both sides multiples of 8). Each pixel's palette
+/// Project side: an indexed-color PNG up to 256×256 (both sides multiples of 4). Each pixel's palette
 /// index is its ColorIndex (0 = transparent, at most 31). The image is placed at the lower-left of the
 /// tilemap, so tile 0 is the image's lower-left tile; tile IDs grow to the right and then upward
-/// (<c>id = row * 32 + column</c>, row 0 at the bottom).
+/// (<c>id = row * 64 + column</c>, row 0 at the bottom).
 /// Cartridge side: 65 536 ColorIndex bytes, row 0 (the bottom row) first, followed by the PNG's first
 /// 32 palette colors as RGB triples (96 bytes) so extraction can restore the artist's colors.
 /// </remarks>
@@ -17,10 +17,13 @@ public static class TilemapFormat
     public const int Size = 256;
 
     /// <summary>Tilemap size in tiles.</summary>
-    public const int Tiles = 32;
+    public const int Tiles = 64;
+
+    /// <summary>Number of tiles; tile IDs are 0..TileCount-1.</summary>
+    public const int TileCount = Tiles * Tiles;
 
     /// <summary>Tile size in pixels.</summary>
-    public const int TileSize = 8;
+    public const int TileSize = 4;
 
     private const int PixelBytes = Size * Size;
     private const int PaletteBytes = 32 * 3;

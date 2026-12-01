@@ -67,7 +67,7 @@ internal static class AssetCodec
         JsonObject? root = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject;
         tilemap = root?["tilemap"] is JsonValue t && t.TryGetValue(out string? name) ? name : string.Empty;
         int[] baseTiles = root?["base"] is JsonArray array
-            ? array.Select(n => n is JsonValue v && v.TryGetValue(out int id) ? Math.Clamp(id, 0, 1023) : 0).ToArray()
+            ? array.Select(n => n is JsonValue v && v.TryGetValue(out int id) ? Math.Clamp(id, 0, TilemapFormat.TileCount - 1) : 0).ToArray()
             : [];
         int width = root?["width"] is JsonValue w && w.TryGetValue(out int value) ? value : 0;
 

@@ -52,7 +52,7 @@ public class LevelFormatTests
     [InlineData("""{ "layers": [ { "name": "a", "tilemap": "t", "actors": [ { "id": "x" }, { "id": "x" } ] } ] }""", "unique in the level")]
     [InlineData("""{ "layers": [ { "name": "a", "tilemap": "t", "actors": [ { "id": "x", "tile": 1, "sprite": "s" } ] } ] }""", "at most one")]
     [InlineData("""{ "layers": [ { "name": "a", "actors": [ { "id": "x", "tile": 1 } ] } ] }""", "name a tilemap")]
-    [InlineData("""{ "layers": [ { "name": "a", "tilemap": "t", "actors": [ { "id": "x", "region": [30, 0, 4, 1] } ] } ] }""", "inside the 32")]
+    [InlineData("""{ "layers": [ { "name": "a", "tilemap": "t", "actors": [ { "id": "x", "region": [62, 0, 4, 1] } ] } ] }""", "inside the 64")]
     [InlineData("""{ "layers": [ { "name": "a", "actors": [ { "id": "x", "collider": [0, 0, 0, 5] } ] } ] }""", "at least 1")]
     [InlineData("""{ "layers": [ { "name": "a", "actors": [ { "id": "x", "pivot": [1] } ] } ] }""", "array of 2")]
     public void InvalidLevelsAreRejected(string json, string expected)
@@ -67,15 +67,15 @@ public class LevelRuntimeTests
     private const string LevelJson = """
         { "layers": [
             { "name": "back", "tilemap": "art", "actors": [
-                { "id": "one", "x": 0, "y": 0, "tile": 1 },
-                { "id": "pair", "x": 16, "y": 0, "region": [0, 0, 2, 1], "collider": [0, 0, 16, 8] },
+                { "id": "one", "x": 0, "y": 0, "tile": 2 },
+                { "id": "pair", "x": 16, "y": 0, "region": [0, 0, 4, 2], "collider": [0, 0, 16, 8] },
                 { "id": "hero", "x": 40, "y": 0, "sprite": "hero" },
                 { "id": "flipped", "x": 60, "y": 0, "tile": 0, "flipX": true },
                 { "id": "trigger", "x": 100, "y": 100, "collider": [2, 3, 10, 10] } ] },
             { "name": "front", "tilemap": "art", "actors": [
                 { "id": "cover", "x": 0, "y": 0, "tile": 0 } ] },
             { "name": "wide", "tilemap": "art", "width": 2, "actors": [
-                { "id": "far", "x": 300, "y": 0, "tile": 1 } ] } ] }
+                { "id": "far", "x": 300, "y": 0, "tile": 2 } ] } ] }
         """;
 
     private static RuntimeSession Start(string initialize)
@@ -83,7 +83,7 @@ public class LevelRuntimeTests
         using var dir = new TempDirectory();
         dir.Write(ProjectConfig.FileName, """{ "name": "Lvl", "gameId": "dev.test.level", "directories": { "code": "code", "tilemaps": "tilemaps", "sprites": "sprites", "levels": "levels" } }""");
         File.WriteAllBytes(Path.Combine(dir.Path, "tilemaps", "art.png").EnsureDirectory(), TileArt.Png());
-        dir.Write("sprites/hero.sprite", """{ "tilemap": "art", "width": 2, "tiles": [1, 0] }""");
+        dir.Write("sprites/hero.sprite", """{ "tilemap": "art", "width": 4, "tiles": [2, 3, 0, 1, 66, 67, 64, 65] }""");
         dir.Write("levels/stage.level", LevelJson);
         dir.Write("code/Game.cs", $$"""
             using ZTX16;
@@ -112,13 +112,13 @@ public class LevelRuntimeTests
     {
         RuntimeSession session = Start("""level.FindLayer("back")!.Rasterize(0);""");
         var layer = session.Graphics.Layers[0];
-        Assert.Equal(4, layer.GetPixel(0, 0));      // tile 1
+        Assert.Equal(4, layer.GetPixel(0, 0));      // tile 2 (the art is drawn in 8-pixel blocks)
         Assert.Equal(7, layer.GetPixel(16, 0));     // region: tile 0 with its marker
         Assert.Equal(4, layer.GetPixel(24, 0));     //         then tile 1
         Assert.Equal(4, layer.GetPixel(40, 0));     // sprite tiles [1, 0]
         Assert.Equal(7, layer.GetPixel(48, 0));
         Assert.Equal(3, layer.GetPixel(60, 0));     // flipped tile 0: marker moves right
-        Assert.Equal(7, layer.GetPixel(67, 0));
+        Assert.Equal(7, layer.GetPixel(63, 0));     // a 4-pixel tile
         Assert.Equal(0, layer.GetPixel(100, 100));  // collider-only actor draws nothing
     }
 

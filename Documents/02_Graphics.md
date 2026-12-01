@@ -87,9 +87,9 @@ The final composed image is conceptually a ninth result layer; this is not a sep
 
 ## Tiles and Tilemaps
 
-Tile size: 8×8 pixels.
+Tile size: 4×4 pixels.
 
-Tilemap: exactly 32×32 Tiles, therefore 256×256 pixels.
+Tilemap: exactly 64×64 Tiles, therefore 256×256 pixels; Tile IDs 0..4095.
 
 Tile IDs are zero-based within a Tilemap.
 
@@ -116,7 +116,7 @@ A Sprite resource does not own persistent Palette or Transform state.
 
 PixelOffset is a per-draw operation.
 
-It cyclically shifts pixels inside each 8×8 Tile. It does not change Tile ID, Tilemap data, or the Tile resource.
+It cyclically shifts pixels inside each 4×4 Tile. It does not change Tile ID, Tilemap data, or the Tile resource.
 
 An offset of `(8,0)` produces no visible change.
 

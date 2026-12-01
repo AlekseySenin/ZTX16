@@ -138,14 +138,14 @@ internal static class PlatformSyscalls
                 throw new ArgumentException($"A tile grid needs a width of at least 1 that divides the tile count ({tiles.Length}).");
             }
 
-            int bad = Array.FindIndex(tiles, t => t is < 0 or > 1023);
+            int bad = Array.FindIndex(tiles, t => t < 0 || t >= TilemapFormat.TileCount);
             if (bad >= 0)
             {
-                throw new ArgumentOutOfRangeException(nameof(a), tiles[bad], $"Tile ID at index {bad} must be 0..1023.");
+                throw new ArgumentOutOfRangeException(nameof(a), tiles[bad], $"Tile ID at index {bad} must be 0..{TilemapFormat.TileCount - 1}.");
             }
 
             int gridHeight = tiles.Length / gridWidth;
-            Rasterizer.Draw(Layer(a[0]), gridWidth * 8, gridHeight * 8,
+            Rasterizer.Draw(Layer(a[0]), gridWidth * TilemapFormat.TileSize, gridHeight * TilemapFormat.TileSize,
                 TileSources.Grid(tilemap, tiles, gridWidth, ToI32(a[12]), ToI32(a[13])), ToI32(a[4]), ToI32(a[5]), Transform(a, 6));
             return 0;
         });
@@ -327,12 +327,12 @@ internal static class PlatformSyscalls
         {
             byte[] tilemap = resources.Tilemap(Name(c, a[1]));
             int tileX = ToI32(a[2]), tileY = ToI32(a[3]), width = ToI32(a[4]), height = ToI32(a[5]);
-            if (tileX < 0 || tileY < 0 || width < 1 || height < 1 || tileX + width > 32 || tileY + height > 32)
+            if (tileX < 0 || tileY < 0 || width < 1 || height < 1 || tileX + width > TilemapFormat.Tiles || tileY + height > TilemapFormat.Tiles)
             {
-                throw new ArgumentOutOfRangeException(nameof(a), $"Tile region ({tileX}, {tileY}, {width}×{height}) must lie inside the 32×32 tilemap.");
+                throw new ArgumentOutOfRangeException(nameof(a), $"Tile region ({tileX}, {tileY}, {width}×{height}) must lie inside the 64×64-tile tilemap.");
             }
 
-            Rasterizer.Draw(Layer(a[0]), width * 8, height * 8, TileSources.Region(tilemap, tileX, tileY, offsetX, offsetY),
+            Rasterizer.Draw(Layer(a[0]), width * TilemapFormat.TileSize, height * TilemapFormat.TileSize, TileSources.Region(tilemap, tileX, tileY, offsetX, offsetY),
                 ToI32(a[6]), ToI32(a[7]), transform);
         }
 

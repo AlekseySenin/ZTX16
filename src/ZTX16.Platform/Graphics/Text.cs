@@ -44,7 +44,7 @@ internal static class TextRenderer
     {
         Palette.ValidateIndex(color, nameof(color));
         FontDefinition def = font.Definition;
-        int glyphWidth = def.GlyphWidth * 8, glyphHeight = def.GlyphHeight * 8;
+        int glyphWidth = def.GlyphWidth * TilemapFormat.TileSize, glyphHeight = def.GlyphHeight * TilemapFormat.TileSize;
         int top = maxHeight > 0 ? y + maxHeight - def.LineHeight : y;
 
         Layout(font, text, maxWidth, wordWrap, (code, penX, line, currentColor) =>
@@ -188,7 +188,7 @@ internal static class TextRenderer
     private static void DrawGlyph(GraphicsLayer layer, byte[] tilemap, int tile, int width, int height, int x, int y, int color)
     {
         Span<byte> pixels = layer.WritablePixels;
-        int baseX = (tile % 32) * 8, baseY = (tile / 32) * 8;
+        int baseX = (tile % TilemapFormat.Tiles) * TilemapFormat.TileSize, baseY = (tile / TilemapFormat.Tiles) * TilemapFormat.TileSize;
         for (int v = 0; v < height; v++)
         {
             int dy = y + v;
@@ -238,7 +238,8 @@ internal static class SystemFont
         for (int i = 0; i < Glyphs.Length; i++)
         {
             int code = 32 + i;
-            tiles[code] = code; // glyph tile = character code
+            // 8×8 glyphs on a 32-per-row grid of 8-pixel cells: each glyph is 2×2 tiles of 4 pixels.
+            tiles[code] = ((code / 32) * 2 * TilemapFormat.Tiles) + ((code % 32) * 2);
             int baseX = (code % 32) * 8, baseY = (code / 32) * 8;
             for (int row = 0; row < 8; row++)
             {
@@ -254,6 +255,6 @@ internal static class SystemFont
             }
         }
 
-        return new RuntimeFont(new FontDefinition("<system>", 1, 1, 9, tiles, advances), tilemap);
+        return new RuntimeFont(new FontDefinition("<system>", 2, 2, 9, tiles, advances), tilemap);
     }
 }

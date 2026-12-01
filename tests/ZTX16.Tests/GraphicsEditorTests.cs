@@ -82,7 +82,7 @@ public class PngImportTests
 
 public class GraphicsEditorTests
 {
-    private const int Zoom = 4;               // a 2×2-tile region fits the main screen (80×76) at 4×
+    private const int Zoom = 4;               // the 4×4-tile (16-pixel) region fits the main screen (80×76) at 4×
     private const int MainX = 0, MainY = 168;
     private const int PaletteY = 129, AreaY = 155, SettingsY = 79;
 
@@ -256,7 +256,7 @@ public class GraphicsEditorTests
     public void AreaButtonsSelectARegionOfNByNTiles()
     {
         using EnvironmentDriver env = Start();
-        env.Click(22 + (2 * 11) + 5, AreaY + 3);            // "4": a 4×4-tile region, 32×32 pixels
+        env.Click(22 + (3 * 11) + 5, AreaY + 3);            // "8": an 8×8-tile region, 32×32 pixels
         env.Press(Key.F);
         env.Click(2, MainY + 2);
         Save(env);
@@ -312,7 +312,7 @@ public class GraphicsEditorTests
     }
 
     // Screen position of the centre of tilemap tile (x, y) in the tilemap view.
-    private static (int X, int Y) Tile(int x, int y) => (93 + (x * 8) + 4, 5 + (y * 8) + 4);
+    private static (int X, int Y) Tile(int x, int y) => (93 + (x * 4) + 2, 5 + (y * 4) + 2);
 
     private static void DragTiles(EnvironmentDriver env, int x0, int y0, int x1, int y1) =>
         env.Drag(Tile(x0, y0).X, Tile(x0, y0).Y, Tile(x1, y1).X, Tile(x1, y1).Y);
@@ -328,14 +328,14 @@ public class GraphicsEditorTests
         var sprite = SpriteFormat.ParseJson(env.Workspace.ReadText("/Art/sprites/hero.sprite")!, "hero");
         Assert.Equal("art", sprite.Tilemap);
         Assert.Equal(2, sprite.Width);
-        Assert.Equal(new[] { 36, 37 }, sprite.Tiles);
+        Assert.Equal(new[] { 68, 69 }, sprite.Tiles);
 
-        // SWAP: sprite tile 1 (the main screen shows the 2×1 sprite at 5×), then tilemap tile (7, 0).
+        // SWAP: sprite tile 1 (the main screen shows the 2×1 sprite at 10×), then tilemap tile (7, 0).
         env.Click(40, 52);
         env.Click(MainX + 40 + 2, MainY + 2);
         env.Click(Tile(7, 0).X, Tile(7, 0).Y);
         Save(env);
-        Assert.Equal(new[] { 36, 7 }, SpriteFormat.ParseJson(env.Workspace.ReadText("/Art/sprites/hero.sprite")!, "hero").Tiles);
+        Assert.Equal(new[] { 68, 7 }, SpriteFormat.ParseJson(env.Workspace.ReadText("/Art/sprites/hero.sprite")!, "hero").Tiles);
     }
 
     [Fact]
@@ -351,7 +351,7 @@ public class GraphicsEditorTests
         // The region is the main screen's area: painting edits its tiles.
         env.Click(MainX + 2, MainY + 2);
         Save(env);
-        Assert.Equal(5, Pixel(ReadPixels(env, "/Art/tilemaps/art.png"), 32, 32));
+        Assert.Equal(5, Pixel(ReadPixels(env, "/Art/tilemaps/art.png"), 16, 16));
     }
 
     [Fact]
@@ -359,7 +359,7 @@ public class GraphicsEditorTests
     {
         using EnvironmentDriver env = Start();
         NewMenu(env, 3);
-        DragTiles(env, 0, 0, 1, 0);                         // base sprite: tiles 0, 1
+        DragTiles(env, 1, 0, 0, 0);                         // base sprite: tiles 0, 1
         TypeName(env, "walk");
         env.Press(Key.Enter);
         Assert.True(env.Workspace.Exists("/Art/animations/walk.anim"));
@@ -401,6 +401,41 @@ public class GraphicsEditorTests
         env.Click(Tile(2, 0).X, Tile(2, 0).Y);
         Save(env);
         Assert.Equal(new[] { 2 }, SpriteFormat.ParseJson(env.Workspace.ReadText("/Art/sprites/b.sprite")!, "b").Tiles);
+    }
+
+    private static void OpenSprite(EnvironmentDriver env, string json)
+    {
+        env.Workspace.WriteText("/Art/sprites/b.sprite", json);
+        env.Click(2 + 44 + 5, 72);                          // SPR tab
+        env.Click(10, 232 - (2 * 7) + 3);                   // b.sprite
+    }
+
+    [Fact]
+    public void PaintingASpriteEditsTheTilesItUses()
+    {
+        using EnvironmentDriver env = Start();
+        OpenSprite(env, """{ "tilemap": "art", "width": 2, "tiles": [70, 3] }""");   // 2×1 tiles at 10×
+        env.Click(MainX + 2, MainY + 2);                    // brush: sprite pixel (0, 0) = tile 70 = (6, 1)
+        env.Click(MainX + 40 + 2, MainY + 2);               // sprite pixel (4, 0) = tile 3
+        env.Press(Key.F);
+        env.Click(MainX + 10 + 2, MainY + 2, MouseButton.Right);   // fill with the secondary colour (0): no change
+        Save(env);
+        byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
+        Assert.Equal(5, Pixel(saved, 24, 4));
+        Assert.Equal(5, Pixel(saved, 12, 0));
+        Assert.Equal(0, Pixel(saved, 0, 0));
+    }
+
+    [Fact]
+    public void SwapReplacesASelectedBlockOfSpriteTiles()
+    {
+        using EnvironmentDriver env = Start();
+        OpenSprite(env, """{ "tilemap": "art", "width": 2, "tiles": [70, 3] }""");
+        env.Click(40, 52);                                  // SWAP
+        env.Drag(MainX + 2, MainY + 2, MainX + 42, MainY + 2);   // both sprite tiles
+        env.Click(Tile(10, 2).X, Tile(10, 2).Y);            // the block starting at tile (10, 2)
+        Save(env);
+        Assert.Equal(new[] { 138, 139 }, SpriteFormat.ParseJson(env.Workspace.ReadText("/Art/sprites/b.sprite")!, "b").Tiles);
     }
 
     [Fact]

@@ -143,7 +143,7 @@ public static class AnimationFormat
                 throw new ProjectException($"{where}: frame {f} needs a duration of at least 1 tick.");
             }
 
-            if (frame.SpriteTiles.Any(i => i is < 0 or >= 1024) || frame.TileIds.Any(t => t is < 0 or > 1023))
+            if (frame.SpriteTiles.Any(i => i < 0 || i >= TilemapFormat.TileCount) || frame.TileIds.Any(t => t < 0 || t >= TilemapFormat.TileCount))
             {
                 throw new ProjectException($"{where}: frame {f} has a sprite tile index or tile ID out of range.");
             }

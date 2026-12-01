@@ -118,9 +118,9 @@ public sealed class Sprite
     /// <summary>Creates a blank sprite (all tiles 0).</summary>
     public Sprite(string tilemap, int width, int height)
     {
-        if (width < 1 || height < 1 || width > 32 || height > 32)
+        if (width < 1 || height < 1 || width > Graphics.TilemapTiles || height > Graphics.TilemapTiles)
         {
-            Intrinsics.Fail("Sprite: width and height must be 1..32 tiles");
+            Intrinsics.Fail("Sprite: width and height must be 1..64 tiles");
         }
 
         Tilemap = tilemap;
@@ -168,9 +168,9 @@ public sealed class Sprite
             Intrinsics.Fail("Sprite: tile index out of range");
         }
 
-        if (tileId < 0 || tileId > 1023)
+        if (tileId < 0 || tileId > Graphics.MaxTileId)
         {
-            Intrinsics.Fail("Sprite: tile ID must be 0..1023");
+            Intrinsics.Fail("Sprite: tile ID must be 0..4095");
         }
 
         _tiles[index] = tileId;
@@ -182,9 +182,9 @@ public sealed class Sprite
     /// <summary>Changes the tile ID at grid position (x, y).</summary>
     public void SetTile(int x, int y, int tileId)
     {
-        if (tileId < 0 || tileId > 1023)
+        if (tileId < 0 || tileId > Graphics.MaxTileId)
         {
-            Intrinsics.Fail("Sprite: tile ID must be 0..1023");
+            Intrinsics.Fail("Sprite: tile ID must be 0..4095");
         }
 
         _tiles[Index(x, y)] = tileId;

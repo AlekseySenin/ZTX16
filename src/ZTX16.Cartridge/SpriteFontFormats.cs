@@ -8,7 +8,7 @@ namespace ZTX16.Cartridge;
 /// <summary>A sprite: a grid of tile IDs from one tilemap, bottom row first.</summary>
 /// <param name="Tilemap">Name of the Tilemap resource the tiles come from.</param>
 /// <param name="Width">Grid width in tiles.</param>
-/// <param name="Tiles">Tile IDs (0..1023), row-major, bottom row first.</param>
+/// <param name="Tiles">Tile IDs (0..4095), row-major, bottom row first.</param>
 public sealed record SpriteDefinition(string Tilemap, int Width, int[] Tiles)
 {
     /// <summary>Grid height in tiles.</summary>
@@ -17,13 +17,13 @@ public sealed record SpriteDefinition(string Tilemap, int Width, int[] Tiles)
 
 /// <summary>
 /// Sprite resources. Project side (<c>.sprite</c>): JSON
-/// <c>{ "tilemap": "hero", "width": 2, "tiles": [0, 1, 32, 33] }</c>, tiles listed bottom row first.
+/// <c>{ "tilemap": "hero", "width": 2, "tiles": [0, 1, 64, 65] }</c>, tiles listed bottom row first.
 /// Cartridge side: tilemap name, width and u16 tile IDs.
 /// </summary>
 public static class SpriteFormat
 {
     /// <summary>Largest grid side in tiles.</summary>
-    public const int MaxSide = 32;
+    public const int MaxSide = TilemapFormat.Tiles;
 
     /// <summary>Parses the project JSON.</summary>
     /// <exception cref="ProjectException">The JSON is invalid.</exception>
@@ -105,10 +105,10 @@ public static class SpriteFormat
             throw new ProjectException($"{where}: a sprite needs 1..{MaxSide} tiles per side and a tile count that is a multiple of 'width'.");
         }
 
-        int bad = Array.FindIndex(sprite.Tiles, t => t is < 0 or > 1023);
+        int bad = Array.FindIndex(sprite.Tiles, t => t < 0 || t >= TilemapFormat.TileCount);
         if (bad >= 0)
         {
-            throw new ProjectException($"{where}: tile ID {sprite.Tiles[bad]} is out of range (0..1023).");
+            throw new ProjectException($"{where}: tile ID {sprite.Tiles[bad]} is out of range (0..{TilemapFormat.TileCount - 1}).");
         }
     }
 
@@ -152,7 +152,7 @@ public sealed record FontDefinition(string Tilemap, int GlyphWidth, int GlyphHei
 /// out on the sheet, and per-character <c>characters</c> overrides.
 /// </summary>
 /// <remarks>
-/// A range <c>{ "first": 32, "last": 126, "tile": 992 }</c> places glyphs left to right starting at tile 992
+/// A range <c>{ "first": 32, "last": 126, "tile": 3968 }</c> places glyphs left to right starting at tile 3968
 /// (the top-left tile of the sheet), wrapping at the right edge to the next glyph row below, the way font
 /// sheets are drawn. Override example: <c>{ "char": "i", "advance": 4 }</c> or <c>{ "code": 200, "tile": 5 }</c>.
 /// Character codes are the 256-code ZTX16 character set.
@@ -162,6 +162,9 @@ public static class FontFormat
     /// <summary>Number of character codes.</summary>
     public const int Codes = 256;
 
+    /// <summary>Largest glyph side in tiles (32 pixels).</summary>
+    public const int MaxGlyphTiles = 8;
+
     /// <summary>Parses the project JSON.</summary>
     /// <exception cref="ProjectException">The JSON is invalid.</exception>
     public static FontDefinition ParseJson(string json, string file)
@@ -170,8 +173,8 @@ public static class FontFormat
         string tilemap = SpriteFormat.RequiredString(root, "tilemap", file);
         int glyphWidth = SpriteFormat.OptionalInt(root, "glyphWidth", 1, file);
         int glyphHeight = SpriteFormat.OptionalInt(root, "glyphHeight", 1, file);
-        int lineHeight = SpriteFormat.OptionalInt(root, "lineHeight", (glyphHeight * 8) + 1, file);
-        int advance = SpriteFormat.OptionalInt(root, "advance", glyphWidth * 8, file);
+        int lineHeight = SpriteFormat.OptionalInt(root, "lineHeight", (glyphHeight * TilemapFormat.TileSize) + 1, file);
+        int advance = SpriteFormat.OptionalInt(root, "advance", glyphWidth * TilemapFormat.TileSize, file);
 
         int[] tiles = Enumerable.Repeat(-1, Codes).ToArray();
         int[] advances = Enumerable.Repeat(advance, Codes).ToArray();
@@ -186,12 +189,12 @@ public static class FontFormat
                 int tile = SpriteFormat.RequiredInt(range, "tile", file);
                 CheckCode(first, file);
                 CheckCode(last, file);
-                int column = tile % 32, row = tile / 32;
+                int column = tile % TilemapFormat.Tiles, row = tile / TilemapFormat.Tiles;
                 for (int code = first; code <= last; code++)
                 {
-                    tiles[code] = (row * 32) + column;
+                    tiles[code] = (row * TilemapFormat.Tiles) + column;
                     column += glyphWidth;
-                    if (column + glyphWidth > 32)
+                    if (column + glyphWidth > TilemapFormat.Tiles)
                     {
                         column = 0;
                         row -= glyphHeight;
@@ -297,9 +300,9 @@ public static class FontFormat
 
     private static void Validate(FontDefinition font, string where)
     {
-        if (font.GlyphWidth is < 1 or > 4 || font.GlyphHeight is < 1 or > 4)
+        if (font.GlyphWidth is < 1 or > MaxGlyphTiles || font.GlyphHeight is < 1 or > MaxGlyphTiles)
         {
-            throw new ProjectException($"{where}: glyphWidth and glyphHeight must be 1..4 tiles.");
+            throw new ProjectException($"{where}: glyphWidth and glyphHeight must be 1..{MaxGlyphTiles} tiles.");
         }
 
         if (font.LineHeight is < 1 or > 255)
@@ -320,7 +323,7 @@ public static class FontFormat
                 continue;
             }
 
-            if (tile is < 0 or > 1023 || (tile % 32) + font.GlyphWidth > 32 || (tile / 32) + font.GlyphHeight > 32)
+            if (tile < 0 || tile >= TilemapFormat.TileCount || (tile % TilemapFormat.Tiles) + font.GlyphWidth > TilemapFormat.Tiles || (tile / TilemapFormat.Tiles) + font.GlyphHeight > TilemapFormat.Tiles)
             {
                 throw new ProjectException($"{where}: the glyph of character {code} (tile {tile}) does not fit in the tilemap.");
             }

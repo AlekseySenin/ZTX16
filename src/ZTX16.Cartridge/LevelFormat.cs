@@ -490,11 +490,11 @@ public static class LevelFormat
                 {
                     case LevelVisual.None:
                         break;
-                    case LevelVisual.Tile when actor.TileId is < 0 or > 1023:
-                        throw new ProjectException($"{at}: tile ID must be 0..1023.");
+                    case LevelVisual.Tile when actor.TileId < 0 || actor.TileId >= TilemapFormat.TileCount:
+                        throw new ProjectException($"{at}: tile ID must be 0..{TilemapFormat.TileCount - 1}.");
                     case LevelVisual.TileRegion when actor.RegionX < 0 || actor.RegionY < 0 || actor.RegionWidth < 1 || actor.RegionHeight < 1
-                        || actor.RegionX + actor.RegionWidth > 32 || actor.RegionY + actor.RegionHeight > 32:
-                        throw new ProjectException($"{at}: the tile region must lie inside the 32×32-tile tilemap.");
+                        || actor.RegionX + actor.RegionWidth > TilemapFormat.Tiles || actor.RegionY + actor.RegionHeight > TilemapFormat.Tiles:
+                        throw new ProjectException($"{at}: the tile region must lie inside the 64×64-tile tilemap.");
                     case LevelVisual.Sprite when string.IsNullOrEmpty(actor.Sprite):
                         throw new ProjectException($"{at}: sprite name must be non-empty.");
                     case LevelVisual.Tile or LevelVisual.TileRegion when layer.Tilemap is null:

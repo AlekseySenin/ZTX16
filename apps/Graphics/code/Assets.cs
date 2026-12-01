@@ -55,7 +55,9 @@ public sealed partial class Editor
     private int _sprWidth = 1, _sprHeight = 1;
     private int[] _sprTiles = new int[1];
     private bool _swapTool;
-    private int _swapIndex = -1;
+    private int _swapX, _swapY, _swapW, _swapH;          // selected sprite tiles (width 0 = none)
+    private int _swapAnchorX, _swapAnchorY;
+    private bool _swapDragging;
 
     // Animation: keyframes at tick positions, each with the full tile state of the sprite.
     private readonly List<int> _keyPos = new();
@@ -83,9 +85,9 @@ public sealed partial class Editor
 
     private bool SpriteView() => (_mode == ModeSprite || _mode == ModeAnim) && !_creating;
 
-    private int ContentWidth() => SpriteView() ? _sprWidth * 8 : _selTileWidth * 8;
+    private int ContentWidth() => SpriteView() ? _sprWidth * Tile : _selTileWidth * Tile;
 
-    private int ContentHeight() => SpriteView() ? _sprHeight * 8 : _selTileHeight * 8;
+    private int ContentHeight() => SpriteView() ? _sprHeight * Tile : _selTileHeight * Tile;
 
     private static bool IsAssetFile(string lower) =>
         Strings.EndsWith(lower, ".region") || Strings.EndsWith(lower, ".sprite") || Strings.EndsWith(lower, ".anim");
@@ -117,9 +119,11 @@ public sealed partial class Editor
     private void SetMode(int mode)
     {
         _mode = mode;
+        _hasSelection = false;
+        _pasting = false;
         _rectTool = false;
         _swapTool = false;
-        _swapIndex = -1;
+        _swapW = 0;
         _playing = false;
         if (SpriteView())
         {
@@ -137,7 +141,7 @@ public sealed partial class Editor
 
     private void FitSprite()
     {
-        _zoom = Clamp(Min(MainWidth / (_sprWidth * 8), MainHeight / (_sprHeight * 8)), 1, 16);
+        _zoom = Clamp(Min(MainWidth / (_sprWidth * Tile), MainHeight / (_sprHeight * Tile)), 1, 16);
         _mainScrollX = 0;
         _mainScrollY = 0;
         _backgroundDirty = true;
@@ -424,7 +428,7 @@ public sealed partial class Editor
         {
             for (int col = 0; col < _rectWidth; col++)
             {
-                _sprTiles[(row * _rectWidth) + col] = ((_rectY + row) * 32) + _rectX + col;
+                _sprTiles[(row * _rectWidth) + col] = ((_rectY + row) * TilesPerSide) + _rectX + col;
             }
         }
     }
@@ -807,7 +811,7 @@ public sealed partial class Editor
             {
                 _swapTool = !_swapTool;
                 _rectTool = false;
-                _swapIndex = -1;
+                _swapW = 0;
                 if (_swapTool) Status("Click a tile of the sprite, then a tile on the tilemap");
             }
 
@@ -861,7 +865,7 @@ public sealed partial class Editor
             if (mx >= 2 && mx < 27)
             {
                 _swapTool = !_swapTool;
-                _swapIndex = -1;
+                _swapW = 0;
                 if (_swapTool) Status("Click a tile of the sprite, then a tile on the tilemap");
             }
 
@@ -939,11 +943,11 @@ public sealed partial class Editor
         {
             // The sprite's own tiles when they form a rectangle of the tilemap, else the current region.
             int first = _sprTiles[0];
-            _rectX = first % 32;
-            _rectY = first / 32;
+            _rectX = first % TilesPerSide;
+            _rectY = first / TilesPerSide;
             _rectWidth = _sprWidth;
             _rectHeight = _sprHeight;
-            if (_rectX + _rectWidth > 32 || _rectY + _rectHeight > 32)
+            if (_rectX + _rectWidth > TilesPerSide || _rectY + _rectHeight > TilesPerSide)
             {
                 _rectX = _selTileX;
                 _rectY = _selTileY;
@@ -969,8 +973,8 @@ public sealed partial class Editor
                 }
                 else
                 {
-                    _rectAnchorX = tx / 8;
-                    _rectAnchorY = ty / 8;
+                    _rectAnchorX = tx / Tile;
+                    _rectAnchorY = ty / Tile;
                 }
 
                 _rectDragging = true;
@@ -978,7 +982,7 @@ public sealed partial class Editor
 
             if (left && _rectDragging)
             {
-                int cx = Clamp(tx / 8, 0, 31), cy = Clamp(ty / 8, 0, 31);
+                int cx = Clamp(tx / Tile, 0, TilesPerSide - 1), cy = Clamp(ty / Tile, 0, TilesPerSide - 1);
                 _rectX = Min(cx, _rectAnchorX);
                 _rectY = Min(cy, _rectAnchorY);
                 _rectWidth = Abs(cx - _rectAnchorX) + 1;
@@ -992,13 +996,13 @@ public sealed partial class Editor
         {
             if (leftPressed)
             {
-                if (_swapIndex < 0)
+                if (_swapW == 0)
                 {
-                    Status("First click a tile of the sprite (main screen)");
+                    Status("First click (or drag over) tiles of the sprite in the main screen");
                 }
                 else
                 {
-                    ApplySwap(_swapIndex, ((ty / 8) * 32) + (tx / 8));
+                    ApplySwap(tx / Tile, ty / Tile);
                 }
             }
 
@@ -1008,14 +1012,14 @@ public sealed partial class Editor
         return false;
     }
 
-    // Corner of the rectangle within 3 pixels of (tx, ty): 0 lower-left, 1 lower-right, 2 upper-left, 3 upper-right.
+    // Corner of the rectangle within 2 pixels of (tx, ty): 0 lower-left, 1 lower-right, 2 upper-left, 3 upper-right.
     private int CornerAt(int tx, int ty)
     {
         for (int corner = 0; corner < 4; corner++)
         {
-            int cx = corner % 2 == 0 ? _rectX * 8 : ((_rectX + _rectWidth) * 8) - 1;
-            int cy = corner < 2 ? _rectY * 8 : ((_rectY + _rectHeight) * 8) - 1;
-            if (Abs(tx - cx) <= 3 && Abs(ty - cy) <= 3)
+            int cx = corner % 2 == 0 ? _rectX * Tile : ((_rectX + _rectWidth) * Tile) - 1;
+            int cy = corner < 2 ? _rectY * Tile : ((_rectY + _rectHeight) * Tile) - 1;
+            if (Abs(tx - cx) <= 2 && Abs(ty - cy) <= 2)
             {
                 return corner;
             }
@@ -1040,7 +1044,7 @@ public sealed partial class Editor
         {
             SpriteFromRect();
             FitSprite();
-            _swapIndex = -1;
+            _swapW = 0;
             _assetModified = true;
         }
     }
@@ -1056,53 +1060,57 @@ public sealed partial class Editor
         for (int i = 0; i < tiles.Length; i++)
         {
             int id = tiles[i];
-            int left = ((i % _sprWidth) * 8) - _mainScrollX, bottom = ((i / _sprWidth) * 8) - _mainScrollY;
+            int left = ((i % _sprWidth) * Tile) - _mainScrollX, bottom = ((i / _sprWidth) * Tile) - _mainScrollY;
             int x0 = Max(0, -left), y0 = Max(0, -bottom);
             int x1 = Min(8, visibleWidth - left), y1 = Min(8, visibleHeight - bottom);
             if (x1 > x0 && y1 > y0)
             {
                 Graphics.DrawPixels(Pixels, MainX + ((left + x0) * _zoom), MainY + ((bottom + y0) * _zoom), pixels, Image.Size,
-                    ((id % 32) * 8) + x0, ((id / 32) * 8) + y0, x1 - x0, y1 - y0, _zoom, true);
+                    ((id % TilesPerSide) * Tile) + x0, ((id / TilesPerSide) * Tile) + y0, x1 - x0, y1 - y0, _zoom, true);
             }
         }
     }
 
-    private void SpriteMainMouse(int mx, int my, bool leftPressed, int wheel)
+    // SWAP in the main screen: click or drag to select a block of sprite tiles.
+    private void SpriteMainMouse(int mx, int my, bool leftPressed, bool left, int wheel)
     {
         if (wheel != 0)
         {
             SetZoom(Clamp(_zoom + wheel, MinZoom, MaxZoom));
         }
 
-        if (!leftPressed)
-        {
-            return;
-        }
-
         int cx = _mainScrollX + FloorDiv(mx - MainX, _zoom), cy = _mainScrollY + FloorDiv(my - MainY, _zoom);
-        int col = cx / 8, row = cy / 8;
-        if (cx < 0 || cy < 0 || col >= _sprWidth || row >= _sprHeight)
+        int col = Clamp(FloorDiv(cx, Tile), 0, _sprWidth - 1), row = Clamp(FloorDiv(cy, Tile), 0, _sprHeight - 1);
+        if (leftPressed)
         {
+            if (cx < 0 || cy < 0 || cx >= _sprWidth * Tile || cy >= _sprHeight * Tile)
+            {
+                return;
+            }
+
+            _swapAnchorX = col;
+            _swapAnchorY = row;
+            _swapDragging = true;
+        }
+
+        if (!left || !_swapDragging)
+        {
+            _swapDragging = false;
             return;
         }
 
-        if (!_swapTool)
-        {
-            Status("SWAP replaces tiles; paint in the MAP or RGN mode");
-            return;
-        }
-
-        _swapIndex = (row * _sprWidth) + col;
-        Status("Now click a tile on the tilemap");
+        _swapX = Min(col, _swapAnchorX);
+        _swapY = Min(row, _swapAnchorY);
+        _swapW = Abs(col - _swapAnchorX) + 1;
+        _swapH = Abs(row - _swapAnchorY) + 1;
+        Status("Now click a tile on the tilemap: the block starts there");
     }
 
-    private void ApplySwap(int index, int tileId)
+    // Replaces the selected sprite tiles with the tilemap block whose lower-left tile is (tileX, tileY).
+    private void ApplySwap(int tileX, int tileY)
     {
-        if (_mode == ModeSprite)
-        {
-            _sprTiles[index] = tileId;
-        }
-        else
+        int[] tiles = _sprTiles;
+        if (_mode == ModeAnim)
         {
             int key = KeyAt(_frame);
             if (key < 0)
@@ -1110,7 +1118,16 @@ public sealed partial class Editor
                 key = AddKeyframe(_frame, CopyTiles(CurrentTiles()));
             }
 
-            _keyTiles[key][index] = tileId;
+            tiles = _keyTiles[key];
+        }
+
+        for (int j = 0; j < _swapH; j++)
+        {
+            for (int i = 0; i < _swapW; i++)
+            {
+                int x = Min(tileX + i, TilesPerSide - 1), y = Min(tileY + j, TilesPerSide - 1);
+                tiles[((_swapY + j) * _sprWidth) + _swapX + i] = (y * TilesPerSide) + x;
+            }
         }
 
         _assetModified = true;
@@ -1120,8 +1137,8 @@ public sealed partial class Editor
     {
         if (_rectTool)
         {
-            int x = ViewX + (_rectX * 8) - _viewScrollX, y = ViewY + (_rectY * 8) - _viewScrollY;
-            int w = _rectWidth * 8, h = _rectHeight * 8;
+            int x = ViewX + (_rectX * Tile) - _viewScrollX, y = ViewY + (_rectY * Tile) - _viewScrollY;
+            int w = _rectWidth * Tile, h = _rectHeight * Tile;
             Outline(Ui, x, y, w, h, ViewX, ViewY, ViewWidth, ViewHeight, _theme.Accent);
             Handle(x, y);
             Handle(x + w - 1, y);
@@ -1129,11 +1146,34 @@ public sealed partial class Editor
             Handle(x + w - 1, y + h - 1);
         }
 
-        if (SpriteView() && _swapIndex >= 0 && _swapIndex < _sprTiles.Length)
+        if (!SpriteView() || !_swapTool || _swapW == 0)
         {
-            int sx = MainX + ((((_swapIndex % _sprWidth) * 8) - _mainScrollX) * _zoom);
-            int sy = MainY + ((((_swapIndex / _sprWidth) * 8) - _mainScrollY) * _zoom);
-            Outline(Ui, sx, sy, 8 * _zoom, 8 * _zoom, MainX, MainY, MainWidth, MainHeight, (_blink / 10) % 2 == 0 ? _theme.Accent : _theme.Light);
+            return;
+        }
+
+        // The selected sprite tiles in the main screen.
+        bool blink = (_blink / 10) % 2 == 0;
+        int sx = MainX + (((_swapX * Tile) - _mainScrollX) * _zoom), sy = MainY + (((_swapY * Tile) - _mainScrollY) * _zoom);
+        Outline(Ui, sx, sy, _swapW * Tile * _zoom, _swapH * Tile * _zoom, MainX, MainY, MainWidth, MainHeight, blink ? _theme.Accent : _theme.Light);
+
+        // On the tilemap: the tiles they show now, and the block a click would put there.
+        int[] tiles = ShownTiles();
+        for (int j = 0; j < _swapH; j++)
+        {
+            for (int i = 0; i < _swapW; i++)
+            {
+                int id = tiles[((_swapY + j) * _sprWidth) + _swapX + i];
+                Outline(Ui, ViewX + ((id % TilesPerSide) * Tile) - _viewScrollX - 1, ViewY + ((id / TilesPerSide) * Tile) - _viewScrollY - 1,
+                    Tile + 2, Tile + 2, ViewX, ViewY, ViewWidth, ViewHeight, blink ? _theme.Accent : _theme.Dark);
+            }
+        }
+
+        int mx = Input.MouseX, my = Input.MouseY;
+        if (_panel == PanelNone && In(mx, my, ViewX, ViewY, ViewWidth, ViewHeight))
+        {
+            int tx = (_viewScrollX + mx - ViewX) / Tile, ty = (_viewScrollY + my - ViewY) / Tile;
+            Outline(Ui, ViewX + (tx * Tile) - _viewScrollX, ViewY + (ty * Tile) - _viewScrollY, _swapW * Tile, _swapH * Tile,
+                ViewX, ViewY, ViewWidth, ViewHeight, _theme.Light);
         }
     }
 

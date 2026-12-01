@@ -95,7 +95,7 @@ A runtime object must not silently mutate the resource from which it was created
 
 ### Graphics
 
-256×256 logical viewport, eight persistent physical raster layers, 512-color global color space, 32-entry runtime palettes, 8×8 tiles, 32×32 tilemaps.
+256×256 logical viewport, eight persistent physical raster layers, 512-color global color space, 32-entry runtime palettes, 4×4 tiles, 64×64-tile (256×256-pixel) tilemaps.
 
 ### Audio
 

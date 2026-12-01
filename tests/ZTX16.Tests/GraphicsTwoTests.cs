@@ -315,7 +315,7 @@ public class SpriteAndFontFormatTests
 
     [Theory]
     [InlineData("""{ "tilemap": "t", "width": 3, "tiles": [0, 1] }""", "multiple")]
-    [InlineData("""{ "tilemap": "t", "width": 1, "tiles": [2000] }""", "out of range")]
+    [InlineData("""{ "tilemap": "t", "width": 1, "tiles": [5000] }""", "out of range")]
     [InlineData("""{ "width": 1, "tiles": [0] }""", "'tilemap'")]
     public void InvalidSpritesAreRejected(string json, string expected)
     {
@@ -329,14 +329,14 @@ public class SpriteAndFontFormatTests
         const string json = """
             {
               "tilemap": "font", "lineHeight": 10, "advance": 6,
-              "ranges": [ { "first": 32, "last": 96, "tile": 992 } ],
+              "ranges": [ { "first": 32, "last": 96, "tile": 4032 } ],
               "characters": [ { "char": "i", "tile": 5, "advance": 3 }, { "code": 200, "tile": 6 } ]
             }
             """;
         FontDefinition font = FontFormat.ParseJson(json, "test.font");
-        Assert.Equal(992, font.GlyphTiles[32]);         // top-left of the sheet
-        Assert.Equal(992 + 31, font.GlyphTiles[63]);
-        Assert.Equal(960, font.GlyphTiles[64]);         // next glyph row, below
+        Assert.Equal(4032, font.GlyphTiles[32]);        // top-left of the sheet
+        Assert.Equal(4032 + 63, font.GlyphTiles[95]);   // 64 glyphs per row
+        Assert.Equal(3968, font.GlyphTiles[96]);        // next glyph row, below
         Assert.Equal(5, font.GlyphTiles['i']);
         Assert.Equal(3, font.Advances['i']);
         Assert.Equal(6, font.Advances['A']);
@@ -352,7 +352,7 @@ public class SpriteAndFontFormatTests
     public void FontGlyphsMustFitTheTilemap()
     {
         var e = Assert.Throws<ProjectException>(() =>
-            FontFormat.ParseJson("""{ "tilemap": "f", "glyphHeight": 2, "characters": [ { "code": 65, "tile": 1000 } ] }""", "tall.font"));
+            FontFormat.ParseJson("""{ "tilemap": "f", "glyphHeight": 2, "characters": [ { "code": 65, "tile": 4040 } ] }""", "tall.font"));
         Assert.Contains("does not fit", e.Message);
     }
 }
@@ -369,7 +369,7 @@ public class GraphicsCartridgeTests
             public void Initialize()
             {
                 hero = Sprite.Load("hero");
-                hero.SetTile(1, 0, 0);                                     // replace the right tile at runtime
+                hero.SetTile(2, 0, 0);                                     // replace the right block's lower-left tile at runtime
             }
 
             public void Tick() { }
@@ -377,10 +377,10 @@ public class GraphicsCartridgeTests
             public void Render()
             {
                 Graphics.ClearLayers();
-                Graphics.DrawTiles(0, "art", 0, 0, 2, 1, 10, 10);           // tiles 0..1
-                Tiles.Draw(1, "art", 0, 0, 1, 1, 50, 10, Transform.Identity.Flipped(true, false));
+                Graphics.DrawTiles(0, "art", 0, 0, 4, 1, 10, 10);           // tiles 0..3 (the art is drawn in 8-pixel blocks)
+                Tiles.Draw(1, "art", 0, 0, 2, 2, 50, 10, Transform.Identity.Flipped(true, false));
                 hero.Draw(2, 100, 10, Transform.Identity.Scaled(2f, 2f));
-                Text.Draw(3, "L", 150, 10, 9, "letters");                   // custom font: 'L' is tile 2
+                Text.Draw(3, "L", 150, 10, 9, "letters");                   // custom font: 'L' is tile 4
                 Text.Draw(4, "Hi " + Text.Width("Hi", "").ToString(), 0, 100, 5, "");
             }
         }
@@ -393,8 +393,8 @@ public class GraphicsCartridgeTests
         dir.Write(ProjectConfig.FileName, """{ "name": "Art", "gameId": "dev.test.art", "directories": { "code": "code", "tilemaps": "tilemaps", "sprites": "sprites", "fonts": "fonts" } }""");
         dir.Write("code/Game.cs", Game);
         File.WriteAllBytes(Path.Combine(dir.Path, "tilemaps", "art.png").EnsureDirectory(), TileArt.Png());
-        dir.Write("sprites/hero.sprite", """{ "tilemap": "art", "width": 2, "tiles": [1, 1] }""");
-        dir.Write("fonts/letters.font", """{ "tilemap": "art", "characters": [ { "char": "L", "tile": 2 } ] }""");
+        dir.Write("sprites/hero.sprite", """{ "tilemap": "art", "width": 4, "tiles": [2, 3, 2, 3, 66, 67, 66, 67] }""");
+        dir.Write("fonts/letters.font", """{ "tilemap": "art", "glyphWidth": 2, "glyphHeight": 2, "characters": [ { "char": "L", "tile": 4 } ] }""");
 
         CartridgeContent cartridge = ProjectBuilder.Build(dir.Path, ProjectFixtures.CoreDirectory);
         var session = new RuntimeSession(VmProgram.Load(cartridge.Executable), 48000, new ResourceStore(cartridge.Resources));
@@ -439,20 +439,20 @@ public class GraphicsCartridgeTests
             }
             """);
         File.WriteAllBytes(Path.Combine(dir.Path, "tilemaps", "art.png").EnsureDirectory(), TileArt.Png());
-        dir.Write("regions/block.region", """{ "tilemap": "art", "x": 1, "y": 0, "width": 1, "height": 1 }""");
-        dir.Write("regions/both.region", """{ "tilemap": "art", "x": 0, "y": 0, "width": 2, "height": 1 }""");
+        dir.Write("regions/block.region", """{ "tilemap": "art", "x": 2, "y": 0, "width": 1, "height": 1 }""");
+        dir.Write("regions/both.region", """{ "tilemap": "art", "x": 0, "y": 0, "width": 4, "height": 1 }""");
 
         CartridgeContent cartridge = ProjectBuilder.Build(dir.Path, ProjectFixtures.CoreDirectory);
         var session = new RuntimeSession(VmProgram.Load(cartridge.Executable), 48000, new ResourceStore(cartridge.Resources));
         session.Initialize();
         session.RunTick(TimeSpan.Zero);
-        Assert.Equal(4, session.Graphics.Layers[0].GetPixel(10, 10));        // tile 1 (colour 4) at the region's place
-        Assert.Equal(12, session.Graphics.Layers[1].GetPixel(0, 0));         // width 2 + 10 × x 1
+        Assert.Equal(4, session.Graphics.Layers[0].GetPixel(10, 10));        // tile 2 (colour 4) at the region's place
+        Assert.Equal(24, session.Graphics.Layers[1].GetPixel(0, 0));         // width 4 + 10 × x 2
 
         using var extracted = new TempDirectory();
         Directory.Delete(extracted.Path);
         ProjectExtractor.Extract(cartridge, extracted.Path);
-        Assert.Equal(new RegionDefinition("art", 1, 0, 1, 1),
+        Assert.Equal(new RegionDefinition("art", 2, 0, 1, 1),
             RegionFormat.ParseJson(File.ReadAllText(Path.Combine(extracted.Path, "regions", "block.region")), "block.region"));
     }
 
@@ -464,7 +464,7 @@ public class GraphicsCartridgeTests
         dir.Write("code/Game.cs", "using ZTX16; public sealed class Game : ICartridge { public void Initialize() { } public void Tick() { } public void Render() { } }");
         dir.Write("regions/r.region", """{ "tilemap": "nowhere", "x": 0, "y": 0, "width": 1, "height": 1 }""");
         Assert.Contains("'nowhere'", Assert.Throws<ProjectException>(() => ProjectBuilder.Build(dir.Path, ProjectFixtures.CoreDirectory)).Message);
-        Assert.Throws<ProjectException>(() => RegionFormat.ParseJson("""{ "tilemap": "a", "x": 31, "y": 0, "width": 2, "height": 1 }""", "r"));
+        Assert.Throws<ProjectException>(() => RegionFormat.ParseJson("""{ "tilemap": "a", "x": 63, "y": 0, "width": 2, "height": 1 }""", "r"));
     }
 
     [Fact]

@@ -37,6 +37,10 @@ public sealed partial class Editor : ICartridge
     private const int ViewX = 93, ViewY = 5, ViewWidth = 158, ViewHeight = 240;
     private const int Bar = 5;
 
+    // Tiles: 4×4 pixels, 64×64 of them in the 256×256 tilemap.
+    private const int Tile = Graphics.TileSize;
+    private const int TilesPerSide = Graphics.TilemapTiles;
+
     // Tools and actions (icon order).
     private const int ToolBrush = 0, ToolEraser = 1, ToolFill = 2, ToolPipette = 3, ToolSelect = 4;
     private const int ActionCopy = 5, ActionPaste = 6, ActionFlipX = 7, ActionFlipY = 8, ActionRotate = 9;
@@ -357,14 +361,14 @@ public sealed partial class Editor : ICartridge
 
             if (leftPressed)
             {
-                _dragTileX = tx / 8;
-                _dragTileY = ty / 8;
+                _dragTileX = tx / Tile;
+                _dragTileY = ty / Tile;
                 SelectTiles(_dragTileX, _dragTileY, 1, 1);
             }
             else if (left && _dragTileX >= 0)
             {
-                int x0 = Min(_dragTileX, tx / 8), y0 = Min(_dragTileY, ty / 8);
-                SelectTiles(x0, y0, Abs((tx / 8) - _dragTileX) + 1, Abs((ty / 8) - _dragTileY) + 1);
+                int x0 = Min(_dragTileX, tx / Tile), y0 = Min(_dragTileY, ty / Tile);
+                SelectTiles(x0, y0, Abs((tx / Tile) - _dragTileX) + 1, Abs((ty / Tile) - _dragTileY) + 1);
             }
 
             if (rightPressed)
@@ -377,9 +381,9 @@ public sealed partial class Editor : ICartridge
         }
 
         // Main screen (the sprite preview in the sprite and animation modes).
-        if (SpriteView() && In(mx, my, MainX, MainY, MainWidth, MainHeight))
+        if (SpriteView() && _swapTool && (In(mx, my, MainX, MainY, MainWidth, MainHeight) || _swapDragging))
         {
-            SpriteMainMouse(mx, my, leftPressed, wheel);
+            SpriteMainMouse(mx, my, leftPressed, left, wheel);
             return;
         }
 
@@ -460,11 +464,14 @@ public sealed partial class Editor : ICartridge
         return mx >= 22 && index < AreaSizes.Length ? index : -1;
     }
 
+    // The main screen's tools work on the canvas: the region's pixels, or the sprite composed of its tiles (see
+    // Canvas.cs), so painting in the sprite and animation modes edits the tiles the sprite uses.
     private void MainMouse(int mx, int my, bool left, bool right, bool leftPressed, bool rightPressed, int wheel)
     {
-        int ox = _selTileX * 8, oy = _selTileY * 8, w = _selTileWidth * 8, h = _selTileHeight * 8;
-        int px = ox + _mainScrollX + FloorDiv(mx - MainX, _zoom);
-        int py = oy + _mainScrollY + FloorDiv(my - MainY, _zoom);
+        BeginCanvas();
+        int w = ContentWidth(), h = ContentHeight();
+        int px = _mainScrollX + FloorDiv(mx - MainX, _zoom);
+        int py = _mainScrollY + FloorDiv(my - MainY, _zoom);
         if (wheel != 0)
         {
             SetZoom(Clamp(_zoom + wheel, MinZoom, MaxZoom));
@@ -474,23 +481,25 @@ public sealed partial class Editor : ICartridge
         {
             if (leftPressed)
             {
-                Stamp(px, py);
+                _image.Snapshot();
+                CanvasWrite(_clip, _clipWidth, _clipHeight, px, py, _pasteTransparent);
+                Status("Placed  (click again, Esc to stop)");
             }
 
             return;
         }
 
-        bool inside = px >= ox && py >= oy && px < ox + w && py < oy + h;
+        bool inside = px >= 0 && py >= 0 && px < w && py < h;
         if (_tool == ToolPipette)
         {
             if (inside && leftPressed)
             {
-                _primary = _image.Get(px, py);
+                _primary = CanvasGet(px, py);
             }
 
             if (inside && rightPressed)
             {
-                _secondary = _image.Get(px, py);
+                _secondary = CanvasGet(px, py);
             }
 
             return;
@@ -501,7 +510,7 @@ public sealed partial class Editor : ICartridge
             if (inside && (leftPressed || rightPressed))
             {
                 _image.Snapshot();
-                _image.Fill(px, py, leftPressed ? _primary : _secondary, _fillGlobal, ox, oy, w, h);
+                CanvasFill(px, py, leftPressed ? _primary : _secondary, _fillGlobal);
             }
 
             return;
@@ -519,7 +528,7 @@ public sealed partial class Editor : ICartridge
             }
             else if (left && _selAnchorX >= 0)
             {
-                int cx = Clamp(px, ox, ox + w - 1), cy = Clamp(py, oy, oy + h - 1);
+                int cx = Clamp(px, 0, w - 1), cy = Clamp(py, 0, h - 1);
                 if (_deselecting && cx == _selAnchorX && cy == _selAnchorY)
                 {
                     // The deselecting click starts a new selection only once it is dragged.
@@ -545,11 +554,11 @@ public sealed partial class Editor : ICartridge
             _paintColor = _tool == ToolEraser ? 0 : leftPressed ? _primary : _secondary;
             _lastPaintX = px;
             _lastPaintY = py;
-            _image.Brush(px, py, _brushSize, _roundBrush, _paintColor, ox, oy, w, h);
+            CanvasBrush(px, py, _paintColor);
         }
         else if (_painting && (left || right))
         {
-            _image.Line(_lastPaintX, _lastPaintY, px, py, _brushSize, _roundBrush, _paintColor, ox, oy, w, h);
+            CanvasLine(_lastPaintX, _lastPaintY, px, py, _paintColor);
             _lastPaintX = px;
             _lastPaintY = py;
         }
@@ -712,10 +721,10 @@ public sealed partial class Editor : ICartridge
 
     private void SelectTiles(int x, int y, int width, int height)
     {
-        width = Clamp(width, 1, 32);
-        height = Clamp(height, 1, 32);
-        _selTileX = Clamp(x, 0, 32 - width);
-        _selTileY = Clamp(y, 0, 32 - height);
+        width = Clamp(width, 1, TilesPerSide);
+        height = Clamp(height, 1, TilesPerSide);
+        _selTileX = Clamp(x, 0, TilesPerSide - width);
+        _selTileY = Clamp(y, 0, TilesPerSide - height);
         _selTileWidth = width;
         _selTileHeight = height;
         _hasSelection = false;
@@ -729,7 +738,7 @@ public sealed partial class Editor : ICartridge
         // sprite and animation modes shows the sprite instead and keeps its zoom.
         if (!SpriteView())
         {
-            int fit = Min(MainWidth / (width * 8), MainHeight / (height * 8));
+            int fit = Min(MainWidth / (width * Tile), MainHeight / (height * Tile));
             _zoom = Clamp(fit, 2, 16);
             _mainScrollX = 0;
             _mainScrollY = 0;
@@ -737,11 +746,11 @@ public sealed partial class Editor : ICartridge
         }
 
         // Keep the region visible in the tilemap view.
-        int px = _selTileX * 8, py = _selTileY * 8;
+        int px = _selTileX * Tile, py = _selTileY * Tile;
         if (px < _viewScrollX) _viewScrollX = px;
-        if (px + (width * 8) > _viewScrollX + ViewWidth) _viewScrollX = Min(Image.Size - ViewWidth, px + (width * 8) - ViewWidth);
+        if (px + (width * Tile) > _viewScrollX + ViewWidth) _viewScrollX = Min(Image.Size - ViewWidth, px + (width * Tile) - ViewWidth);
         if (py < _viewScrollY) _viewScrollY = py;
-        if (py + (height * 8) > _viewScrollY + ViewHeight) _viewScrollY = Min(Image.Size - ViewHeight, py + (height * 8) - ViewHeight);
+        if (py + (height * Tile) > _viewScrollY + ViewHeight) _viewScrollY = Min(Image.Size - ViewHeight, py + (height * Tile) - ViewHeight);
     }
 
     // The area actions work on: the pixel selection, or else the whole region.
@@ -756,20 +765,21 @@ public sealed partial class Editor : ICartridge
         }
         else
         {
-            x = _selTileX * 8;
-            y = _selTileY * 8;
-            width = _selTileWidth * 8;
-            height = _selTileHeight * 8;
+            x = 0;
+            y = 0;
+            width = ContentWidth();
+            height = ContentHeight();
         }
     }
 
     private void Action(int action)
     {
+        BeginCanvas();
         int x, y, width, height;
         Target(out x, out y, out width, out height);
         if (action == ActionCopy)
         {
-            _clip = _image.Read(x, y, width, height);
+            _clip = CanvasRead(x, y, width, height);
             _clipWidth = width;
             _clipHeight = height;
             Status("Copied " + width.ToString() + "x" + height.ToString());
@@ -811,12 +821,12 @@ public sealed partial class Editor : ICartridge
             return;
         }
 
-        byte[] block = _image.Read(x, y, width, height);
+        byte[] block = CanvasRead(x, y, width, height);
         block = action == ActionFlipX ? Image.FlipX(block, width, height)
             : action == ActionFlipY ? Image.FlipY(block, width, height)
             : Image.Rotate(block, width, height);
         _image.Snapshot();
-        _image.Write(block, width, height, x, y, false);
+        CanvasWrite(block, width, height, x, y, false);
     }
 
     // Places the floating paste with its lower-left corner at (x, y) of the tilemap.
@@ -829,10 +839,11 @@ public sealed partial class Editor : ICartridge
 
     private void ClearSelectionPixels()
     {
+        BeginCanvas();
         int x, y, width, height;
         Target(out x, out y, out width, out height);
         _image.Snapshot();
-        _image.Clear(x, y, width, height, 0);
+        CanvasClear(x, y, width, height, 0);
     }
 
     private void Undo()
@@ -930,7 +941,7 @@ public sealed partial class Editor : ICartridge
             LoadPalette(project + "/palettes/default.pal");
         }
 
-        SelectTiles(0, 0, 2, 2);                 // tile 0 is the lower-left one
+        SelectTiles(0, 0, 4, 4);                 // tile 0 is the lower-left one
     }
 
     private bool Save()
@@ -1454,15 +1465,15 @@ public sealed partial class Editor : ICartridge
         byte[] pixels = _image.Pixels;
         Graphics.DrawPixels(Pixels, ViewX, ViewY, pixels, Image.Size, _viewScrollX, _viewScrollY, ViewWidth, ViewHeight, 1, true);
 
-        int ox = _selTileX * 8, oy = _selTileY * 8;
+        int ox = _selTileX * Tile, oy = _selTileY * Tile;
         if (SpriteView())
         {
             DrawSpritePreview(pixels);
             return;
         }
 
-        int w = Min(MainWidth / _zoom, (_selTileWidth * 8) - _mainScrollX);
-        int h = Min(MainHeight / _zoom, (_selTileHeight * 8) - _mainScrollY);
+        int w = Min(MainWidth / _zoom, (_selTileWidth * Tile) - _mainScrollX);
+        int h = Min(MainHeight / _zoom, (_selTileHeight * Tile) - _mainScrollY);
         if (w > 0 && h > 0)
         {
             Graphics.DrawPixels(Pixels, MainX, MainY, pixels, Image.Size, ox + _mainScrollX, oy + _mainScrollY, w, h, _zoom, true);
@@ -1474,26 +1485,26 @@ public sealed partial class Editor : ICartridge
         // Tile grid on the tilemap.
         if (_grid)
         {
-            for (int gx = 8 - (_viewScrollX % 8); gx < ViewWidth; gx += 8)
+            for (int gx = Tile - (_viewScrollX % Tile); gx < ViewWidth; gx += Tile)
             {
                 Graphics.FillRect(Ui, ViewX + gx, ViewY, 1, ViewHeight, _theme.Mid);
             }
 
-            for (int gy = 8 - (_viewScrollY % 8); gy < ViewHeight; gy += 8)
+            for (int gy = Tile - (_viewScrollY % Tile); gy < ViewHeight; gy += Tile)
             {
                 Graphics.FillRect(Ui, ViewX, ViewY + gy, ViewWidth, 1, _theme.Mid);
             }
         }
 
         // The selected region on the tilemap.
-        Outline(Ui, ViewX + (_selTileX * 8) - _viewScrollX - 1, ViewY + (_selTileY * 8) - _viewScrollY - 1,
-            (_selTileWidth * 8) + 2, (_selTileHeight * 8) + 2, ViewX, ViewY, ViewWidth, ViewHeight, (_blink / 15) % 2 == 0 ? _theme.Accent : _theme.Light);
+        Outline(Ui, ViewX + (_selTileX * Tile) - _viewScrollX - 1, ViewY + (_selTileY * Tile) - _viewScrollY - 1,
+            (_selTileWidth * Tile) + 2, (_selTileHeight * Tile) + 2, ViewX, ViewY, ViewWidth, ViewHeight, (_blink / 15) % 2 == 0 ? _theme.Accent : _theme.Light);
 
         // Pixel selection in the main screen.
         if (_hasSelection)
         {
-            int sx = MainX + ((_selX - (_selTileX * 8) - _mainScrollX) * _zoom);
-            int sy = MainY + ((_selY - (_selTileY * 8) - _mainScrollY) * _zoom);
+            int sx = MainX + ((_selX - _mainScrollX) * _zoom);
+            int sy = MainY + ((_selY - _mainScrollY) * _zoom);
             Outline(Ui, sx - 1, sy - 1, (_selWidth * _zoom) + 2, (_selHeight * _zoom) + 2, MainX, MainY, MainWidth, MainHeight, (_blink / 10) % 2 == 0 ? _theme.Accent : _theme.Dark);
         }
 

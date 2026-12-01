@@ -5,8 +5,8 @@ namespace ZTX16.Cartridge;
 
 /// <summary>A Tile Region: a named rectangle of tiles in one tilemap.</summary>
 /// <param name="Tilemap">Name of the Tilemap resource.</param>
-/// <param name="X">Left column in tiles (0..31).</param>
-/// <param name="Y">Bottom row in tiles (0..31, row 0 at the bottom).</param>
+/// <param name="X">Left column in tiles (0..63).</param>
+/// <param name="Y">Bottom row in tiles (0..63, row 0 at the bottom).</param>
 /// <param name="Width">Width in tiles.</param>
 /// <param name="Height">Height in tiles.</param>
 public sealed record RegionDefinition(string Tilemap, int X, int Y, int Width, int Height);
@@ -70,9 +70,9 @@ public static class RegionFormat
 
     private static void Validate(RegionDefinition region, string where)
     {
-        if (region.X < 0 || region.Y < 0 || region.Width < 1 || region.Height < 1 || region.X + region.Width > 32 || region.Y + region.Height > 32)
+        if (region.X < 0 || region.Y < 0 || region.Width < 1 || region.Height < 1 || region.X + region.Width > TilemapFormat.Tiles || region.Y + region.Height > TilemapFormat.Tiles)
         {
-            throw new ProjectException($"{where}: a region must lie inside the 32×32-tile tilemap and be at least 1×1 tile.");
+            throw new ProjectException($"{where}: a region must lie inside the 64×64-tile tilemap and be at least 1×1 tile.");
         }
     }
 }
