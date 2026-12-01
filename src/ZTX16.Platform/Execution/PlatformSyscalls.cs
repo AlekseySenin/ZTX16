@@ -39,6 +39,8 @@ internal static class PlatformSyscalls
         BindWithContext("machine.warn", (c, a) => { machine.Warn(Text(c, a[0])); return 0; });
 
         // Graphics layers
+        Bind("graphics.screen_width", _ => session.Graphics.ScreenWidth);
+        Bind("graphics.screen_height", _ => session.Graphics.ScreenHeight);
         Bind("graphics.clear", a => { Layer(a[0]).Clear(); return 0; });
         Bind("graphics.fill", a => { Layer(a[0]).Fill(ToI32(a[1])); return 0; });
         Bind("graphics.set_pixel", a =>

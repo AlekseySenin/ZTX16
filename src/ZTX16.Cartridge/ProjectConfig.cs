@@ -48,6 +48,9 @@ public sealed partial class ProjectConfig
     /// <summary>Source language settings.</summary>
     public LanguageConfig Language { get; set; } = new();
 
+    /// <summary>The cartridge's screen size (256×256 when absent).</summary>
+    public ScreenConfig Screen { get; set; } = new();
+
     /// <summary>Category → directory relative to the project root.</summary>
     public Dictionary<string, string> Directories { get; set; } = StandardDirectories();
 
@@ -115,6 +118,12 @@ public sealed partial class ProjectConfig
         if (Language?.Name != LanguageConfig.CSharp)
         {
             throw new ProjectException($"{FileName}: unsupported language '{Language?.Name}'. Supported: '{LanguageConfig.CSharp}'.");
+        }
+
+        Screen ??= new ScreenConfig();
+        if (!ScreenConfig.IsValid(Screen.Width, Screen.Height))
+        {
+            throw new ProjectException($"{FileName}: screen {Screen.Width}x{Screen.Height}: each side must be {ScreenConfig.Min}..{ScreenConfig.Max} pixels in steps of {ScreenConfig.Step}.");
         }
 
         Directories ??= StandardDirectories();
@@ -207,4 +216,31 @@ public static class ResourceTypes
         ResourceType.Song => ".song",
         _ => null,
     };
+}
+
+/// <summary>The cartridge's screen size in pixels.</summary>
+public sealed class ScreenConfig
+{
+    /// <summary>The default side in pixels.</summary>
+    public const int Default = 256;
+
+    /// <summary>Smallest side in pixels.</summary>
+    public const int Min = 64;
+
+    /// <summary>Largest side in pixels.</summary>
+    public const int Max = 512;
+
+    /// <summary>Sides are multiples of this many pixels.</summary>
+    public const int Step = 8;
+
+    /// <summary>Width in pixels.</summary>
+    public int Width { get; set; } = Default;
+
+    /// <summary>Height in pixels.</summary>
+    public int Height { get; set; } = Default;
+
+    /// <summary>True if <paramref name="width"/>×<paramref name="height"/> is a supported screen size.</summary>
+    public static bool IsValid(int width, int height) => IsValidSide(width) && IsValidSide(height);
+
+    private static bool IsValidSide(int side) => side >= Min && side <= Max && side % Step == 0;
 }

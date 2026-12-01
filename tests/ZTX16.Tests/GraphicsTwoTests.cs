@@ -457,6 +457,38 @@ public class GraphicsCartridgeTests
     }
 
     [Fact]
+    public void TheScreenSizeComesFromTheConfig()
+    {
+        using var dir = new TempDirectory();
+        dir.Write(ProjectConfig.FileName, """{ "name": "Wide", "gameId": "dev.test.wide", "screen": { "width": 320, "height": 176 } }""");
+        dir.Write("code/Game.cs", """
+            using ZTX16;
+            public sealed class Game : ICartridge
+            {
+                public void Initialize() { }
+                public void Tick() { }
+                public void Render()
+                {
+                    Graphics.SetPixel(0, Graphics.ScreenWidth - 1, Graphics.ScreenHeight - 1, 9);
+                }
+            }
+            """);
+
+        CartridgeContent cartridge = ProjectBuilder.Build(dir.Path, ProjectFixtures.CoreDirectory);
+        ScreenConfig screen = CartridgeFile.Read(CartridgeFile.Write(cartridge)).Config.Screen;
+        var session = new RuntimeSession(VmProgram.Load(cartridge.Executable), 48000, new ResourceStore(cartridge.Resources), null, screen.Width, screen.Height);
+        session.Initialize();
+        session.RunTick(TimeSpan.Zero);
+        byte[] frame = new byte[320 * 176];
+        session.Graphics.Compose(frame);
+        Assert.Equal(9, frame[(175 * 320) + 319]);                           // the upper-right pixel
+
+        Assert.Equal(256, ProjectConfig.Parse("""{ "name": "A", "gameId": "dev.a" }""").Screen.Width);
+        Assert.Throws<ProjectException>(() => ProjectConfig.Parse("""{ "name": "A", "gameId": "dev.a", "screen": { "width": 600, "height": 200 } }"""));
+        Assert.Throws<ProjectException>(() => ProjectConfig.Parse("""{ "name": "A", "gameId": "dev.a", "screen": { "width": 250, "height": 200 } }"""));
+    }
+
+    [Fact]
     public void RegionsMustReferAnExistingTilemapAndFitIt()
     {
         using var dir = new TempDirectory();

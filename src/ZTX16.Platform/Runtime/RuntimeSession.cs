@@ -14,11 +14,13 @@ public sealed class RuntimeSession
     private bool _initialized;
     private bool _deinitialized;
 
-    internal RuntimeSession(IRuntimeProgram program, int audioSampleRate, ResourceStore? resources = null, Storage.StorageSystem? storage = null)
+    internal RuntimeSession(IRuntimeProgram program, int audioSampleRate, ResourceStore? resources = null, Storage.StorageSystem? storage = null,
+        int screenWidth = GraphicsSystem.DefaultScreenSize, int screenHeight = GraphicsSystem.DefaultScreenSize)
     {
         ArgumentNullException.ThrowIfNull(program);
         _program = program;
         Audio = new AudioEngine(audioSampleRate);
+        Graphics = new GraphicsSystem(screenWidth, screenHeight);
         Resources = resources ?? ResourceStore.Empty;
         Storage = storage ?? new Storage.StorageSystem();
     }
@@ -27,7 +29,7 @@ public sealed class RuntimeSession
     public Machine Machine { get; } = new();
 
     /// <summary>Graphics hardware.</summary>
-    public GraphicsSystem Graphics { get; } = new();
+    public GraphicsSystem Graphics { get; }
 
     /// <summary>Input hardware.</summary>
     public InputSystem Input { get; } = new();

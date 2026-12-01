@@ -34,8 +34,19 @@ public static class Graphics
     /// <summary>Number of physical layers.</summary>
     public const int LayerCount = 8;
 
-    /// <summary>Display width and height in pixels.</summary>
-    public const int ScreenSize = 256;
+    /// <summary>Screen width in pixels: the cartridge's screen size (<c>screen</c> in the project config, 256 by default).</summary>
+    public static int ScreenWidth
+    {
+        [Syscall("graphics.screen_width")]
+        get => throw new NotInVmException();
+    }
+
+    /// <summary>Screen height in pixels.</summary>
+    public static int ScreenHeight
+    {
+        [Syscall("graphics.screen_height")]
+        get => throw new NotInVmException();
+    }
 
     /// <summary>Tile size in pixels: tiles are 4×4.</summary>
     public const int TileSize = 4;
@@ -76,7 +87,7 @@ public static class Graphics
     public static void DrawPixels(int layer, int x, int y, byte[] pixels, int stride, int sourceX, int sourceY, int width, int height,
         int scale, bool skipZero) => throw new NotInVmException();
 
-    /// <summary>Recreates a layer with a size in 256×256 screens; the new buffer is cleared.</summary>
+    /// <summary>Recreates a layer with a size in screens (ScreenWidth × ScreenHeight each); the new buffer is cleared.</summary>
     [Syscall("graphics.resize_layer")]
     public static void ResizeLayer(int layer, int widthInScreens, int heightInScreens) => throw new NotInVmException();
 

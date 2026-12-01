@@ -52,7 +52,14 @@ public sealed class MemoryClipboard : IClipboard
 }
 
 /// <summary>A program ready to run: its code, resources, window title and storage.</summary>
-public sealed record LoadedProgram(IRuntimeProgram Program, ResourceStore Resources, string Title, StorageSystem Storage);
+/// <param name="Program">The program.</param>
+/// <param name="Resources">Its resources.</param>
+/// <param name="Title">The window title.</param>
+/// <param name="Storage">Its persistent storage.</param>
+/// <param name="ScreenWidth">Screen width in pixels (the cartridge config's screen size).</param>
+/// <param name="ScreenHeight">Screen height in pixels.</param>
+public sealed record LoadedProgram(IRuntimeProgram Program, ResourceStore Resources, string Title, StorageSystem Storage,
+    int ScreenWidth = ZTX16.Platform.Graphics.GraphicsSystem.DefaultScreenSize, int ScreenHeight = ZTX16.Platform.Graphics.GraphicsSystem.DefaultScreenSize);
 
 /// <summary>One running application of the environment.</summary>
 public sealed class AppSession
@@ -199,7 +206,7 @@ public sealed class AppEnvironment
         }
 
         CloseUser();
-        var session = new RuntimeSession(loaded.Program, _sampleRate, loaded.Resources, loaded.Storage);
+        var session = new RuntimeSession(loaded.Program, _sampleRate, loaded.Resources, loaded.Storage, loaded.ScreenWidth, loaded.ScreenHeight);
         var app = new AppSession(Path.GetFileName(cartridgePath), false, session, loaded.Title, from);
         try
         {
@@ -335,7 +342,7 @@ public sealed class AppEnvironment
     private AppSession StartSystem(string name, AppSession? launcher)
     {
         LoadedProgram loaded = _loadSystemApp(name);
-        var session = new RuntimeSession(loaded.Program, _sampleRate, loaded.Resources, loaded.Storage);
+        var session = new RuntimeSession(loaded.Program, _sampleRate, loaded.Resources, loaded.Storage, loaded.ScreenWidth, loaded.ScreenHeight);
         var app = new AppSession(name.ToLowerInvariant(), true, session, loaded.Title, launcher);
         session.Authoring = new AuthoringContext(this, app);
         _system[app.Name] = app;

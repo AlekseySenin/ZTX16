@@ -65,8 +65,8 @@ public sealed class Level
             string layerName = reader.NextString();
             int tilemapIndex = reader.Next();
             string? tilemap = tilemapIndex < 0 ? null : reader.String(tilemapIndex);
-            int width = reader.Next() * Graphics.ScreenSize;
-            int height = reader.Next() * Graphics.ScreenSize;
+            int width = reader.Next() * Graphics.ScreenWidth;
+            int height = reader.Next() * Graphics.ScreenHeight;
             var layer = new LevelLayer(level, l, layerName, tilemap, width, height);
             level._layers.Add(layer);
 

@@ -91,6 +91,14 @@ public static class Projects
     /// </summary>
     [Syscall("projects.run")]
     public static string Run(string path) => throw new NotInVmException();
+
+    /// <summary>The project's screen size as "WIDTHxHEIGHT", or "" if <paramref name="path"/> is not a project.</summary>
+    [Syscall("projects.screen")]
+    public static string Screen(string path) => throw new NotInVmException();
+
+    /// <summary>Sets the project's screen size in its config (each side 64..512 in steps of 8). Returns an error message or "".</summary>
+    [Syscall("projects.set_screen")]
+    public static string SetScreen(string path, int width, int height) => throw new NotInVmException();
 }
 
 /// <summary>The environment's apps: switching between the Console and the editors.</summary>

@@ -12,7 +12,7 @@ namespace ZTX16.Host;
 /// </summary>
 internal sealed unsafe class SdlInputTranslator : IDisposable
 {
-    private const int DisplayHeight = GraphicsSystem.DisplayHeight;
+    private int _displayHeight = GraphicsSystem.DefaultScreenSize;
 
     private InputSystem _input;
     private readonly SDL_JoystickID[] _slotOwners = new SDL_JoystickID[InputSystem.GamepadSlotCount];
@@ -123,7 +123,10 @@ internal sealed unsafe class SdlInputTranslator : IDisposable
     // Render coordinates are top-left based; ZTX16 screen coordinates are lower-left.
     private static int ToDisplayX(float renderX) => (int)MathF.Floor(renderX);
 
-    private static int ToDisplayY(float renderY) => DisplayHeight - 1 - (int)MathF.Floor(renderY);
+    private int ToDisplayY(float renderY) => _displayHeight - 1 - (int)MathF.Floor(renderY);
+
+    /// <summary>The active session's screen height (mouse Y is flipped against it).</summary>
+    public void SetDisplayHeight(int height) => _displayHeight = height;
 
     private void OnGamepadAdded(SDL_JoystickID id)
     {

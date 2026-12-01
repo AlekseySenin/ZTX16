@@ -782,3 +782,17 @@ structs, which the VM does not support; C# 12 uses arrays.
   edits the tilemap tiles it uses. **SWAP** selects a block of sprite tiles (click or drag in the main screen,
   outlined) and replaces it with the tilemap block clicked; the tilemap shows the tiles the selection uses now and,
   under the mouse, the block a click would put in.
+
+## Screen size per cartridge
+
+- The project config has `"screen": { "width": W, "height": H }` (each side 64..512 in steps of 8; 256×256 when
+  absent). The config travels inside the cartridge, so the host reads the size when it loads one
+  (`LoadedProgram.ScreenWidth/ScreenHeight`) and creates the session's `GraphicsSystem(width, height)`.
+- Layers are measured in screens of that size (`ResizeLayer`, level layer sizes); `Compose`/`ConvertToArgb`
+  work on W×H. The SDK constant `Graphics.ScreenSize` is replaced by `Graphics.ScreenWidth` / `ScreenHeight`
+  (syscalls `graphics.screen_width/height`), since the size is known only at run time.
+- Host: the texture, the logical presentation, the mouse Y flip and the cursor follow the active session; when the
+  size changes the window is resized (not in fullscreen) to the size times the scale, capped near 1024 pixels.
+  The system apps (Console, editors) stay 256×256.
+- Console **SCREEN** shows the current project's size; **SCREEN 320x180 [dir]** writes it to the config
+  (authoring syscalls `projects.screen` / `projects.set_screen`); BUILD or RUN uses it.

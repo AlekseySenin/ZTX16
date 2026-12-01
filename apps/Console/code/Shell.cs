@@ -90,7 +90,7 @@ public sealed class Shell : ICartridge
         for (int r = 0; r < Rows && first + r < rows.Count; r++)
         {
             int index = first + r;
-            int y = Graphics.ScreenSize - ((r + 1) * 8);
+            int y = Graphics.ScreenHeight - ((r + 1) * 8);
             int color = colors[index];
             string text = rows[index];
             if (index >= inputStart && color == PromptColor)
@@ -120,7 +120,7 @@ public sealed class Shell : ICartridge
             int row = inputStart + (position / Columns) - first;
             if (row >= 0 && row < Rows)
             {
-                Graphics.FillRect(Layer, (position % Columns) * 8, Graphics.ScreenSize - ((row + 1) * 8), 8, 2, PromptColor);
+                Graphics.FillRect(Layer, (position % Columns) * 8, Graphics.ScreenHeight - ((row + 1) * 8), 8, 2, PromptColor);
             }
         }
     }
@@ -343,6 +343,10 @@ public sealed class Shell : ICartridge
         {
             RunProject(a.Length == 0 ? _cwd : Resolve(a));
         }
+        else if (command == "screen")
+        {
+            ScreenCommand(a, b);
+        }
         else if (command == "extract")
         {
             Need2(a, b, "EXTRACT <file.ztx> <directory>", Projects.Extract(Resolve(a), Resolve(b)));
@@ -398,6 +402,7 @@ public sealed class Shell : ICartridge
         Print(" NEW name        create project", TextColor);
         Print(" BUILD [dir]     build .ztx", TextColor);
         Print(" RUN [dir|.ztx]  build and run", TextColor);
+        Print(" SCREEN [WxH]    screen size", TextColor);
         Print(" EXTRACT f.ztx dir", TextColor);
         Print(" EDIT file       open in editor", TextColor);
         Print("SYSTEM", TitleColor);
@@ -517,6 +522,41 @@ public sealed class Shell : ICartridge
         }
 
         Print("Built " + Projects.LastCartridge(), InfoColor);
+    }
+
+    // SCREEN [dir]: show the project's screen size; SCREEN WxH [dir]: set it (e.g. SCREEN 320x180).
+    private void ScreenCommand(string a, string b)
+    {
+        int x = Strings.IndexOf(Strings.ToLower(a), 'x');
+        bool setting = x > 0;
+        string dir = setting ? (b.Length == 0 ? _cwd : Resolve(b)) : (a.Length == 0 ? _cwd : Resolve(a));
+        if (!Projects.IsProject(dir))
+        {
+            Print("Not a project: " + dir + " (CD into one)", ErrorColor);
+            return;
+        }
+
+        if (!setting)
+        {
+            Print("Screen " + Projects.Screen(dir) + "  (SCREEN WxH sets it)", TextColor);
+            return;
+        }
+
+        int width, height;
+        if (!Strings.TryParseInt(Strings.Sub(a, 0, x), out width) || !Strings.TryParseInt(Strings.Sub(a, x + 1), out height))
+        {
+            Print("Usage: SCREEN 320x180", ErrorColor);
+            return;
+        }
+
+        string error = Projects.SetScreen(dir, width, height);
+        if (error.Length > 0)
+        {
+            Print("Screen: " + error, ErrorColor);
+            return;
+        }
+
+        Print("Screen " + Projects.Screen(dir) + ": BUILD or RUN to use it", InfoColor);
     }
 
     private void RunProject(string path)

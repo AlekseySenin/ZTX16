@@ -256,7 +256,9 @@ internal sealed class EnvironmentDriver : IDisposable
     private static LoadedProgram Load(byte[] cartridgeBytes)
     {
         CartridgeContent cartridge = CartridgeFile.Read(cartridgeBytes);
-        return new LoadedProgram(VmProgram.Load(cartridge.Executable), new ResourceStore(cartridge.Resources), cartridge.Config.Name, new StorageSystem());
+        ProjectConfig config = cartridge.Config;
+        return new LoadedProgram(VmProgram.Load(cartridge.Executable), new ResourceStore(cartridge.Resources), config.Name, new StorageSystem(),
+            config.Screen.Width, config.Screen.Height);
     }
 
     private sealed class Tools : IProjectTools
@@ -303,6 +305,29 @@ public class ConsoleEnvironmentTests
         game.Session.Input.Enqueue(InputEvent.KeyChange(Key.Escape, true));
         env.Tick(2);
         Assert.Equal("console", env.Active.Name);
+    }
+
+    [Fact]
+    public void ScreenCommandSetsTheCartridgeScreenSize()
+    {
+        using var env = new EnvironmentDriver();
+        env.Type("new Game");
+        env.Type("cd Game");
+        env.Type("screen 100x100");                          // not a multiple of 8: refused
+        Assert.Equal(256, ProjectConfig.Parse(env.Workspace.ReadText("/Game/ztx16.project.json")!).Screen.Width);
+
+        env.Type("screen 320x184");
+        ScreenConfig screen = ProjectConfig.Parse(env.Workspace.ReadText("/Game/ztx16.project.json")!).Screen;
+        Assert.Equal((320, 184), (screen.Width, screen.Height));
+
+        env.Type("run");
+        Assert.Equal("Game.ztx", env.Active.Name);
+        Assert.Equal(320, env.Active.Session.Graphics.ScreenWidth);
+        Assert.Equal(184, env.Active.Session.Graphics.Layers[0].Height);
+
+        env.Environment.ReturnToShell();
+        env.Environment.AfterTick();
+        Assert.Equal(256, env.Active.Session.Graphics.ScreenWidth);   // the system apps stay 256×256
     }
 
     [Fact]

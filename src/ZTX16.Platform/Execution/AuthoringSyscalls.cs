@@ -57,6 +57,55 @@ internal static class AuthoringSyscalls
                 : !File.Exists(cartridge) ? "no such cartridge"
                 : Guard(() => { Env().Tools.Extract(cartridge, dir); return string.Empty; }));
         });
+        bind("projects.screen", (c, a) =>
+        {
+            string? dir = Ws().Resolve(Text(c, a[0]), out _);
+            string? text = dir is null ? null : ReadConfig(dir);
+            if (text is null)
+            {
+                return c.NewString("");
+            }
+
+            try
+            {
+                ZTX16.Cartridge.ScreenConfig screen = ZTX16.Cartridge.ProjectConfig.Parse(text).Screen;
+                return c.NewString($"{screen.Width}x{screen.Height}");
+            }
+            catch (ZTX16.Cartridge.ProjectException)
+            {
+                return c.NewString("");
+            }
+        });
+        bind("projects.set_screen", (c, a) =>
+        {
+            string? dir = Ws().Resolve(Text(c, a[0]), out string error);
+            int width = ToI32(a[1]), height = ToI32(a[2]);
+            string? text = dir is null ? null : ReadConfig(dir);
+            if (dir is null || text is null)
+            {
+                return c.NewString(dir is null ? error : "not a project");
+            }
+
+            if (!ZTX16.Cartridge.ScreenConfig.IsValid(width, height))
+            {
+                return c.NewString($"each side must be {ZTX16.Cartridge.ScreenConfig.Min}..{ZTX16.Cartridge.ScreenConfig.Max} pixels in steps of {ZTX16.Cartridge.ScreenConfig.Step}");
+            }
+
+            return c.NewString(Guard(() =>
+            {
+                ZTX16.Cartridge.ProjectConfig config = ZTX16.Cartridge.ProjectConfig.Parse(text);
+                config.Screen = new ZTX16.Cartridge.ScreenConfig { Width = width, Height = height };
+                File.WriteAllText(Path.Combine(dir, ZTX16.Cartridge.ProjectConfig.FileName), config.ToJson());
+                return string.Empty;
+            }));
+        });
+
+        static string? ReadConfig(string dir)
+        {
+            string path = Path.Combine(dir, ZTX16.Cartridge.ProjectConfig.FileName);
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+
         bind("projects.run", (c, a) =>
         {
             string path = Text(c, a[0]);

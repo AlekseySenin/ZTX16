@@ -4,7 +4,7 @@
 
 The following are conceptually closed for the initial implementation:
 
-- 256×256 logical graphics resolution;
+- logical graphics resolution per cartridge: 256×256 by default, 64..512 per side in steps of 8;
 - pixel-perfect graphics;
 - lower-left coordinate origin;
 - 512-color global color space / 32-entry palettes;

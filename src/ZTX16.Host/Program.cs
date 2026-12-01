@@ -36,6 +36,7 @@ IRuntimeProgram program;
 ResourceStore? resources = null;
 ZTX16.Platform.Storage.StorageSystem? storage = null;
 string title = "ZTX16";
+int screenWidth = ScreenConfig.Default, screenHeight = ScreenConfig.Default;
 try
 {
     options = HostOptions.Parse(args);
@@ -61,7 +62,7 @@ try
     {
         HostProgram.VmDemo => VmProgram.Load(VmDemoCartridge.BuildExecutable()),
         HostProgram.Executable when options.ExecutablePath!.EndsWith(CartridgeFile.Extension, StringComparison.OrdinalIgnoreCase)
-            => LoadCartridge(options.ExecutablePath, out resources, out title, out storage),
+            => LoadCartridge(options.ExecutablePath, out resources, out title, out storage, out screenWidth, out screenHeight),
         HostProgram.Executable => VmProgram.Load(File.ReadAllBytes(options.ExecutablePath)),
         _ => new DiagnosticProgram(),
     };
@@ -76,7 +77,7 @@ catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedA
 using var host = new SdlHost(options, title);
 try
 {
-    return host.Run(program, resources, storage);
+    return host.Run(program, resources, storage, screenWidth, screenHeight);
 }
 catch (Exception e) when (e is VmTrapException or LinkException)
 {
@@ -91,15 +92,19 @@ catch (InvalidOperationException e)
 }
 
 // Loads a packed cartridge file.
-static IRuntimeProgram LoadCartridge(string path, out ResourceStore? resources, out string title, out ZTX16.Platform.Storage.StorageSystem storage) =>
-    LoadCartridgeBytes(File.ReadAllBytes(path), out resources, out title, out storage);
+static IRuntimeProgram LoadCartridge(string path, out ResourceStore? resources, out string title, out ZTX16.Platform.Storage.StorageSystem storage,
+    out int screenWidth, out int screenHeight) =>
+    LoadCartridgeBytes(File.ReadAllBytes(path), out resources, out title, out storage, out screenWidth, out screenHeight);
 
 // Loads a packed cartridge: the executable runs in the VM, the resources go to the session.
-static IRuntimeProgram LoadCartridgeBytes(byte[] bytes, out ResourceStore? resources, out string title, out ZTX16.Platform.Storage.StorageSystem storage)
+static IRuntimeProgram LoadCartridgeBytes(byte[] bytes, out ResourceStore? resources, out string title, out ZTX16.Platform.Storage.StorageSystem storage,
+    out int screenWidth, out int screenHeight)
 {
     CartridgeContent cartridge = CartridgeFile.Read(bytes);
     resources = new ResourceStore(cartridge.Resources);
-    string name = cartridge.Config.Name;
+    ProjectConfig config = cartridge.Config;
+    (screenWidth, screenHeight) = (config.Screen.Width, config.Screen.Height);
+    string name = config.Name;
     title = string.IsNullOrWhiteSpace(name) ? "ZTX16" : $"{name} — ZTX16";
 
     // Storage lives in the user profile, one directory per Game ID: %LOCALAPPDATA%/ZTX16/storage/<game id>.
@@ -134,8 +139,9 @@ static int RunEnvironment(HostOptions options, string systemDirectory)
 
     LoadedProgram Load(byte[] bytes)
     {
-        IRuntimeProgram program = LoadCartridgeBytes(bytes, out ResourceStore? resources, out string title, out ZTX16.Platform.Storage.StorageSystem storage);
-        return new LoadedProgram(program, resources!, title, storage);
+        IRuntimeProgram program = LoadCartridgeBytes(bytes, out ResourceStore? resources, out string title, out ZTX16.Platform.Storage.StorageSystem storage,
+            out int width, out int height);
+        return new LoadedProgram(program, resources!, title, storage, width, height);
     }
 
     try

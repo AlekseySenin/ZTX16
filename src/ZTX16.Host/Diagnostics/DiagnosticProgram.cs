@@ -82,11 +82,11 @@ internal sealed class DiagnosticProgram : IRuntimeProgram
         }
 
         (int dx, int dy) = ReadDirection(input);
-        _squareX = Math.Clamp(_squareX + (dx * Speed), 0, GraphicsSystem.DisplayWidth - SquareSize);
-        _squareY = Math.Clamp(_squareY + (dy * Speed), 0, GraphicsSystem.DisplayHeight - SquareSize);
+        _squareX = Math.Clamp(_squareX + (dx * Speed), 0, GraphicsSystem.DefaultScreenSize - SquareSize);
+        _squareY = Math.Clamp(_squareY + (dy * Speed), 0, GraphicsSystem.DefaultScreenSize - SquareSize);
 
         // Pitch rises with height: 220 Hz at the bottom to 880 Hz at the top.
-        float t = _squareY / (float)(GraphicsSystem.DisplayHeight - SquareSize);
+        float t = _squareY / (float)(GraphicsSystem.DefaultScreenSize - SquareSize);
         _session.Audio.DiagnosticTone.Frequency = 220f * MathF.Pow(4f, t);
 
         // Slow diagonal scroll of the background window, one pixel every other tick.

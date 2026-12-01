@@ -2,7 +2,7 @@ namespace ZTX16.Platform.Graphics;
 
 /// <summary>
 /// A physical Graphics Layer: a persistent raster buffer of ColorIndex values.
-/// Its dimensions are whole multiples of the 256×256 screen.
+/// Its dimensions are whole multiples of the screen (the cartridge's screen size, 256×256 by default).
 /// </summary>
 /// <remarks>
 /// A layer stores pixels only. It has no knowledge of tilemaps, sprites, levels or
@@ -12,7 +12,7 @@ namespace ZTX16.Platform.Graphics;
 /// </remarks>
 public sealed class GraphicsLayer
 {
-    /// <summary>Width and height of one screen unit in pixels.</summary>
+    /// <summary>Default width and height of the screen in pixels.</summary>
     public const int ScreenSize = 256;
 
     /// <summary>
@@ -23,13 +23,21 @@ public sealed class GraphicsLayer
 
     private byte[] _pixels;
 
-    internal GraphicsLayer(int index)
+    internal GraphicsLayer(int index, int screenWidth = ScreenSize, int screenHeight = ScreenSize)
     {
         Index = index;
         WidthInScreens = 1;
         HeightInScreens = 1;
-        _pixels = new byte[ScreenSize * ScreenSize];
+        ScreenWidth = screenWidth;
+        ScreenHeight = screenHeight;
+        _pixels = new byte[screenWidth * screenHeight];
     }
+
+    /// <summary>Width of one screen unit in pixels.</summary>
+    public int ScreenWidth { get; }
+
+    /// <summary>Height of one screen unit in pixels.</summary>
+    public int ScreenHeight { get; }
 
     /// <summary>Physical layer index, 0 (lowest) through 7 (highest).</summary>
     public int Index { get; }
@@ -41,10 +49,10 @@ public sealed class GraphicsLayer
     public int HeightInScreens { get; private set; }
 
     /// <summary>Layer width in pixels.</summary>
-    public int Width => WidthInScreens * ScreenSize;
+    public int Width => WidthInScreens * ScreenWidth;
 
     /// <summary>Layer height in pixels.</summary>
-    public int Height => HeightInScreens * ScreenSize;
+    public int Height => HeightInScreens * ScreenHeight;
 
     /// <summary>
     /// Recreates the layer with a new size. The resulting buffer is always cleared to

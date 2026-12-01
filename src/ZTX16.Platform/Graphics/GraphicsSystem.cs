@@ -1,16 +1,34 @@
 namespace ZTX16.Platform.Graphics;
 
 /// <summary>
-/// The ZTX16 graphics hardware: a 256×256 logical display, a global 32-entry palette,
+/// The ZTX16 graphics hardware: a logical display of the cartridge's screen size (256×256 by default; 64..512
+/// per side in steps of 8), a global 32-entry palette,
 /// eight Graphics Layers and eight Display Layers mapped 1:1 onto them.
 /// </summary>
 public sealed class GraphicsSystem
 {
+    /// <summary>Default screen width and height in pixels.</summary>
+    public const int DefaultScreenSize = 256;
+
+    /// <summary>Smallest screen side in pixels.</summary>
+    public const int MinScreenSize = 64;
+
+    /// <summary>Largest screen side in pixels.</summary>
+    public const int MaxScreenSize = 512;
+
+    /// <summary>Screen sides are multiples of this many pixels.</summary>
+    public const int ScreenStep = 8;
+
+    /// <summary>True if <paramref name="width"/>×<paramref name="height"/> is a supported screen size.</summary>
+    public static bool IsValidScreenSize(int width, int height) => IsValidSide(width) && IsValidSide(height);
+
+    private static bool IsValidSide(int side) => side >= MinScreenSize && side <= MaxScreenSize && side % ScreenStep == 0;
+
     /// <summary>Logical display width in pixels.</summary>
-    public const int DisplayWidth = 256;
+    public int ScreenWidth { get; }
 
     /// <summary>Logical display height in pixels.</summary>
-    public const int DisplayHeight = 256;
+    public int ScreenHeight { get; }
 
     /// <summary>Number of physical layers.</summary>
     public const int LayerCount = 8;
@@ -18,11 +36,18 @@ public sealed class GraphicsSystem
     private readonly GraphicsLayer[] _layers = new GraphicsLayer[LayerCount];
     private readonly DisplayLayer[] _displayLayers = new DisplayLayer[LayerCount];
 
-    internal GraphicsSystem()
+    internal GraphicsSystem(int screenWidth = DefaultScreenSize, int screenHeight = DefaultScreenSize)
     {
+        if (!IsValidScreenSize(screenWidth, screenHeight))
+        {
+            throw new ArgumentOutOfRangeException(nameof(screenWidth), $"Screen size {screenWidth}×{screenHeight}: each side must be {MinScreenSize}..{MaxScreenSize} pixels in steps of {ScreenStep}.");
+        }
+
+        ScreenWidth = screenWidth;
+        ScreenHeight = screenHeight;
         for (int i = 0; i < LayerCount; i++)
         {
-            _layers[i] = new GraphicsLayer(i);
+            _layers[i] = new GraphicsLayer(i, screenWidth, screenHeight);
             _displayLayers[i] = new DisplayLayer(_layers[i]);
         }
 
@@ -53,25 +78,25 @@ public sealed class GraphicsSystem
 
     /// <summary>
     /// Composes the final image as ColorIndex values into <paramref name="frame"/>,
-    /// which must hold 256×256 entries in ZTX16 row order (row 0 = bottom).
+    /// which must hold ScreenWidth × ScreenHeight entries in ZTX16 row order (row 0 = bottom).
     /// For each pixel the highest enabled layer with a non-zero value wins; if none,
     /// the result is 0 (backdrop).
     /// </summary>
     internal void Compose(Span<byte> frame)
     {
-        if (frame.Length != DisplayWidth * DisplayHeight)
+        if (frame.Length != ScreenWidth * ScreenHeight)
         {
-            throw new ArgumentException("Frame must hold exactly 256×256 entries.", nameof(frame));
+            throw new ArgumentException("Frame must hold exactly ScreenWidth × ScreenHeight entries.", nameof(frame));
         }
 
         frame.Clear();
-        Span<bool> rowSettled = stackalloc bool[DisplayWidth];
+        Span<bool> rowSettled = stackalloc bool[ScreenWidth];
 
-        for (int y = 0; y < DisplayHeight; y++)
+        for (int y = 0; y < ScreenHeight; y++)
         {
-            Span<byte> outRow = frame.Slice(y * DisplayWidth, DisplayWidth);
+            Span<byte> outRow = frame.Slice(y * ScreenWidth, ScreenWidth);
             rowSettled.Clear();
-            int remaining = DisplayWidth;
+            int remaining = ScreenWidth;
 
             for (int layerIndex = LayerCount - 1; layerIndex >= 0 && remaining > 0; layerIndex--)
             {
@@ -87,7 +112,7 @@ public sealed class GraphicsSystem
                 ReadOnlySpan<byte> sourceRow = layer.Pixels.Slice(sourceY * width, width);
                 int sourceX = Wrap(display.OriginX, width);
 
-                for (int x = 0; x < DisplayWidth; x++)
+                for (int x = 0; x < ScreenWidth; x++)
                 {
                     if (!rowSettled[x])
                     {
@@ -115,10 +140,10 @@ public sealed class GraphicsSystem
     /// </summary>
     internal void ConvertToArgb(ReadOnlySpan<byte> frame, Span<uint> argb)
     {
-        int count = DisplayWidth * DisplayHeight;
+        int count = ScreenWidth * ScreenHeight;
         if (frame.Length != count || argb.Length != count)
         {
-            throw new ArgumentException("Frame and output must hold exactly 256×256 entries.");
+            throw new ArgumentException("Frame and output must hold exactly ScreenWidth × ScreenHeight entries.");
         }
 
         Span<uint> lookup = stackalloc uint[Palette.Size];
@@ -127,11 +152,11 @@ public sealed class GraphicsSystem
             lookup[i] = Palette.GetColor(i).ToArgb32();
         }
 
-        for (int y = 0; y < DisplayHeight; y++)
+        for (int y = 0; y < ScreenHeight; y++)
         {
-            ReadOnlySpan<byte> sourceRow = frame.Slice(y * DisplayWidth, DisplayWidth);
-            Span<uint> targetRow = argb.Slice((DisplayHeight - 1 - y) * DisplayWidth, DisplayWidth);
-            for (int x = 0; x < DisplayWidth; x++)
+            ReadOnlySpan<byte> sourceRow = frame.Slice(y * ScreenWidth, ScreenWidth);
+            Span<uint> targetRow = argb.Slice((ScreenHeight - 1 - y) * ScreenWidth, ScreenWidth);
+            for (int x = 0; x < ScreenWidth; x++)
             {
                 targetRow[x] = lookup[sourceRow[x]];
             }

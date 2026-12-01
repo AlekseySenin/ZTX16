@@ -20,12 +20,12 @@ namespace ZTX16.Host;
 /// </remarks>
 internal sealed unsafe class SdlHost : IDisposable
 {
-    private const int Width = GraphicsSystem.DisplayWidth;
-    private const int Height = GraphicsSystem.DisplayHeight;
+    private int _width = GraphicsSystem.DefaultScreenSize;
+    private int _height = GraphicsSystem.DefaultScreenSize;
     private const int AudioSampleRate = 48000;
 
-    private readonly byte[] _frame = new byte[Width * Height];
-    private readonly uint[] _argb = new uint[Width * Height];
+    private byte[] _frame = new byte[GraphicsSystem.DefaultScreenSize * GraphicsSystem.DefaultScreenSize];
+    private uint[] _argb = new uint[GraphicsSystem.DefaultScreenSize * GraphicsSystem.DefaultScreenSize];
 
     private SDL_Window* _window;
     private SDL_Renderer* _renderer;
@@ -158,13 +158,16 @@ internal sealed unsafe class SdlHost : IDisposable
     }
 
     /// <summary>Runs <paramref name="program"/> until it exits or the window closes. Returns the process exit code.</summary>
-    public int Run(IRuntimeProgram program, ResourceStore? resources = null, ZTX16.Platform.Storage.StorageSystem? storage = null)
+    public int Run(IRuntimeProgram program, ResourceStore? resources = null, ZTX16.Platform.Storage.StorageSystem? storage = null,
+        int screenWidth = GraphicsSystem.DefaultScreenSize, int screenHeight = GraphicsSystem.DefaultScreenSize)
     {
+        UseScreen(screenWidth, screenHeight);
         CreateWindowAndRenderer();
 
-        var session = new RuntimeSession(program, AudioSampleRate, resources, storage);
+        var session = new RuntimeSession(program, AudioSampleRate, resources, storage, screenWidth, screenHeight);
         session.Machine.Warned += message => Console.Error.WriteLine($"ZTX16: warning: {message}");
         _input = new SdlInputTranslator(session.Input);
+        _input.SetDisplayHeight(_height);
         _audio = new SdlAudioOutput(session.Audio);
 
         var clock = Stopwatch.StartNew();
@@ -233,7 +236,7 @@ internal sealed unsafe class SdlHost : IDisposable
             throw new InvalidOperationException($"SDL_Init failed: {SDL_GetError()}");
         }
 
-        _window = SDL_CreateWindow(_title, Width * _scale, Height * _scale, SDL_WindowFlags.SDL_WINDOW_RESIZABLE);
+        _window = SDL_CreateWindow(_title, _width * _scale, _height * _scale, SDL_WindowFlags.SDL_WINDOW_RESIZABLE);
         if (_window == null)
         {
             throw new InvalidOperationException($"SDL_CreateWindow failed: {SDL_GetError()}");
@@ -245,18 +248,12 @@ internal sealed unsafe class SdlHost : IDisposable
             throw new InvalidOperationException($"OpenGL renderer unavailable: {SDL_GetError()}");
         }
 
-        SDL_SetRenderLogicalPresentation(_renderer, Width, Height, SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+        SDL_SetRenderLogicalPresentation(_renderer, _width, _height, SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
 
         // Text input events (Input.GetText) for typing; key events keep flowing as well.
         SDL_StartTextInput(_window);
 
-        _texture = SDL_CreateTexture(_renderer, SDL_PixelFormat.SDL_PIXELFORMAT_ARGB8888, SDL_TextureAccess.SDL_TEXTUREACCESS_STREAMING, Width, Height);
-        if (_texture == null)
-        {
-            throw new InvalidOperationException($"SDL_CreateTexture failed: {SDL_GetError()}");
-        }
-
-        SDL_SetTextureScaleMode(_texture, SDL_ScaleMode.SDL_SCALEMODE_NEAREST);
+        CreateTexture();
 
         if (_fullscreen)
         {
@@ -264,11 +261,52 @@ internal sealed unsafe class SdlHost : IDisposable
         }
     }
 
+    private void CreateTexture()
+    {
+        _texture = SDL_CreateTexture(_renderer, SDL_PixelFormat.SDL_PIXELFORMAT_ARGB8888, SDL_TextureAccess.SDL_TEXTUREACCESS_STREAMING, _width, _height);
+        if (_texture == null)
+        {
+            throw new InvalidOperationException($"SDL_CreateTexture failed: {SDL_GetError()}");
+        }
+
+        SDL_SetTextureScaleMode(_texture, SDL_ScaleMode.SDL_SCALEMODE_NEAREST);
+    }
+
+    // Adapts the presentation to the active session's screen size (cartridges choose theirs; the system apps are
+    // 256×256): texture, logical size, mouse mapping, and the window when it is not fullscreen.
+    private void UseScreen(int width, int height)
+    {
+        if (width == _width && height == _height)
+        {
+            return;
+        }
+
+        _width = width;
+        _height = height;
+        _frame = new byte[width * height];
+        _argb = new uint[width * height];
+        _input?.SetDisplayHeight(height);
+        if (_renderer == null)
+        {
+            return;
+        }
+
+        SDL_DestroyTexture(_texture);
+        CreateTexture();
+        SDL_SetRenderLogicalPresentation(_renderer, width, height, SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+        if (!_fullscreen)
+        {
+            int scale = Math.Max(1, Math.Min(_scale, 1024 / Math.Max(width, height)));
+            SDL_SetWindowSize(_window, width * scale, height * scale);
+        }
+    }
+
     private void Present(GraphicsSystem graphics, ZTX16.Platform.Input.InputSystem input)
     {
+        UseScreen(graphics.ScreenWidth, graphics.ScreenHeight);
         graphics.Compose(_frame);
         graphics.ConvertToArgb(_frame, _argb);
-        bool overDisplay = _mouseInWindow && _cursorX >= 0 && _cursorY >= 0 && _cursorX < Width && _cursorY < Height;
+        bool overDisplay = _mouseInWindow && _cursorX >= 0 && _cursorY >= 0 && _cursorX < _width && _cursorY < _height;
         if (overDisplay != _osCursorHidden)
         {
             // Over the display the host arrow replaces the OS cursor; on the letterbox borders the OS one shows.
@@ -285,12 +323,12 @@ internal sealed unsafe class SdlHost : IDisposable
 
         if (overDisplay && input.CursorVisible)
         {
-            MouseCursor.Draw(_argb, Width, Height, _cursorX, _cursorY);
+            MouseCursor.Draw(_argb, _width, _height, _cursorX, _cursorY);
         }
 
         fixed (uint* pixels = _argb)
         {
-            SDL_UpdateTexture(_texture, null, (IntPtr)pixels, Width * sizeof(uint));
+            SDL_UpdateTexture(_texture, null, (IntPtr)pixels, _width * sizeof(uint));
         }
 
         SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255);
@@ -396,7 +434,7 @@ internal sealed unsafe class SdlHost : IDisposable
 
             case SDL_Scancode.SDL_SCANCODE_F10 when !_fullscreen:
                 _scale = _scale >= 4 ? 1 : _scale + 1;
-                SDL_SetWindowSize(_window, Width * _scale, Height * _scale);
+                SDL_SetWindowSize(_window, _width * _scale, _height * _scale);
                 return true;
 
             default:

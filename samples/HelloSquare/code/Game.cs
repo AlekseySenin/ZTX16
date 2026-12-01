@@ -77,7 +77,7 @@ public sealed class Game : ICartridge
 
         Graphics.ResizeLayer(Background, 2, 1);
         int width = Graphics.LayerWidth(Background);
-        for (int cellY = 0; cellY < Graphics.ScreenSize / 32; cellY++)
+        for (int cellY = 0; cellY < Graphics.ScreenHeight / 32; cellY++)
         {
             for (int cellX = 0; cellX < width / 32; cellX++)
             {
@@ -222,8 +222,8 @@ public sealed class Game : ICartridge
         }
 
         int dx = Horizontal(), dy = Vertical();
-        int targetX = Clamp(x + dx * Speed, 0, Graphics.ScreenSize - Size);
-        int targetY = Clamp(y + dy * Speed, 0, Graphics.ScreenSize - Size);
+        int targetX = Clamp(x + dx * Speed, 0, Graphics.ScreenWidth - Size);
+        int targetY = Clamp(y + dy * Speed, 0, Graphics.ScreenHeight - Size);
 
         // Collision only answers the question; the game decides what to do. Moving one axis at a time and stopping
         // at the safe position lets the ship slide along a wall.
@@ -278,7 +278,7 @@ public sealed class Game : ICartridge
         // Remember the last positions (every fourth tick) for the trail.
         if (scroll % 4 == 0)
         {
-            trail.Enqueue(y * Graphics.ScreenSize + x);
+            trail.Enqueue(y * Graphics.ScreenWidth + x);
             if (trail.Count > TrailLength)
             {
                 trail.Dequeue();
@@ -295,7 +295,7 @@ public sealed class Game : ICartridge
             int packed = trail.Dequeue();
             trail.Enqueue(packed);
             int size = 2 + age / 2;
-            Graphics.FillRect(Sprites, packed % Graphics.ScreenSize + (Size - size) / 2, packed / Graphics.ScreenSize + (Size - size) / 2, size, size, 12);
+            Graphics.FillRect(Sprites, packed % Graphics.ScreenWidth + (Size - size) / 2, packed / Graphics.ScreenWidth + (Size - size) / 2, size, size, 12);
             age++;
         }
 
