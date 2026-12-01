@@ -439,6 +439,27 @@ public class GraphicsEditorTests
     }
 
     [Fact]
+    public void TheElementViewShowsOnlyTheElementAndPaintsIt()
+    {
+        using EnvironmentDriver env = Start();
+        OpenSprite(env, """{ "tilemap": "art", "width": 2, "tiles": [70, 3] }""");
+        // The 8×4-pixel sprite fills the 158×240 view at 19×, centred: lower-left corner at (96, 87).
+        env.Click(96 + (4 * 19) + 1, 87 + 1);               // sprite pixel (4, 0) = tile 3's pixel (0, 0)
+        env.Click(93 + 1, 5 + 1);                           // outside the element: nothing
+        Save(env);
+        byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
+        Assert.Equal(5, Pixel(saved, 12, 0));
+        Assert.Equal(0, Pixel(saved, 0, 0));
+
+        // SWAP brings the tilemap back into the view.
+        env.Click(40, 52);
+        env.Click(MainX + 2, MainY + 2);
+        env.Click(Tile(1, 0).X, Tile(1, 0).Y);
+        Save(env);
+        Assert.Equal(new[] { 1, 3 }, SpriteFormat.ParseJson(env.Workspace.ReadText("/Art/sprites/b.sprite")!, "b").Tiles);
+    }
+
+    [Fact]
     public void NewEmptyTilemap()
     {
         using EnvironmentDriver env = Start();

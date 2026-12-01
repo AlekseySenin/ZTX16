@@ -327,8 +327,22 @@ public sealed partial class Editor : ICartridge
             return;
         }
 
+        // Element view: the region, sprite or animation frame enlarged in place of the tilemap.
+        bool stroke = _painting || _selAnchorX >= 0;
+        if (ElementView() && (In(mx, my, ViewX, ViewY, ViewWidth, ViewHeight) || (stroke && _paintInView)))
+        {
+            if (leftPressed || rightPressed)
+            {
+                _paintInView = true;
+            }
+
+            int zoom = ElementZoom();
+            CanvasMouse(FloorDiv(mx - ElementX(), zoom), FloorDiv(my - ElementY(), zoom), left, right, leftPressed, rightPressed);
+            return;
+        }
+
         // Tilemap view.
-        if (In(mx, my, ViewX, ViewY, ViewWidth, ViewHeight))
+        if (!ElementView() && In(mx, my, ViewX, ViewY, ViewWidth, ViewHeight))
         {
             int tx = _viewScrollX + (mx - ViewX), ty = _viewScrollY + (my - ViewY);
             if (wheel != 0)
@@ -387,7 +401,7 @@ public sealed partial class Editor : ICartridge
             return;
         }
 
-        if (In(mx, my, MainX, MainY, MainWidth, MainHeight) || _painting || _selAnchorX >= 0)
+        if (In(mx, my, MainX, MainY, MainWidth, MainHeight) || (stroke && !_paintInView))
         {
             MainMouse(mx, my, left, right, leftPressed, rightPressed, wheel);
             return;
@@ -468,15 +482,24 @@ public sealed partial class Editor : ICartridge
     // Canvas.cs), so painting in the sprite and animation modes edits the tiles the sprite uses.
     private void MainMouse(int mx, int my, bool left, bool right, bool leftPressed, bool rightPressed, int wheel)
     {
-        BeginCanvas();
-        int w = ContentWidth(), h = ContentHeight();
-        int px = _mainScrollX + FloorDiv(mx - MainX, _zoom);
-        int py = _mainScrollY + FloorDiv(my - MainY, _zoom);
         if (wheel != 0)
         {
             SetZoom(Clamp(_zoom + wheel, MinZoom, MaxZoom));
         }
 
+        if (leftPressed || rightPressed)
+        {
+            _paintInView = false;
+        }
+
+        CanvasMouse(_mainScrollX + FloorDiv(mx - MainX, _zoom), _mainScrollY + FloorDiv(my - MainY, _zoom), left, right, leftPressed, rightPressed);
+    }
+
+    // The tools at canvas pixel (px, py), from the main screen or the element view.
+    private void CanvasMouse(int px, int py, bool left, bool right, bool leftPressed, bool rightPressed)
+    {
+        BeginCanvas();
+        int w = ContentWidth(), h = ContentHeight();
         if (_pasting)
         {
             if (leftPressed)
@@ -638,8 +661,8 @@ public sealed partial class Editor : ICartridge
 
     private bool StartScrollbar(int mx, int my)
     {
-        if (In(mx, my, ViewX, 0, ViewWidth, Bar)) _dragBar = 1;
-        else if (In(mx, my, ViewX + ViewWidth, ViewY, Bar, ViewHeight)) _dragBar = 2;
+        if (!ElementView() && In(mx, my, ViewX, 0, ViewWidth, Bar)) _dragBar = 1;
+        else if (!ElementView() && In(mx, my, ViewX + ViewWidth, ViewY, Bar, ViewHeight)) _dragBar = 2;
         else if (MainScrollsX() && In(mx, my, MainX, MainY - Bar, MainWidth, Bar)) _dragBar = 3;
         else if (MainScrollsY() && In(mx, my, MainX + MainWidth, MainY, Bar, MainHeight)) _dragBar = 4;
         else if (In(mx, my, ZoomX, MainY, ZoomWidth, MainHeight)) _dragBar = 5;
@@ -1401,6 +1424,7 @@ public sealed partial class Editor : ICartridge
 
     public void Render()
     {
+        CheckElementViewChange();
         if (_backgroundDirty)
         {
             DrawBackground();
@@ -1442,7 +1466,15 @@ public sealed partial class Editor : ICartridge
     {
         Graphics.Clear(Back);
         Graphics.FillRect(Back, 0, 0, Screen, Screen, _theme.Panel);
-        Checker(ViewX, ViewY, ViewWidth, ViewHeight, 4);
+        if (ElementView())
+        {
+            DrawElementBackground();
+        }
+        else
+        {
+            Checker(ViewX, ViewY, ViewWidth, ViewHeight, 4);
+        }
+
         int w = Min(MainWidth, ContentWidth() * _zoom), h = Min(MainHeight, ContentHeight() * _zoom);
         Graphics.FillRect(Back, MainX, MainY, MainWidth, MainHeight, _theme.Dark);
         Checker(MainX, MainY, w, h, Max(2, _zoom / 2));
@@ -1463,7 +1495,15 @@ public sealed partial class Editor : ICartridge
     private void DrawPixelsAreas()
     {
         byte[] pixels = _image.Pixels;
-        Graphics.DrawPixels(Pixels, ViewX, ViewY, pixels, Image.Size, _viewScrollX, _viewScrollY, ViewWidth, ViewHeight, 1, true);
+        if (ElementView())
+        {
+            DrawElement(pixels);
+        }
+        else
+        {
+            Graphics.DrawPixels(Pixels, ViewX, ViewY, pixels, Image.Size, _viewScrollX, _viewScrollY, ViewWidth, ViewHeight, 1, true);
+        }
+
 
         int ox = _selTileX * Tile, oy = _selTileY * Tile;
         if (SpriteView())
@@ -1482,8 +1522,13 @@ public sealed partial class Editor : ICartridge
 
     private void DrawOverlays()
     {
+        if (ElementView())
+        {
+            DrawElementOverlays();
+        }
+
         // Tile grid on the tilemap.
-        if (_grid)
+        if (_grid && !ElementView())
         {
             for (int gx = Tile - (_viewScrollX % Tile); gx < ViewWidth; gx += Tile)
             {
@@ -1497,8 +1542,11 @@ public sealed partial class Editor : ICartridge
         }
 
         // The selected region on the tilemap.
-        Outline(Ui, ViewX + (_selTileX * Tile) - _viewScrollX - 1, ViewY + (_selTileY * Tile) - _viewScrollY - 1,
-            (_selTileWidth * Tile) + 2, (_selTileHeight * Tile) + 2, ViewX, ViewY, ViewWidth, ViewHeight, (_blink / 15) % 2 == 0 ? _theme.Accent : _theme.Light);
+        if (!ElementView())
+        {
+            Outline(Ui, ViewX + (_selTileX * Tile) - _viewScrollX - 1, ViewY + (_selTileY * Tile) - _viewScrollY - 1,
+                (_selTileWidth * Tile) + 2, (_selTileHeight * Tile) + 2, ViewX, ViewY, ViewWidth, ViewHeight, (_blink / 15) % 2 == 0 ? _theme.Accent : _theme.Light);
+        }
 
         // Pixel selection in the main screen.
         if (_hasSelection)
@@ -1512,7 +1560,7 @@ public sealed partial class Editor : ICartridge
         int mx = Input.MouseX, my = Input.MouseY;
         if (_pasting && _panel == PanelNone)
         {
-            if (In(mx, my, ViewX, ViewY, ViewWidth, ViewHeight))
+            if (!ElementView() && In(mx, my, ViewX, ViewY, ViewWidth, ViewHeight))
             {
                 PreviewPaste(mx, my, 1, ViewX, ViewY, ViewWidth, ViewHeight);
             }
@@ -1821,8 +1869,12 @@ public sealed partial class Editor : ICartridge
 
     private void DrawScrollbars()
     {
-        Scrollbar(ViewX, 0, ViewWidth, Bar, _viewScrollX, Image.Size - ViewWidth, ViewWidth, Image.Size, true);
-        Scrollbar(ViewX + ViewWidth, ViewY, Bar, ViewHeight, _viewScrollY, Image.Size - ViewHeight, ViewHeight, Image.Size, false);
+        if (!ElementView())
+        {
+            Scrollbar(ViewX, 0, ViewWidth, Bar, _viewScrollX, Image.Size - ViewWidth, ViewWidth, Image.Size, true);
+            Scrollbar(ViewX + ViewWidth, ViewY, Bar, ViewHeight, _viewScrollY, Image.Size - ViewHeight, ViewHeight, Image.Size, false);
+        }
+
         if (MainScrollsX())
         {
             Scrollbar(MainX, MainY - Bar, MainWidth, Bar, _mainScrollX, MainRangeX(), MainWidth / _zoom, ContentWidth(), true);

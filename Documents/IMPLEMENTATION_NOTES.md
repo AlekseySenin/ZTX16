@@ -796,3 +796,8 @@ structs, which the VM does not support; C# 12 uses arrays.
   The system apps (Console, editors) stay 256×256.
 - Console **SCREEN** shows the current project's size; **SCREEN 320x180 [dir]** writes it to the config
   (authoring syscalls `projects.screen` / `projects.set_screen`); BUILD or RUN uses it.
+- **Element view** (`ElementView.cs`): in the RGN, SPR and ANIM modes the big right area shows only the edited
+  element — the region, the sprite, or the animation's current frame — enlarged to fit (1..32×), centred and
+  framed, with the tile grid (G), the selection, the brush outline and the floating paste; every main-screen tool
+  paints there too (a stroke stays with the area it started in). The whole tilemap returns to that area while
+  SWAP or SELECT picks tiles from it.

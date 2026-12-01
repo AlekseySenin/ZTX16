@@ -1055,18 +1055,24 @@ public sealed partial class Editor
 
     private void DrawSpritePreview(byte[] pixels)
     {
+        DrawComposed(pixels, MainX, MainY, _zoom, _mainScrollX, _mainScrollY, MainWidth / _zoom, MainHeight / _zoom);
+    }
+
+    // The shown sprite, its content pixel (scrollX, scrollY) at (x, y), zoomed, limited to visibleWidth × visibleHeight
+    // content pixels.
+    private void DrawComposed(byte[] pixels, int x, int y, int zoom, int scrollX, int scrollY, int visibleWidth, int visibleHeight)
+    {
         int[] tiles = ShownTiles();
-        int visibleWidth = MainWidth / _zoom, visibleHeight = MainHeight / _zoom;
         for (int i = 0; i < tiles.Length; i++)
         {
             int id = tiles[i];
-            int left = ((i % _sprWidth) * Tile) - _mainScrollX, bottom = ((i / _sprWidth) * Tile) - _mainScrollY;
+            int left = ((i % _sprWidth) * Tile) - scrollX, bottom = ((i / _sprWidth) * Tile) - scrollY;
             int x0 = Max(0, -left), y0 = Max(0, -bottom);
-            int x1 = Min(8, visibleWidth - left), y1 = Min(8, visibleHeight - bottom);
+            int x1 = Min(Tile, visibleWidth - left), y1 = Min(Tile, visibleHeight - bottom);
             if (x1 > x0 && y1 > y0)
             {
-                Graphics.DrawPixels(Pixels, MainX + ((left + x0) * _zoom), MainY + ((bottom + y0) * _zoom), pixels, Image.Size,
-                    ((id % TilesPerSide) * Tile) + x0, ((id / TilesPerSide) * Tile) + y0, x1 - x0, y1 - y0, _zoom, true);
+                Graphics.DrawPixels(Pixels, x + ((left + x0) * zoom), y + ((bottom + y0) * zoom), pixels, Image.Size,
+                    ((id % TilesPerSide) * Tile) + x0, ((id / TilesPerSide) * Tile) + y0, x1 - x0, y1 - y0, zoom, true);
             }
         }
     }
