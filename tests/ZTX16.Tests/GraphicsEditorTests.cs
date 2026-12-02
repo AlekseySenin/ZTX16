@@ -537,4 +537,35 @@ public class GraphicsEditorTests
         Assert.Equal(5, Pixel(saved, 9, 9));
         Assert.Equal(0, Pixel(saved, 10, 8));
     }
+    [Fact]
+    public void TilemapClicksInTheSpriteModePickTilesWithoutChangingTheSprite()
+    {
+        var pixels = new byte[65536];
+        pixels[(4 * 256) + 24] = 7;                         // pixel (0, 0) of tile 70 = (6, 1)
+        using EnvironmentDriver env = Start(pixels);
+        OpenSprite(env, """{ "tilemap": "art", "width": 2, "tiles": [70, 3] }""");
+        DragTiles(env, 6, 1, 7, 1);                         // pick tiles (6, 1)-(7, 1)
+        env.Click(64 + 6, AreaY + 3);                       // COPY
+        env.Click(77 + 6, AreaY + 3);                       // PASTE
+        env.Click(Tile(2, 5).X, Tile(2, 5).Y);
+        env.Press(Key.Escape);
+        Save(env);
+        Assert.Equal(new[] { 70, 3 }, SpriteFormat.ParseJson(env.Workspace.ReadText("/Art/sprites/b.sprite")!, "b").Tiles);
+        Assert.Equal(7, Pixel(ReadPixels(env, "/Art/tilemaps/art.png"), 8, 20));
+    }
+
+    [Fact]
+    public void TabSwapsTheTilemapAndTheWorkArea()
+    {
+        using EnvironmentDriver env = Start();
+        env.Press(Key.Tab);                                 // the tilemap fills the big area, the work area the panel
+        env.Click(93 + (5 * 4) + 2, 5 + (3 * 4) + 2);       // tile (5, 3)
+        env.Click(2 + 9, ViewY + 9);                        // one tile at 19× in the 80×76 panel: pixel (0, 0)
+        env.Click(250, 250);                                // the swap button: back
+        env.Click(Work(4, 4, 3, 3).X, Work(4, 4, 3, 3).Y);
+        Save(env);
+        byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
+        Assert.Equal(5, Pixel(saved, 20, 12));
+        Assert.Equal(5, Pixel(saved, 23, 15));
+    }
 }

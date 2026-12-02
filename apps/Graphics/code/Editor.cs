@@ -27,9 +27,23 @@ public sealed partial class Editor : ICartridge
     // Layout (lower-left origin).
     private const int ToolbarY = 245;
     private const int LeftWidth = 92;
-    private const int ViewX = 0, ViewY = 168, ViewWidth = 80, ViewHeight = 76;    // tilemap panel (top left)
-    private const int MainX = 93, MainY = 5, MainWidth = 151, MainHeight = 240;  // work area (right)
-    private const int ZoomX = 250, ZoomWidth = 6;          // work area zoom slider right of its scrollbar
+    // The small panel (top left) and the big area (right), each with a zoom slider right of its vertical scrollbar.
+    // The tilemap view and the work area take one each; the swap button (or Tab) exchanges them.
+    private const int SmallX = 0, SmallY = 168, SmallWidth = 80, SmallHeight = 76, SmallZoomX = 86;
+    private const int BigX = 93, BigY = 5, BigWidth = 151, BigHeight = 240, BigZoomX = 250;
+    private const int ZoomWidth = 6;
+    private bool _swapped;                                 // the tilemap in the big area
+
+    private int ViewX => _swapped ? BigX : SmallX;
+    private int ViewY => _swapped ? BigY : SmallY;
+    private int ViewWidth => _swapped ? BigWidth : SmallWidth;
+    private int ViewHeight => _swapped ? BigHeight : SmallHeight;
+    private int MapZoomX => _swapped ? BigZoomX : SmallZoomX;
+    private int MainX => _swapped ? SmallX : BigX;
+    private int MainY => _swapped ? SmallY : BigY;
+    private int MainWidth => _swapped ? SmallWidth : BigWidth;
+    private int MainHeight => _swapped ? SmallHeight : BigHeight;
+    private int ZoomX => _swapped ? SmallZoomX : BigZoomX;
     private const int AreaY = 155;                         // tile region size buttons
     private const int PaletteY = 129;
     private const int ToolsY = 106;
@@ -45,6 +59,7 @@ public sealed partial class Editor : ICartridge
     private const int ToolBrush = 0, ToolEraser = 1, ToolFill = 2, ToolPipette = 3, ToolSelect = 4;
     private const int ActionCopy = 5, ActionPaste = 6, ActionFlipX = 7, ActionFlipY = 8, ActionRotate = 9;
     private const int IconCount = 10;
+    private const int IconSwap = 10;
 
     // Panels.
     private const int PanelNone = 0, PanelExplorer = 1, PanelPrompt = 2, PanelConfirm = 3, PanelPaletteMenu = 4, PanelColor = 5;
@@ -65,6 +80,7 @@ public sealed partial class Editor : ICartridge
         "...#... .#.#.#. ##.#.## ###.### ##.#.## .#.#.#. ...#...",   // flip horizontally
         "...#... .#####. ..###.. ####### ..###.. .#####. ...#...",   // flip vertically
         ".###... #...#.. #....#. #..#### #...###. .#...#. ..###..",  // rotate
+        ".#..... ####### .#..... ....... .....#. ####### .....#.",   // swap the panels
     };
 
     private readonly Image _image = new();
@@ -293,11 +309,12 @@ public sealed partial class Editor : ICartridge
             }
         }
 
-        // Arrow keys move the selected tile region on the tilemap.
-        if (Input.WasKeyTyped(Key.Left)) SelectTiles(_selTileX - 1, _selTileY, _selTileWidth, _selTileHeight);
-        if (Input.WasKeyTyped(Key.Right)) SelectTiles(_selTileX + 1, _selTileY, _selTileWidth, _selTileHeight);
-        if (Input.WasKeyTyped(Key.Up)) SelectTiles(_selTileX, _selTileY + 1, _selTileWidth, _selTileHeight);
-        if (Input.WasKeyTyped(Key.Down)) SelectTiles(_selTileX, _selTileY - 1, _selTileWidth, _selTileHeight);
+        // Arrow keys move the tile block on the tilemap; Tab swaps the tilemap and the work area.
+        if (Input.WasKeyTyped(Key.Left)) MoveBlock(-1, 0);
+        if (Input.WasKeyTyped(Key.Right)) MoveBlock(1, 0);
+        if (Input.WasKeyTyped(Key.Up)) MoveBlock(0, 1);
+        if (Input.WasKeyTyped(Key.Down)) MoveBlock(0, -1);
+        if (Input.WasKeyPressed(Key.Tab)) SwapPanels();
     }
 
     // ---- mouse --------------------------------------------------------------------------------------------
@@ -329,6 +346,12 @@ public sealed partial class Editor : ICartridge
         // Toolbar.
         if (leftPressed && my >= ToolbarY)
         {
+            if (mx >= SwapButtonX && mx < SwapButtonX + SwapButtonWidth)
+            {
+                SwapPanels();
+                return;
+            }
+
             for (int i = 0; i < ToolbarLabels.Length; i++)
             {
                 if (mx >= _toolbarX[i] && mx < _toolbarX[i] + _toolbarWidth[i])
@@ -402,12 +425,12 @@ public sealed partial class Editor : ICartridge
             {
                 _dragTileX = tx / Tile;
                 _dragTileY = ty / Tile;
-                SelectTiles(_dragTileX, _dragTileY, 1, 1);
+                SetBlock(_dragTileX, _dragTileY, 1, 1);
             }
             else if (left && _dragTileX >= 0)
             {
                 int x0 = Min(_dragTileX, tx / Tile), y0 = Min(_dragTileY, ty / Tile);
-                SelectTiles(x0, y0, Abs((tx / Tile) - _dragTileX) + 1, Abs((ty / Tile) - _dragTileY) + 1);
+                SetBlock(x0, y0, Abs((tx / Tile) - _dragTileX) + 1, Abs((ty / Tile) - _dragTileY) + 1);
             }
 
             if (rightPressed)
@@ -472,7 +495,9 @@ public sealed partial class Editor : ICartridge
             int button = AreaButtonAt(mx);
             if (button >= 0)
             {
-                SelectTiles(_selTileX, _selTileY, AreaSizes[button], AreaSizes[button]);
+                int bx, by, bw, bh;
+                Block(out bx, out by, out bw, out bh);
+                SetBlock(bx, by, AreaSizes[button], AreaSizes[button]);
             }
 
             return;
@@ -674,7 +699,7 @@ public sealed partial class Editor : ICartridge
         else if (MainScrollsX() && In(mx, my, MainX, MainY - Bar, MainWidth, Bar)) _dragBar = 3;
         else if (MainScrollsY() && In(mx, my, MainX + MainWidth, MainY, Bar, MainHeight)) _dragBar = 4;
         else if (In(mx, my, ZoomX, MainY, ZoomWidth, MainHeight)) _dragBar = 5;
-        else if (In(mx, my, MapZoomX, ViewY, MapZoomWidth, ViewHeight)) _dragBar = 7;
+        else if (In(mx, my, MapZoomX, ViewY, ZoomWidth, ViewHeight)) _dragBar = 7;
         if (_dragBar != 0)
         {
             DragScrollbar(mx, my);
@@ -722,9 +747,9 @@ public sealed partial class Editor : ICartridge
     // Zoom slider of the work area: bottom = 1, top = 32.
     private const int MinZoom = 1, MaxZoom = 32;
 
-    private static int ZoomFromSlider(int my) => Clamp(MinZoom + (((my - MainY) * MaxZoom) / MainHeight), MinZoom, MaxZoom);
+    private int ZoomFromSlider(int my) => Clamp(MinZoom + (((my - MainY) * MaxZoom) / MainHeight), MinZoom, MaxZoom);
 
-    private static int SliderFromZoom(int zoom) => MainY + (((zoom - MinZoom) * (MainHeight - 4)) / (MaxZoom - MinZoom));
+    private int SliderFromZoom(int zoom) => MainY + (((zoom - MinZoom) * (MainHeight - 4)) / (MaxZoom - MinZoom));
 
     private void SetZoom(int zoom)
     {
@@ -774,11 +799,7 @@ public sealed partial class Editor : ICartridge
         // instead and keeps its zoom.
         if (!SpriteView())
         {
-            int fit = Min(MainWidth / (width * Tile), MainHeight / (height * Tile));
-            _zoom = Clamp(fit, MinZoom, MaxZoom);
-            _mainScrollX = 0;
-            _mainScrollY = 0;
-            _backgroundDirty = true;
+            FitRegion();
         }
 
         ShowTilesInView(_selTileX, _selTileY, width, height);
@@ -1602,13 +1623,14 @@ public sealed partial class Editor : ICartridge
 
         int x = _toolbarX[5] + _toolbarWidth[5] + 6;
         string text = _statusTicks > 0 ? _status : (_image.Modified ? "*" : "") + (_path.Length > 0 ? FileName(_path) : "untitled");
-        int room = (Screen - x - 2) / CharWidth;
+        int room = (SwapButtonX - x - 2) / CharWidth;
         if (text.Length > room)
         {
             text = Strings.Sub(text, 0, Max(0, room - 2)) + "..";
         }
 
         Text.Draw(Ui, text, x, ToolbarY + 2, _statusTicks > 0 ? _theme.Accent : _theme.Light, Font);
+        DrawSwapButton();
     }
 
     private void DrawPalette()
@@ -1722,10 +1744,12 @@ public sealed partial class Editor : ICartridge
     // Region size buttons 1 2 4 8 16 32 (tiles per side), then the tile COPY and PASTE.
     private void DrawAreaRow()
     {
+        int bx, by, bw, bh;
+        Block(out bx, out by, out bw, out bh);
         for (int i = 0; i < AreaSizes.Length; i++)
         {
             int n = AreaSizes[i];
-            Button(2 + (i * 10), AreaY, 9, n.ToString(), _selTileWidth == n && _selTileHeight == n);
+            Button(2 + (i * 10), AreaY, 9, n.ToString(), bw == n && bh == n);
         }
 
         DrawTileButtons();
@@ -1785,7 +1809,9 @@ public sealed partial class Editor : ICartridge
             return "ZOOM " + zoom.ToString() + "X";
         }
 
-        if (In(mx, my, MapZoomX, ViewY, MapZoomWidth, ViewHeight))
+        if (my >= ToolbarY && mx >= SwapButtonX && mx < SwapButtonX + SwapButtonWidth) return "SWAP TILEMAP AND WORK AREA (TAB)";
+
+        if (In(mx, my, MapZoomX, ViewY, ZoomWidth, ViewHeight))
         {
             int zoom = _viewZoom;
             return "TILEMAP ZOOM " + zoom.ToString() + "X";
@@ -2024,8 +2050,8 @@ public sealed partial class Editor : ICartridge
 
     private void BuildIcons()
     {
-        _icons = new byte[IconCount][];
-        for (int i = 0; i < IconCount; i++)
+        _icons = new byte[IconArt.Length][];
+        for (int i = 0; i < IconArt.Length; i++)
         {
             _icons[i] = Recolored(i, _theme.Light);
         }

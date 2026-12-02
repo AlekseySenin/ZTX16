@@ -3,13 +3,13 @@ using ZTX16;
 namespace ZTX16Graphics;
 
 /// <summary>
-/// The tilemap panel (top left): the whole tilemap at its own zoom (slider or wheel) with scrollbars, where tiles,
-/// regions and sprite tiles are picked; and the tile clipboard: COPY takes the selected tile block, PASTE stamps it
-/// on the tilemap at the clicked tile. The work area on the right shows the edited element (centred, zoomed).
+/// The tilemap view: the whole tilemap at its own zoom (slider or wheel) with scrollbars, where tile blocks are
+/// picked (in MAP mode the block is the work area's content), copied (COPY) and stamped (PASTE) on the tilemap; and
+/// the work area: the edited element, centred and zoomed. The swap button (or Tab) exchanges the big area and the
+/// small panel between them.
 /// </summary>
 public sealed partial class Editor
 {
-    private const int MapZoomX = 86, MapZoomWidth = 6;     // tilemap zoom slider right of its scrollbar
     private const int MinViewZoom = 1, MaxViewZoom = 8;
     private const int TileCopyX = 64, TilePasteX = 77, TileButtonWidth = 12;   // in the AREA row
 
@@ -69,10 +69,10 @@ public sealed partial class Editor
         _viewScrollY = Clamp(_viewScrollY, 0, ViewRangeY());
     }
 
-    private static int ViewZoomFromSlider(int my) =>
+    private int ViewZoomFromSlider(int my) =>
         Clamp(MinViewZoom + (((my - ViewY) * MaxViewZoom) / ViewHeight), MinViewZoom, MaxViewZoom);
 
-    private static int ViewSliderFromZoom(int zoom) =>
+    private int ViewSliderFromZoom(int zoom) =>
         ViewY + (((zoom - MinViewZoom) * (ViewHeight - 4)) / (MaxViewZoom - MinViewZoom));
 
     // ---- work area geometry -------------------------------------------------------------------------------
@@ -99,18 +99,20 @@ public sealed partial class Editor
 
     private void CopyTileBlock()
     {
-        int w = _selTileWidth * Tile, h = _selTileHeight * Tile;
+        int bx, by, bw, bh;
+        Block(out bx, out by, out bw, out bh);
+        int w = bw * Tile, h = bh * Tile;
         _tileClip = new byte[w * h];
         for (int y = 0; y < h; y++)
         {
             for (int x = 0; x < w; x++)
             {
-                _tileClip[(y * w) + x] = (byte)_image.Get((_selTileX * Tile) + x, (_selTileY * Tile) + y);
+                _tileClip[(y * w) + x] = (byte)_image.Get((bx * Tile) + x, (by * Tile) + y);
             }
         }
 
-        _tileClipWidth = _selTileWidth;
-        _tileClipHeight = _selTileHeight;
+        _tileClipWidth = bw;
+        _tileClipHeight = bh;
         Status("Copied " + Size(_tileClipWidth, _tileClipHeight) + " tiles: PASTE, then click the tilemap");
     }
 
@@ -197,9 +199,17 @@ public sealed partial class Editor
             }
         }
 
-        // The selected tiles.
+        // The region (steady) and the selected tile block (blinking).
         int tile = Tile * _viewZoom;
-        Outline(Ui, ViewScreenX(_selTileX * Tile) - 1, ViewScreenY(_selTileY * Tile) - 1, (_selTileWidth * tile) + 2, (_selTileHeight * tile) + 2,
+        if (_mode == ModeRegion && !_creating)
+        {
+            Outline(Ui, ViewScreenX(_selTileX * Tile) - 1, ViewScreenY(_selTileY * Tile) - 1, (_selTileWidth * tile) + 2, (_selTileHeight * tile) + 2,
+                ViewX, ViewY, ViewWidth, ViewHeight, _theme.Mid);
+        }
+
+        int bx, by, bw, bh;
+        Block(out bx, out by, out bw, out bh);
+        Outline(Ui, ViewScreenX(bx * Tile) - 1, ViewScreenY(by * Tile) - 1, (bw * tile) + 2, (bh * tile) + 2,
             ViewX, ViewY, ViewWidth, ViewHeight, (_blink / 15) % 2 == 0 ? _theme.Accent : _theme.Light);
 
         int mx = Input.MouseX, my = Input.MouseY;
@@ -228,9 +238,9 @@ public sealed partial class Editor
 
     private void DrawViewZoomSlider()
     {
-        Graphics.FillRect(Ui, MapZoomX, ViewY, MapZoomWidth, ViewHeight, _theme.Dark);
+        Graphics.FillRect(Ui, MapZoomX, ViewY, ZoomWidth, ViewHeight, _theme.Dark);
         Graphics.FillRect(Ui, MapZoomX + 2, ViewY + 1, 2, ViewHeight - 2, _theme.Mid);
-        Graphics.FillRect(Ui, MapZoomX, ViewSliderFromZoom(_viewZoom), MapZoomWidth, 4, _theme.Accent);
+        Graphics.FillRect(Ui, MapZoomX, ViewSliderFromZoom(_viewZoom), ZoomWidth, 4, _theme.Accent);
     }
 
     // Tile grid and outline of the content in the work area.
@@ -253,5 +263,87 @@ public sealed partial class Editor
         }
 
         Outline(Ui, x - 1, y - 1, w + 2, h + 2, MainX, MainY, MainWidth, MainHeight, _theme.Mid);
+    }
+    // ---- tile blocks, panel swap --------------------------------------------------------------------------
+
+    // The tile block that clicks on the tilemap, the AREA buttons, the arrows and COPY work with: in the MAP mode the
+    // selected area (the work area's content); in the other modes a separate pick that leaves the region, sprite and
+    // animation alone (those change only with SELECT and SWAP).
+    private int _pickX, _pickY, _pickWidth = 1, _pickHeight = 1;
+
+    private bool PicksTiles() => _mode != ModeMap && !_creating;
+
+    private void Block(out int x, out int y, out int width, out int height)
+    {
+        bool pick = PicksTiles();
+        x = pick ? _pickX : _selTileX;
+        y = pick ? _pickY : _selTileY;
+        width = pick ? _pickWidth : _selTileWidth;
+        height = pick ? _pickHeight : _selTileHeight;
+    }
+
+    private void SetBlock(int x, int y, int width, int height)
+    {
+        if (!PicksTiles())
+        {
+            SelectTiles(x, y, width, height);
+            return;
+        }
+
+        _pickWidth = Clamp(width, 1, TilesPerSide);
+        _pickHeight = Clamp(height, 1, TilesPerSide);
+        _pickX = Clamp(x, 0, TilesPerSide - _pickWidth);
+        _pickY = Clamp(y, 0, TilesPerSide - _pickHeight);
+        ShowTilesInView(_pickX, _pickY, _pickWidth, _pickHeight);
+    }
+
+    private void MoveBlock(int dx, int dy)
+    {
+        int x, y, w, h;
+        Block(out x, out y, out w, out h);
+        SetBlock(x + dx, y + dy, w, h);
+    }
+
+    // Exchanges the tilemap view and the work area between the big area and the small panel.
+    private void SwapPanels()
+    {
+        _swapped = !_swapped;
+        _dragBar = 0;
+        if (SpriteView())
+        {
+            FitSprite();
+        }
+        else
+        {
+            FitRegion();
+        }
+
+        _viewScrollX = Clamp(_viewScrollX, 0, ViewRangeX());
+        _viewScrollY = Clamp(_viewScrollY, 0, ViewRangeY());
+        int x, y, w, h;
+        Block(out x, out y, out w, out h);
+        ShowTilesInView(x, y, w, h);
+        _backgroundDirty = true;
+    }
+
+    private void FitRegion()
+    {
+        int fit = Min(MainWidth / (_selTileWidth * Tile), MainHeight / (_selTileHeight * Tile));
+        _zoom = Clamp(fit, MinZoom, MaxZoom);
+        _mainScrollX = 0;
+        _mainScrollY = 0;
+        _backgroundDirty = true;
+    }
+
+    // The swap button at the right end of the toolbar.
+    private const int SwapButtonX = 245, SwapButtonWidth = 10;
+
+    private void DrawSwapButton()
+    {
+        int mx = Input.MouseX, my = Input.MouseY;
+        bool hover = my >= ToolbarY && mx >= SwapButtonX && mx < SwapButtonX + SwapButtonWidth;
+        bool on = hover || _swapped;
+        Graphics.FillRect(Ui, SwapButtonX, ToolbarY + 1, SwapButtonWidth, 9, on ? _theme.Accent : _theme.Panel);
+        Graphics.DrawPixels(Ui, SwapButtonX + 2, ToolbarY + 2, on ? Recolored(IconSwap, _theme.Dark) : _icons[IconSwap], 7, 0, 0, 7, 7, 1, true);
     }
 }

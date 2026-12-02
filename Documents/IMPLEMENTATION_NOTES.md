@@ -796,10 +796,15 @@ structs, which the VM does not support; C# 12 uses arrays.
   The system apps (Console, editors) stay 256×256.
 - Console **SCREEN** shows the current project's size; **SCREEN 320x180 [dir]** writes it to the config
   (authoring syscalls `projects.screen` / `projects.set_screen`); BUILD or RUN uses it.
-- **Layout** (`TilemapView.cs`): the tilemap is always in the panel at the top left (0, 168, 80×76) with its own
-  zoom 1..8× (slider right of it, or the mouse wheel around the cursor) and scrollbars; the big right area
-  (93, 5, 151×240) is the work area: the selected tile region, the sprite or the animation frame, centred at the
-  largest zoom that fits (1..32×, slider at its right edge, or the wheel), with the tile grid (G) and a frame.
-- **Tile copy / paste**: in the AREA row (sizes 1..32 at x 2 + i·10) COPY takes the pixels of the selected tile
-  block on the tilemap and PASTE toggles stamping it, snapped to tiles and kept inside the tilemap, at each click on
-  the tilemap (undoable; Esc or a right click stops). Ctrl+C / Ctrl+V with the mouse over the tilemap do the same.
+- **Layout** (`TilemapView.cs`): the editor always works on the tilemap; the region, sprite or animation frame in
+  the work area is a view of its tiles (a sprite's tiles need not be adjacent). Two places: the small panel at the
+  top left (0, 168, 80×76) and the big area (93, 5, 151×240), each with scrollbars and a zoom slider. By default
+  the tilemap is in the panel (zoom 1..8×, slider or wheel around the cursor) and the work area in the big area
+  (centred at the largest zoom that fits, 1..32×, tile grid with G); the toolbar's swap button or Tab exchanges them.
+- **Tile block**: clicks and drags on the tilemap pick a block of tiles. In MAP mode it is the work area's content;
+  in RGN, SPR and ANIM it is a separate pick that leaves the region, sprite and animation alone (they change only with
+  SELECT and SWAP; the region shows as a steady outline). The AREA buttons (1..32 at x 2 + i·10) and the arrows size and
+  move that block.
+- **Tile copy / paste**: COPY takes the block's pixels; PASTE toggles stamping them, snapped to tiles and kept inside
+  the tilemap, at each click on the tilemap (undoable; Esc or a right click stops). Ctrl+C / Ctrl+V with the mouse
+  over the tilemap do the same.
