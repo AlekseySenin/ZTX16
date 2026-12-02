@@ -608,4 +608,41 @@ public class GraphicsEditorTests
         Assert.Equal(0, Pixel(saved, 0, 0));
         Assert.Equal(7, Pixel(saved, 40, 8));
     }
+
+    // Centre of timeline frame f (the timeline starts at frame -4, 4 pixels per frame).
+    private static int FrameX(int f) => 2 + ((f + 4) * 4) + 1;
+
+    [Fact]
+    public void TimelineRangeStretchesAndPlaybackSpeedScales()
+    {
+        using EnvironmentDriver env = Start();
+        NewMenu(env, 3);
+        DragTiles(env, 1, 0, 0, 0);                         // base sprite: tiles 0, 1
+        TypeName(env, "walk");
+        env.Press(Key.Enter);
+        for (int i = 0; i < 5; i++)
+        {
+            env.Click(66, 36);                              // next frame → 5
+        }
+
+        env.Click(10, 25);                                  // SWAP
+        env.Click(Sprite(0, 0).X, Sprite(0, 0).Y);
+        env.Click(Tile(7, 0).X, Tile(7, 0).Y);              // keyframe at 5; the animation is frames 0..5
+
+        env.Drag(FrameX(0), 52, FrameX(5), 52, button: MouseButton.Right);   // select frames 0..5
+        env.Drag(FrameX(5), 52, FrameX(11), 52);            // stretch them to 0..11: the keyframe moves to 10
+        Save(env);
+        AnimationDefinition stretched = AnimationFormat.ParseJson(env.Workspace.ReadText("/Art/animations/walk.anim")!, "walk");
+        Assert.Equal(new[] { 10, 2 }, stretched.Frames.Select(f => f.Duration));
+
+        env.Click(65, 9);                                   // speed slider end: 1000 %
+        env.Click(82, 36);                                  // loop off
+        env.Click(37, 36);                                  // play: 10 frames a tick, stops at the last frame (11)
+        env.Tick(3);
+        env.Click(Sprite(1, 0).X, Sprite(1, 0).Y);
+        env.Click(Tile(9, 0).X, Tile(9, 0).Y);              // a keyframe at 11
+        Save(env);
+        AnimationDefinition played = AnimationFormat.ParseJson(env.Workspace.ReadText("/Art/animations/walk.anim")!, "walk");
+        Assert.Equal(new[] { 10, 1, 2 }, played.Frames.Select(f => f.Duration));
+    }
 }

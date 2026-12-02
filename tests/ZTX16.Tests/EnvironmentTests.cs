@@ -221,12 +221,12 @@ internal sealed class EnvironmentDriver : IDisposable
         Tick();
     }
 
-    /// <summary>Drags with the left button from one point to another through the given steps.</summary>
-    public void Drag(int x0, int y0, int x1, int y1, int steps = 4)
+    /// <summary>Drags with a mouse button (left by default) from one point to another through the given steps.</summary>
+    public void Drag(int x0, int y0, int x1, int y1, int steps = 4, MouseButton button = MouseButton.Left)
     {
         InputSystem input = Active.Session.Input;
         input.Enqueue(InputEvent.MouseMoved(x0, y0));
-        input.Enqueue(InputEvent.MouseButtonChange(MouseButton.Left, true));
+        input.Enqueue(InputEvent.MouseButtonChange(button, true));
         Tick();
         for (int i = 1; i <= steps; i++)
         {
@@ -234,7 +234,7 @@ internal sealed class EnvironmentDriver : IDisposable
             Tick();
         }
 
-        input.Enqueue(InputEvent.MouseButtonChange(MouseButton.Left, false));
+        input.Enqueue(InputEvent.MouseButtonChange(button, false));
         Tick();
     }
 

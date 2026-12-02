@@ -305,6 +305,10 @@ public sealed partial class Editor : ICartridge
             {
                 _hasSelection = false;
             }
+            else if (_hasRange && _mode == ModeAnim)
+            {
+                _hasRange = false;
+            }
             else
             {
                 Apps.Back();
@@ -338,6 +342,7 @@ public sealed partial class Editor : ICartridge
             _selAnchorX = -1;
             FinishRectDrag();
             XfDrop();
+            EndTimelineDrags();
         }
 
         if (_dragBar != 0)
@@ -721,6 +726,7 @@ public sealed partial class Editor : ICartridge
         else if (MainScrollsY() && In(mx, my, MainX + MainWidth, MainY, Bar, MainHeight)) _dragBar = 4;
         else if (In(mx, my, ZoomX, MainY, ZoomWidth, MainHeight)) _dragBar = 5;
         else if (In(mx, my, MapZoomX, ViewY, ZoomWidth, ViewHeight)) _dragBar = 7;
+        else if (InSpeedRow(mx, my) && mx >= SpeedSliderX - 2 && mx < SpeedSliderX + SpeedSliderWidth + 2) _dragBar = 8;
         if (_dragBar != 0)
         {
             DragScrollbar(mx, my);
@@ -758,6 +764,10 @@ public sealed partial class Editor : ICartridge
         else if (_dragBar == 6)
         {
             _brushSize = Clamp(1 + (((mx - SliderX) * 8) / SliderWidth), 1, 8);
+        }
+        else if (_dragBar == 8)
+        {
+            SetSpeedFromSlider(mx);
         }
         else if (_dragBar == 7)
         {

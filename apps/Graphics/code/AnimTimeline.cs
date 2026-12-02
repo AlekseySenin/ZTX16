@@ -1,0 +1,234 @@
+using ZTX16;
+using ZTX16.Collections;
+
+namespace ZTX16Graphics;
+
+/// <summary>
+/// Animation timeline editing: a selected range of frames (Shift+drag or a right drag on the timeline), stretched or
+/// compressed by dragging its last frame (the keyframes inside scale from the range's first frame, the ones after it
+/// shift), and the playback speed, 1..1000 % (slider, or the wheel over it for single steps).
+/// </summary>
+public sealed partial class Editor
+{
+    private const int SpeedY = 6, SpeedSliderX = 16, SpeedSliderWidth = 50, SpeedValueX = 70;
+    private static readonly int[] SpeedSteps = { 1, 2, 5, 10, 25, 50, 75, 100, 125, 150, 200, 300, 400, 500, 750, 1000 };
+
+    private int _speed = 100;               // playback speed, percent
+    private int _speedAccumulator;
+
+    // The selected range of frames (inclusive) and its drags.
+    private bool _hasRange;
+    private int _rangeStart, _rangeEnd;
+    private bool _rangeSelecting;
+    private bool _stretching;
+    private int _stretchFrom = 1;           // the range's length when the stretch started
+    private readonly List<int> _stretchKeys = new();
+    private readonly List<int[]> _stretchTiles = new();
+    private int _stretchEnd;                // the animation's end (exclusive) when the stretch started
+
+    private int TimelineFrameAt(int mx) => _timelineScroll + FloorDiv(mx - TimelineX, CellWidth);
+
+    // The timeline under the mouse (or a drag on it in progress). True if handled.
+    private bool TimelineMouse(int mx, bool leftPressed, bool left, int wheel)
+    {
+        bool rightPressed = Input.WasMouseButtonPressed(MouseButton.Right);
+        bool right = Input.IsMouseButtonDown(MouseButton.Right);
+        bool shift = Input.IsKeyDown(Key.LeftShift) || Input.IsKeyDown(Key.RightShift);
+        int f = TimelineFrameAt(mx);
+        if (wheel != 0)
+        {
+            _timelineScroll -= wheel * 4;
+        }
+
+        if ((leftPressed && shift) || rightPressed)
+        {
+            _hasRange = true;
+            _rangeSelecting = true;
+            _rangeStart = f;
+            _rangeEnd = f;
+            _scrubbing = false;
+        }
+        else if (leftPressed && _hasRange && (f == _rangeEnd || f == _rangeEnd + 1))
+        {
+            StartStretch();
+        }
+        else if (leftPressed)
+        {
+            _hasRange = false;
+            _scrubbing = true;
+        }
+
+        if (_rangeSelecting && (left || right))
+        {
+            _rangeEnd = f;
+            int length = Abs(_rangeEnd - _rangeStart) + 1;
+            Status("Frames " + Min(_rangeStart, _rangeEnd).ToString() + ".." + Max(_rangeStart, _rangeEnd).ToString() + " (" + length.ToString() + "): drag the last one to stretch");
+        }
+        else if (_rangeSelecting)
+        {
+            FinishRangeSelect();
+        }
+
+        if (_stretching && left)
+        {
+            Stretch(Max(_rangeStart, f));
+        }
+        else if (_scrubbing && left)
+        {
+            _frame = f;
+            _playing = false;
+        }
+
+        return true;
+    }
+
+    private void FinishRangeSelect()
+    {
+        _rangeSelecting = false;
+        int a = Min(_rangeStart, _rangeEnd), b = Max(_rangeStart, _rangeEnd);
+        _rangeStart = a;
+        _rangeEnd = b;
+    }
+
+    // Mouse released anywhere.
+    private void EndTimelineDrags()
+    {
+        if (_rangeSelecting)
+        {
+            FinishRangeSelect();
+        }
+
+        _stretching = false;
+        _scrubbing = false;
+    }
+
+    private int AnimEnd() => LastKey() + _animTail;    // exclusive
+
+    private void StartStretch()
+    {
+        _stretching = true;
+        _playing = false;
+        _stretchFrom = _rangeEnd - _rangeStart + 1;
+        _stretchKeys.Clear();
+        _stretchTiles.Clear();
+        for (int k = 0; k < _keyPos.Count; k++)
+        {
+            _stretchKeys.Add(_keyPos[k]);
+            _stretchTiles.Add(_keyTiles[k]);
+        }
+
+        _stretchEnd = AnimEnd();
+    }
+
+    // A frame position after the range [start, start + from) becomes [start, start + to): inside it scales, after it
+    // shifts, before it stays.
+    private int StretchPosition(int p, int to)
+    {
+        int s = _rangeStart, from = _stretchFrom;
+        if (p <= s)
+        {
+            return p;
+        }
+
+        if (p >= s + from)
+        {
+            return p + (to - from);
+        }
+
+        return s + ((((p - s) * to) + (from / 2)) / from);
+    }
+
+    // Rebuilds the keyframes from the stretch's start state with the range's last frame at newLast.
+    private void Stretch(int newLast)
+    {
+        int to = newLast - _rangeStart + 1;
+        _keyPos.Clear();
+        _keyTiles.Clear();
+        for (int k = 0; k < _stretchKeys.Count; k++)
+        {
+            int p = StretchPosition(_stretchKeys[k], to);
+            int n = _keyPos.Count;
+            if (n > 0 && _keyPos[n - 1] >= p)
+            {
+                // Compressed onto the previous keyframe: the later state wins.
+                _keyTiles[n - 1] = _stretchTiles[k];
+                continue;
+            }
+
+            _keyPos.Add(p);
+            _keyTiles.Add(_stretchTiles[k]);
+        }
+
+        _animTail = Max(1, StretchPosition(_stretchEnd, to) - LastKey());
+        _rangeEnd = newLast;
+        _assetModified = true;
+        Status("Range " + _stretchFrom.ToString() + " -> " + to.ToString() + " frames");
+    }
+
+    // ---- speed --------------------------------------------------------------------------------------------
+
+    // Frames to advance this tick at the current speed.
+    private int PlaybackSteps()
+    {
+        _speedAccumulator += _speed;
+        int steps = _speedAccumulator / 100;
+        _speedAccumulator -= steps * 100;
+        return steps;
+    }
+
+    private void SetSpeedFromSlider(int mx)
+    {
+        int index = Clamp(((mx - SpeedSliderX) * SpeedSteps.Length) / SpeedSliderWidth, 0, SpeedSteps.Length - 1);
+        _speed = SpeedSteps[index];
+    }
+
+    private int SpeedSliderPosition()
+    {
+        int index = 0;
+        for (int i = 0; i < SpeedSteps.Length; i++)
+        {
+            if (SpeedSteps[i] <= _speed)
+            {
+                index = i;
+            }
+        }
+
+        return SpeedSliderX + ((index * (SpeedSliderWidth - 3)) / (SpeedSteps.Length - 1));
+    }
+
+    private bool InSpeedRow(int mx, int my) => _mode == ModeAnim && my >= SpeedY && my < SpeedY + 7 && mx >= 0 && mx < LeftWidth;
+
+    private void DrawSpeed()
+    {
+        Text.Draw(Ui, "SPD", 2, SpeedY + 1, _theme.Light, Font);
+        Graphics.FillRect(Ui, SpeedSliderX, SpeedY + 3, SpeedSliderWidth, 1, _theme.Mid);
+        Graphics.FillRect(Ui, SpeedSliderPosition(), SpeedY, 3, 7, _theme.Accent);
+        int speed = _speed;
+        Text.Draw(Ui, speed.ToString() + "%", SpeedValueX, SpeedY + 1, _theme.Light, Font);
+    }
+
+    // The selected range on the timeline: a band, and the stretch handle on its last frame.
+    private void DrawRange()
+    {
+        if (!_hasRange)
+        {
+            return;
+        }
+
+        int a = Min(_rangeStart, _rangeEnd), b = Max(_rangeStart, _rangeEnd);
+        int width = TimelineCells * CellWidth;
+        int x0 = Max(TimelineX, TimelineX + ((a - _timelineScroll) * CellWidth));
+        int x1 = Min(TimelineX + width, TimelineX + ((b + 1 - _timelineScroll) * CellWidth));
+        if (x1 > x0)
+        {
+            Graphics.FillRect(Ui, x0, TimelineY + TimelineHeight - 1, x1 - x0, 1, _theme.Accent);
+            Graphics.FillRect(Ui, x0, TimelineY, x1 - x0, 1, _theme.Accent);
+        }
+
+        int hx = TimelineX + ((b - _timelineScroll) * CellWidth);
+        if (hx >= TimelineX && hx < TimelineX + width)
+        {
+            Graphics.FillRect(Ui, hx + CellWidth - 1, TimelineY, 1, TimelineHeight, _theme.Light);
+        }
+    }
+}

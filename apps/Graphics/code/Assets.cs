@@ -743,24 +743,16 @@ public sealed partial class Editor
 
     private void ModePanelMouse(int mx, int my, bool leftPressed, bool left, int wheel)
     {
-        if (_mode == ModeAnim && In(mx, my, TimelineX, TimelineY, TimelineCells * CellWidth, TimelineHeight))
+        if (_mode == ModeAnim && (In(mx, my, TimelineX, TimelineY, TimelineCells * CellWidth, TimelineHeight) || _stretching || _rangeSelecting))
         {
-            if (wheel != 0)
-            {
-                _timelineScroll -= wheel * 4;
-            }
+            TimelineMouse(mx, leftPressed, left, wheel);
+            return;
+        }
 
-            if (leftPressed)
-            {
-                _scrubbing = true;
-            }
-
-            if (left && _scrubbing)
-            {
-                _frame = _timelineScroll + ((mx - TimelineX) / CellWidth);
-                _playing = false;
-            }
-
+        if (InSpeedRow(mx, my) && wheel != 0)
+        {
+            bool shift = Input.IsKeyDown(Key.LeftShift) || Input.IsKeyDown(Key.RightShift);
+            _speed = Clamp(_speed + (wheel * (shift ? 10 : 1)), 1, 1000);
             return;
         }
 
@@ -926,8 +918,9 @@ public sealed partial class Editor
             Button(60, AnimToolsY, 29, "SAVE", false);
             int frame = _frame, end = LastKey() + _animTail - 1, keys = _keyPos.Count;
             string key = KeyAt(_frame) >= 0 ? "  KEY" : "";
-            Text.Draw(Ui, "F " + frame.ToString() + key, 2, FrameInfoY + 1, _theme.Light, Font);
-            Text.Draw(Ui, "END " + end.ToString() + "  K " + keys.ToString(), 2, FrameInfoY - 7, _theme.Mid, Font);
+            Text.Draw(Ui, "F " + frame.ToString() + "/" + end.ToString() + key, 2, FrameInfoY + 1, _theme.Light, Font);
+            Text.Draw(Ui, "K" + keys.ToString(), 76, FrameInfoY + 1, _theme.Mid, Font);
+            DrawSpeed();
         }
     }
 
@@ -1287,6 +1280,7 @@ public sealed partial class Editor
     private void TogglePlay()
     {
         _playing = !_playing;
+        _speedAccumulator = 0;
         if (_playing && (_frame < 0 || _frame > LastKey() + _animTail - 1))
         {
             _frame = 0;
@@ -1302,17 +1296,21 @@ public sealed partial class Editor
         }
 
         int end = LastKey() + _animTail - 1;
-        _frame++;
-        if (_frame > end)
+        int steps = PlaybackSteps();
+        for (int i = 0; i < steps && _playing; i++)
         {
-            if (_loop)
+            _frame++;
+            if (_frame > end)
             {
-                _frame = 0;
-            }
-            else
-            {
-                _frame = end;
-                _playing = false;
+                if (_loop)
+                {
+                    _frame = 0;
+                }
+                else
+                {
+                    _frame = end;
+                    _playing = false;
+                }
             }
         }
 
@@ -1374,6 +1372,7 @@ public sealed partial class Editor
         int thumb = Max(4, (length * TimelineCells) / Max(1, max - min));
         int position = Clamp(((_timelineScroll - min) * (length - thumb)) / Max(1, max - min - TimelineCells), 0, length - thumb);
         Graphics.FillRect(Ui, TimelineX + position, TimelineBarY, thumb, 3, _theme.Mid);
+        DrawRange();
     }
 
     private void DrawTransport()
@@ -1390,7 +1389,7 @@ public sealed partial class Editor
             }
             else
             {
-                string icon = TransportIcons[i == 2 && _playing ? 3 : i];
+                string icon = TransportIcons[i == 2 && _playing ? 3 : i >= 3 ? i + 1 : i];   // the pause icon sits at 3
                 DrawIcon(icon, x + 4, TransportY + 2, ink);
             }
         }
@@ -1464,8 +1463,10 @@ public sealed partial class Editor
             if (In(mx, my, TimelineX, TimelineY, TimelineCells * CellWidth, TimelineHeight))
             {
                 int frame = _timelineScroll + ((mx - TimelineX) / CellWidth);
-                return "FRAME " + frame.ToString() + (KeyAt(frame) >= 0 ? " (KEY)" : "");
+                return "FRAME " + frame.ToString() + (KeyAt(frame) >= 0 ? " (KEY)" : "") + "  SHIFT/RIGHT DRAG: RANGE";
             }
+
+            if (InSpeedRow(mx, my)) return "PLAYBACK SPEED 1..1000% (WHEEL: 1, SHIFT: 10)";
 
             if (my >= TransportY && my < TransportY + 9)
             {
