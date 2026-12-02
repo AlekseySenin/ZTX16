@@ -805,6 +805,7 @@ structs, which the VM does not support; C# 12 uses arrays.
   in RGN, SPR and ANIM it is a separate pick that leaves the region, sprite and animation alone (they change only with
   SELECT and SWAP; the region shows as a steady outline). The AREA buttons (1..32 at x 2 + i·10) and the arrows size and
   move that block.
-- **Tile copy / paste**: COPY takes the block's pixels; PASTE toggles stamping them, snapped to tiles and kept inside
-  the tilemap, at each click on the tilemap (undoable; Esc or a right click stops). Ctrl+C / Ctrl+V with the mouse
+- **Tile copy / paste**: COPY takes the block's pixels; PASTE stamps them once, snapped to tiles and kept inside the
+  tilemap, at the next click on the tilemap, which then selects the pasted block (undoable; Esc or a right click
+  cancels; PASTE again for another copy). The block is one tile (click) or a rectangle of tiles (drag). Ctrl+C / Ctrl+V with the mouse
   over the tilemap do the same.

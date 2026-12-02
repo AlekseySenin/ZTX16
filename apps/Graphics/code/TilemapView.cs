@@ -126,7 +126,7 @@ public sealed partial class Editor
 
         _tilePasting = true;
         _pasting = false;
-        Status("Click the tilemap to paste " + Size(_tileClipWidth, _tileClipHeight) + " tiles (Esc to stop)");
+        Status("Click the tilemap to paste " + Size(_tileClipWidth, _tileClipHeight) + " tiles (Esc cancels)");
     }
 
     private static string Size(int width, int height) => width.ToString() + "X" + height.ToString();
@@ -140,7 +140,9 @@ public sealed partial class Editor
     {
         _image.Snapshot();
         _image.Write(_tileClip, _tileClipWidth * Tile, _tileClipHeight * Tile, tileX * Tile, tileY * Tile, false);
-        Status("Pasted at tile " + tileX.ToString() + "," + tileY.ToString() + "  (click again, Esc to stop)");
+        _tilePasting = false;                              // one shot: PASTE again for another copy
+        SetBlock(tileX, tileY, _tileClipWidth, _tileClipHeight);
+        Status("Pasted at tile " + tileX.ToString() + "," + tileY.ToString() + "  (PASTE again for another copy)");
     }
 
     private void TileButtonClick(int mx)

@@ -459,9 +459,9 @@ public class GraphicsEditorTests
         env.Click(64 + 6, AreaY + 3);                       // COPY
         env.Click(77 + 6, AreaY + 3);                       // PASTE
         env.Click(Tile(10, 2).X, Tile(10, 2).Y);
-        env.Click(Tile(3, 5).X, Tile(3, 5).Y);              // still pasting
-        env.Press(Key.Escape);
-        env.Click(Tile(12, 2).X, Tile(12, 2).Y);            // selects instead
+        env.Click(Tile(12, 2).X, Tile(12, 2).Y);            // one shot: this click selects
+        env.Click(77 + 6, AreaY + 3);                       // PASTE again
+        env.Click(Tile(3, 5).X, Tile(3, 5).Y);
         Save(env);
         byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
         Assert.Equal(7, Pixel(saved, 40, 8));
@@ -548,7 +548,6 @@ public class GraphicsEditorTests
         env.Click(64 + 6, AreaY + 3);                       // COPY
         env.Click(77 + 6, AreaY + 3);                       // PASTE
         env.Click(Tile(2, 5).X, Tile(2, 5).Y);
-        env.Press(Key.Escape);
         Save(env);
         Assert.Equal(new[] { 70, 3 }, SpriteFormat.ParseJson(env.Workspace.ReadText("/Art/sprites/b.sprite")!, "b").Tiles);
         Assert.Equal(7, Pixel(ReadPixels(env, "/Art/tilemaps/art.png"), 8, 20));
