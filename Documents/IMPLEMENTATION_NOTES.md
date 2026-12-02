@@ -796,8 +796,10 @@ structs, which the VM does not support; C# 12 uses arrays.
   The system apps (Console, editors) stay 256×256.
 - Console **SCREEN** shows the current project's size; **SCREEN 320x180 [dir]** writes it to the config
   (authoring syscalls `projects.screen` / `projects.set_screen`); BUILD or RUN uses it.
-- **Element view** (`ElementView.cs`): in the RGN, SPR and ANIM modes the big right area shows only the edited
-  element — the region, the sprite, or the animation's current frame — enlarged to fit (1..32×), centred and
-  framed, with the tile grid (G), the selection, the brush outline and the floating paste; every main-screen tool
-  paints there too (a stroke stays with the area it started in). The whole tilemap returns to that area while
-  SWAP or SELECT picks tiles from it.
+- **Layout** (`TilemapView.cs`): the tilemap is always in the panel at the top left (0, 168, 80×76) with its own
+  zoom 1..8× (slider right of it, or the mouse wheel around the cursor) and scrollbars; the big right area
+  (93, 5, 151×240) is the work area: the selected tile region, the sprite or the animation frame, centred at the
+  largest zoom that fits (1..32×, slider at its right edge, or the wheel), with the tile grid (G) and a frame.
+- **Tile copy / paste**: in the AREA row (sizes 1..32 at x 2 + i·10) COPY takes the pixels of the selected tile
+  block on the tilemap and PASTE toggles stamping it, snapped to tiles and kept inside the tilemap, at each click on
+  the tilemap (undoable; Esc or a right click stops). Ctrl+C / Ctrl+V with the mouse over the tilemap do the same.

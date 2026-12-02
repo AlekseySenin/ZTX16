@@ -82,8 +82,7 @@ public class PngImportTests
 
 public class GraphicsEditorTests
 {
-    private const int Zoom = 4;               // the 4×4-tile (16-pixel) region fits the main screen (80×76) at 4×
-    private const int MainX = 0, MainY = 168;
+    private const int ViewY = 168;            // the tilemap panel: (0, 168), 80×76, 1× at the start
     private const int PaletteY = 129, AreaY = 155, SettingsY = 79;
 
     private static EnvironmentDriver Start(byte[]? pixels = null)
@@ -109,8 +108,16 @@ public class GraphicsEditorTests
 
     private static int Pixel(byte[] pixels, int x, int y) => pixels[(y * 256) + x];
 
-    // Screen position of a region pixel in the main screen (region = tiles (0,0)–(1,1) after opening).
-    private static (int X, int Y) At(int x, int y) => ((x * Zoom) + 2, MainY + (y * Zoom) + 2);
+    // Screen position of pixel (x, y) of a width × height element in the work area (93, 5, 151×240), where it is
+    // centred at the largest zoom that fits (1..32×).
+    private static (int X, int Y) Work(int width, int height, int x, int y)
+    {
+        int zoom = Math.Clamp(Math.Min(151 / width, 240 / height), 1, 32);
+        return (93 + Math.Max(0, (151 - (width * zoom)) / 2) + (x * zoom) + (zoom / 2), 5 + Math.Max(0, (240 - (height * zoom)) / 2) + (y * zoom) + (zoom / 2));
+    }
+
+    // A pixel of the 4×4-tile (16-pixel) region selected after opening.
+    private static (int X, int Y) At(int x, int y) => Work(16, 16, x, y);
 
     private static void Save(EnvironmentDriver env) => env.Press(Key.S, ctrl: true);
 
@@ -171,10 +178,10 @@ public class GraphicsEditorTests
     public void ClickingTheTilemapSelectsATile()
     {
         using EnvironmentDriver env = Start();
-        env.Click(93 + (5 * 8) + 2, 5 + (3 * 8) + 2);       // tile (5, 3) in the tilemap view
-        env.Click(2, MainY + 2);                            // a single tile shows at 9×: its pixel (0, 0)
+        env.Click(Tile(5, 3).X, Tile(5, 3).Y);              // tile (5, 3) in the tilemap panel
+        env.Click(Work(4, 4, 0, 0).X, Work(4, 4, 0, 0).Y);  // a single tile shows at 32×: its pixel (0, 0)
         Save(env);
-        Assert.Equal(5, Pixel(ReadPixels(env, "/Art/tilemaps/art.png"), 40, 24));
+        Assert.Equal(5, Pixel(ReadPixels(env, "/Art/tilemaps/art.png"), 20, 12));
     }
 
     [Fact]
@@ -186,7 +193,7 @@ public class GraphicsEditorTests
         env.Press(Key.C, ctrl: true);                       // copies the 16×16 region
         env.Press(Key.V, ctrl: true);
         env.Press(Key.H);                                   // flip the floating paste
-        env.Click(93 + 32, 5);                              // place at (32, 0)
+        env.Click(32, ViewY);                               // place at (32, 0)
         env.Press(Key.Escape);
         Save(env);
         byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
@@ -221,7 +228,7 @@ public class GraphicsEditorTests
         env.Dialogs.Answer = source;
         env.Click(102 + 5, 250);                            // IMPORT
         env.Tick(2);
-        env.Click(93 + 64, 5 + 64);                         // place the 3×3 image at (64, 64)
+        env.Click(64, ViewY + 64);                          // place the 3×3 image at (64, 64)
         env.Press(Key.Escape);
 
         string target = Path.Combine(host.Path, "out.png");
@@ -256,9 +263,9 @@ public class GraphicsEditorTests
     public void AreaButtonsSelectARegionOfNByNTiles()
     {
         using EnvironmentDriver env = Start();
-        env.Click(22 + (3 * 11) + 5, AreaY + 3);            // "8": an 8×8-tile region, 32×32 pixels
+        env.Click(2 + (3 * 10) + 4, AreaY + 3);             // "8": an 8×8-tile region, 32×32 pixels
         env.Press(Key.F);
-        env.Click(2, MainY + 2);
+        env.Click(Work(32, 32, 0, 0).X, Work(32, 32, 0, 0).Y);
         Save(env);
         byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
         Assert.Equal(5, Pixel(saved, 31, 31));
@@ -266,11 +273,11 @@ public class GraphicsEditorTests
     }
 
     [Fact]
-    public void ZoomSliderSetsTheMainScreenScale()
+    public void ZoomSliderSetsTheWorkAreaScale()
     {
         using EnvironmentDriver env = Start();
-        env.Click(88, MainY + 75);                          // top of the slider: 16×
-        env.Click(16 + 2, MainY + 2);                       // so x 18 is region pixel (1, 0)
+        env.Click(252, 244);                                // top of the work area slider: 32×
+        env.Click(93 + 32 + 2, 5 + 2);                      // the region no longer fits: pixel (1, 0) at x 127
         Save(env);
         byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
         Assert.Equal(5, Pixel(saved, 1, 0));
@@ -312,7 +319,7 @@ public class GraphicsEditorTests
     }
 
     // Screen position of the centre of tilemap tile (x, y) in the tilemap view.
-    private static (int X, int Y) Tile(int x, int y) => (93 + (x * 4) + 2, 5 + (y * 4) + 2);
+    private static (int X, int Y) Tile(int x, int y) => ((x * 4) + 2, ViewY + (y * 4) + 2);
 
     private static void DragTiles(EnvironmentDriver env, int x0, int y0, int x1, int y1) =>
         env.Drag(Tile(x0, y0).X, Tile(x0, y0).Y, Tile(x1, y1).X, Tile(x1, y1).Y);
@@ -332,7 +339,7 @@ public class GraphicsEditorTests
 
         // SWAP: sprite tile 1 (the main screen shows the 2×1 sprite at 10×), then tilemap tile (7, 0).
         env.Click(40, 52);
-        env.Click(MainX + 40 + 2, MainY + 2);
+        env.Click(Sprite(1, 0).X, Sprite(1, 0).Y);
         env.Click(Tile(7, 0).X, Tile(7, 0).Y);
         Save(env);
         Assert.Equal(new[] { 68, 7 }, SpriteFormat.ParseJson(env.Workspace.ReadText("/Art/sprites/hero.sprite")!, "hero").Tiles);
@@ -349,7 +356,7 @@ public class GraphicsEditorTests
         Assert.Equal(new RegionDefinition("art", 4, 4, 2, 3), RegionFormat.ParseJson(env.Workspace.ReadText("/Art/regions/wall.region")!, "wall"));
 
         // The region is the main screen's area: painting edits its tiles.
-        env.Click(MainX + 2, MainY + 2);
+        env.Click(Work(8, 12, 0, 0).X, Work(8, 12, 0, 0).Y);
         Save(env);
         Assert.Equal(5, Pixel(ReadPixels(env, "/Art/tilemaps/art.png"), 16, 16));
     }
@@ -370,7 +377,7 @@ public class GraphicsEditorTests
         }
 
         env.Click(10, 25);                                  // SWAP
-        env.Click(MainX + 2, MainY + 2);                    // sprite tile 0
+        env.Click(Sprite(0, 0).X, Sprite(0, 0).Y);          // sprite tile 0
         env.Click(Tile(7, 0).X, Tile(7, 0).Y);              // → tile 7: a new keyframe at 5
 
         for (int i = 0; i < 8; i++)
@@ -378,7 +385,7 @@ public class GraphicsEditorTests
             env.Click(6, 36);                               // previous frame → -3
         }
 
-        env.Click(MainX + 40 + 2, MainY + 2);               // sprite tile 1
+        env.Click(Sprite(1, 0).X, Sprite(1, 0).Y);          // sprite tile 1
         env.Click(Tile(9, 0).X, Tile(9, 0).Y);              // a keyframe at -3 becomes frame 0; the others shift by 3
         Save(env);
 
@@ -397,11 +404,14 @@ public class GraphicsEditorTests
         env.Click(2 + 44 + 5, 72);                          // SPR tab: the chooser lists + NEW, b.sprite, OTHER FOLDER...
         env.Click(10, 232 - (2 * 7) + 3);                   // row 1: b.sprite
         env.Click(40, 52);                                  // SWAP
-        env.Click(MainX + 2, MainY + 2);
+        env.Click(Work(4, 4, 0, 0).X, Work(4, 4, 0, 0).Y);
         env.Click(Tile(2, 0).X, Tile(2, 0).Y);
         Save(env);
         Assert.Equal(new[] { 2 }, SpriteFormat.ParseJson(env.Workspace.ReadText("/Art/sprites/b.sprite")!, "b").Tiles);
     }
+
+    // A pixel of a 2×1-tile (8×4-pixel) sprite in the work area (18×).
+    private static (int X, int Y) Sprite(int tile, int y) => Work(8, 4, tile * 4, y);
 
     private static void OpenSprite(EnvironmentDriver env, string json)
     {
@@ -415,10 +425,10 @@ public class GraphicsEditorTests
     {
         using EnvironmentDriver env = Start();
         OpenSprite(env, """{ "tilemap": "art", "width": 2, "tiles": [70, 3] }""");   // 2×1 tiles at 10×
-        env.Click(MainX + 2, MainY + 2);                    // brush: sprite pixel (0, 0) = tile 70 = (6, 1)
-        env.Click(MainX + 40 + 2, MainY + 2);               // sprite pixel (4, 0) = tile 3
+        env.Click(Sprite(0, 0).X, Sprite(0, 0).Y);          // brush: sprite pixel (0, 0) = tile 70 = (6, 1)
+        env.Click(Sprite(1, 0).X, Sprite(1, 0).Y);          // sprite pixel (4, 0) = tile 3
         env.Press(Key.F);
-        env.Click(MainX + 10 + 2, MainY + 2, MouseButton.Right);   // fill with the secondary colour (0): no change
+        env.Click(Work(8, 4, 1, 0).X, Work(8, 4, 1, 0).Y, MouseButton.Right);   // fill with the secondary colour (0): no change
         Save(env);
         byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
         Assert.Equal(5, Pixel(saved, 24, 4));
@@ -432,31 +442,44 @@ public class GraphicsEditorTests
         using EnvironmentDriver env = Start();
         OpenSprite(env, """{ "tilemap": "art", "width": 2, "tiles": [70, 3] }""");
         env.Click(40, 52);                                  // SWAP
-        env.Drag(MainX + 2, MainY + 2, MainX + 42, MainY + 2);   // both sprite tiles
+        env.Drag(Sprite(0, 0).X, Sprite(0, 0).Y, Sprite(1, 0).X, Sprite(1, 0).Y);   // both sprite tiles
         env.Click(Tile(10, 2).X, Tile(10, 2).Y);            // the block starting at tile (10, 2)
         Save(env);
         Assert.Equal(new[] { 138, 139 }, SpriteFormat.ParseJson(env.Workspace.ReadText("/Art/sprites/b.sprite")!, "b").Tiles);
     }
 
     [Fact]
-    public void TheElementViewShowsOnlyTheElementAndPaintsIt()
+    public void TilesAreCopiedAndPastedOnTheTilemap()
     {
-        using EnvironmentDriver env = Start();
-        OpenSprite(env, """{ "tilemap": "art", "width": 2, "tiles": [70, 3] }""");
-        // The 8×4-pixel sprite fills the 158×240 view at 19×, centred: lower-left corner at (96, 87).
-        env.Click(96 + (4 * 19) + 1, 87 + 1);               // sprite pixel (4, 0) = tile 3's pixel (0, 0)
-        env.Click(93 + 1, 5 + 1);                           // outside the element: nothing
+        var pixels = new byte[65536];
+        pixels[0] = 7;                                      // pixel (0, 0) of tile 0
+        pixels[(3 * 256) + 3] = 9;                          // pixel (3, 3) of tile 0
+        using EnvironmentDriver env = Start(pixels);
+        env.Click(2 + 4, AreaY + 3);                        // "1": tile (0, 0)
+        env.Click(64 + 6, AreaY + 3);                       // COPY
+        env.Click(77 + 6, AreaY + 3);                       // PASTE
+        env.Click(Tile(10, 2).X, Tile(10, 2).Y);
+        env.Click(Tile(3, 5).X, Tile(3, 5).Y);              // still pasting
+        env.Press(Key.Escape);
+        env.Click(Tile(12, 2).X, Tile(12, 2).Y);            // selects instead
         Save(env);
         byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
-        Assert.Equal(5, Pixel(saved, 12, 0));
-        Assert.Equal(0, Pixel(saved, 0, 0));
+        Assert.Equal(7, Pixel(saved, 40, 8));
+        Assert.Equal(9, Pixel(saved, 43, 11));
+        Assert.Equal(0, Pixel(saved, 41, 8));
+        Assert.Equal(7, Pixel(saved, 12, 20));
+        Assert.Equal(0, Pixel(saved, 48, 8));
+    }
 
-        // SWAP brings the tilemap back into the view.
-        env.Click(40, 52);
-        env.Click(MainX + 2, MainY + 2);
-        env.Click(Tile(1, 0).X, Tile(1, 0).Y);
+    [Fact]
+    public void TilemapZoomSliderScalesTheTilemapPanel()
+    {
+        using EnvironmentDriver env = Start();
+        env.Click(88, ViewY + 75);                          // top of the tilemap slider: 8×, around the centre pixel (40, 38)
+        env.Click(2, ViewY + 2);                            // scroll (35, 34): pixel (35, 34) is tile (8, 8)
+        env.Click(Work(4, 4, 0, 0).X, Work(4, 4, 0, 0).Y);
         Save(env);
-        Assert.Equal(new[] { 1, 3 }, SpriteFormat.ParseJson(env.Workspace.ReadText("/Art/sprites/b.sprite")!, "b").Tiles);
+        Assert.Equal(5, Pixel(ReadPixels(env, "/Art/tilemaps/art.png"), 32, 32));
     }
 
     [Fact]

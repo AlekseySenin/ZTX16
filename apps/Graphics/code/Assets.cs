@@ -141,7 +141,7 @@ public sealed partial class Editor
 
     private void FitSprite()
     {
-        _zoom = Clamp(Min(MainWidth / (_sprWidth * Tile), MainHeight / (_sprHeight * Tile)), 1, 16);
+        _zoom = Clamp(Min(MainWidth / (_sprWidth * Tile), MainHeight / (_sprHeight * Tile)), MinZoom, MaxZoom);
         _mainScrollX = 0;
         _mainScrollY = 0;
         _backgroundDirty = true;
@@ -1012,14 +1012,15 @@ public sealed partial class Editor
         return false;
     }
 
-    // Corner of the rectangle within 2 pixels of (tx, ty): 0 lower-left, 1 lower-right, 2 upper-left, 3 upper-right.
+    // Corner of the rectangle near tilemap pixel (tx, ty): 0 lower-left, 1 lower-right, 2 upper-left, 3 upper-right.
     private int CornerAt(int tx, int ty)
     {
         for (int corner = 0; corner < 4; corner++)
         {
             int cx = corner % 2 == 0 ? _rectX * Tile : ((_rectX + _rectWidth) * Tile) - 1;
             int cy = corner < 2 ? _rectY * Tile : ((_rectY + _rectHeight) * Tile) - 1;
-            if (Abs(tx - cx) <= 2 && Abs(ty - cy) <= 2)
+            int near = 2 / _viewZoom;       // two screen pixels at 1×, the pixel itself from 3×
+            if (Abs(tx - cx) <= near && Abs(ty - cy) <= near)
             {
                 return corner;
             }
@@ -1055,7 +1056,7 @@ public sealed partial class Editor
 
     private void DrawSpritePreview(byte[] pixels)
     {
-        DrawComposed(pixels, MainX, MainY, _zoom, _mainScrollX, _mainScrollY, MainWidth / _zoom, MainHeight / _zoom);
+        DrawComposed(pixels, WorkX(), WorkY(), _zoom, _mainScrollX, _mainScrollY, MainWidth / _zoom, MainHeight / _zoom);
     }
 
     // The shown sprite, its content pixel (scrollX, scrollY) at (x, y), zoomed, limited to visibleWidth × visibleHeight
@@ -1085,7 +1086,7 @@ public sealed partial class Editor
             SetZoom(Clamp(_zoom + wheel, MinZoom, MaxZoom));
         }
 
-        int cx = _mainScrollX + FloorDiv(mx - MainX, _zoom), cy = _mainScrollY + FloorDiv(my - MainY, _zoom);
+        int cx = _mainScrollX + FloorDiv(mx - WorkX(), _zoom), cy = _mainScrollY + FloorDiv(my - WorkY(), _zoom);
         int col = Clamp(FloorDiv(cx, Tile), 0, _sprWidth - 1), row = Clamp(FloorDiv(cy, Tile), 0, _sprHeight - 1);
         if (leftPressed)
         {
@@ -1143,8 +1144,8 @@ public sealed partial class Editor
     {
         if (_rectTool)
         {
-            int x = ViewX + (_rectX * Tile) - _viewScrollX, y = ViewY + (_rectY * Tile) - _viewScrollY;
-            int w = _rectWidth * Tile, h = _rectHeight * Tile;
+            int x = ViewScreenX(_rectX * Tile), y = ViewScreenY(_rectY * Tile);
+            int w = _rectWidth * Tile * _viewZoom, h = _rectHeight * Tile * _viewZoom;
             Outline(Ui, x, y, w, h, ViewX, ViewY, ViewWidth, ViewHeight, _theme.Accent);
             Handle(x, y);
             Handle(x + w - 1, y);
@@ -1159,7 +1160,7 @@ public sealed partial class Editor
 
         // The selected sprite tiles in the main screen.
         bool blink = (_blink / 10) % 2 == 0;
-        int sx = MainX + (((_swapX * Tile) - _mainScrollX) * _zoom), sy = MainY + (((_swapY * Tile) - _mainScrollY) * _zoom);
+        int sx = WorkX() + (((_swapX * Tile) - _mainScrollX) * _zoom), sy = WorkY() + (((_swapY * Tile) - _mainScrollY) * _zoom);
         Outline(Ui, sx, sy, _swapW * Tile * _zoom, _swapH * Tile * _zoom, MainX, MainY, MainWidth, MainHeight, blink ? _theme.Accent : _theme.Light);
 
         // On the tilemap: the tiles they show now, and the block a click would put there.
@@ -1169,16 +1170,16 @@ public sealed partial class Editor
             for (int i = 0; i < _swapW; i++)
             {
                 int id = tiles[((_swapY + j) * _sprWidth) + _swapX + i];
-                Outline(Ui, ViewX + ((id % TilesPerSide) * Tile) - _viewScrollX - 1, ViewY + ((id / TilesPerSide) * Tile) - _viewScrollY - 1,
-                    Tile + 2, Tile + 2, ViewX, ViewY, ViewWidth, ViewHeight, blink ? _theme.Accent : _theme.Dark);
+                Outline(Ui, ViewScreenX((id % TilesPerSide) * Tile) - 1, ViewScreenY((id / TilesPerSide) * Tile) - 1,
+                    (Tile * _viewZoom) + 2, (Tile * _viewZoom) + 2, ViewX, ViewY, ViewWidth, ViewHeight, blink ? _theme.Accent : _theme.Dark);
             }
         }
 
         int mx = Input.MouseX, my = Input.MouseY;
         if (_panel == PanelNone && In(mx, my, ViewX, ViewY, ViewWidth, ViewHeight))
         {
-            int tx = (_viewScrollX + mx - ViewX) / Tile, ty = (_viewScrollY + my - ViewY) / Tile;
-            Outline(Ui, ViewX + (tx * Tile) - _viewScrollX, ViewY + (ty * Tile) - _viewScrollY, _swapW * Tile, _swapH * Tile,
+            int tx = ViewPixelX(mx) / Tile, ty = ViewPixelY(my) / Tile;
+            Outline(Ui, ViewScreenX(tx * Tile), ViewScreenY(ty * Tile), _swapW * Tile * _viewZoom, _swapH * Tile * _viewZoom,
                 ViewX, ViewY, ViewWidth, ViewHeight, _theme.Light);
         }
     }
