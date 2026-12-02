@@ -56,16 +56,16 @@ public sealed partial class Editor : ICartridge
     private const int TilesPerSide = Graphics.TilemapTiles;
 
     // Tools and actions (icon order).
-    private const int ToolBrush = 0, ToolEraser = 1, ToolFill = 2, ToolPipette = 3, ToolSelect = 4;
-    private const int ActionCopy = 5, ActionPaste = 6, ActionFlipX = 7, ActionFlipY = 8, ActionRotate = 9;
-    private const int IconCount = 10;
-    private const int IconSwap = 10;
+    private const int ToolBrush = 0, ToolEraser = 1, ToolFill = 2, ToolPipette = 3, ToolSelect = 4, ToolTransform = 5;
+    private const int ActionCopy = 6, ActionPaste = 7, ActionFlipX = 8, ActionFlipY = 9, ActionRotate = 10;
+    private const int IconCount = 11;
+    private const int IconSwap = 11;
 
     // Panels.
     private const int PanelNone = 0, PanelExplorer = 1, PanelPrompt = 2, PanelConfirm = 3, PanelPaletteMenu = 4, PanelColor = 5;
 
     private static readonly string[] ToolbarLabels = { "NEW", "OPEN", "SAVE", "SAVE AS", "IMPORT", "EXPORT" };
-    private static readonly string[] ToolNames = { "BRUSH", "ERASER", "FILL", "PIPETTE", "SELECT", "COPY", "PASTE", "FLIP H", "FLIP V", "ROTATE" };
+    private static readonly string[] ToolNames = { "BRUSH", "ERASER", "FILL", "PIPETTE", "SELECT", "TRANSFORM", "COPY", "PASTE", "FLIP H", "FLIP V", "ROTATE" };
     private static readonly string[] PaletteMenu = { "EDIT COLOR", "LOAD PALETTE", "SAVE PALETTE", "SAVE PALETTE AS" };
 
     private static readonly string[] IconArt =
@@ -75,6 +75,7 @@ public sealed partial class Editor : ICartridge
         "..#.... .#.#... #...#.. #####.# .###..# ..#...# .......",   // fill
         ".....## ....### ...###. ..#.#.. .#.#... #.#.... ##.....",   // pipette
         "###.### #.....# ....... #.....# ....... #.....# ###.###",   // select
+        "...#... ..###.. .#.#.#. ####### .#.#.#. ..###.. ...#...",   // transform
         "####... #..#... #..#### ####..# ...#..# ...#### .......",   // copy
         ".##.##. #.###.# #.....# #.###.# #.....# #.###.# #######",   // paste
         "...#... .#.#.#. ##.#.## ###.### ##.#.## .#.#.#. ...#...",   // flip horizontally
@@ -282,6 +283,7 @@ public sealed partial class Editor : ICartridge
         if (Input.WasKeyPressed(Key.F)) _tool = ToolFill;
         if (Input.WasKeyPressed(Key.I)) _tool = ToolPipette;
         if (Input.WasKeyPressed(Key.S)) _tool = ToolSelect;
+        if (Input.WasKeyPressed(Key.T)) _tool = ToolTransform;
         if (Input.WasKeyPressed(Key.G)) _grid = !_grid;
         if (Input.WasKeyPressed(Key.H)) Action(ActionFlipX);
         if (Input.WasKeyPressed(Key.V)) Action(ActionFlipY);
@@ -335,11 +337,19 @@ public sealed partial class Editor : ICartridge
             _dragTileX = -1;
             _selAnchorX = -1;
             FinishRectDrag();
+            XfDrop();
         }
 
         if (_dragBar != 0)
         {
             DragScrollbar(mx, my);
+            return;
+        }
+
+        // A transform drag follows the mouse anywhere.
+        if (_xf != XfNone)
+        {
+            XfMouse(mx, my);
             return;
         }
 
@@ -421,6 +431,11 @@ public sealed partial class Editor : ICartridge
                 return;
             }
 
+            if (_tool == ToolTransform && leftPressed && XfMapPress(mx, my, tx, ty))
+            {
+                return;
+            }
+
             if (leftPressed)
             {
                 _dragTileX = tx / Tile;
@@ -474,7 +489,7 @@ public sealed partial class Editor : ICartridge
             int index = (row * 8) + col;
             if (col >= 0 && col < 8 && index < IconCount)
             {
-                if (index <= ToolSelect)
+                if (index <= ToolTransform)
                 {
                     _tool = index;
                     _pasting = false;
@@ -525,7 +540,13 @@ public sealed partial class Editor : ICartridge
             SetZoom(Clamp(_zoom + wheel, MinZoom, MaxZoom));
         }
 
-        CanvasMouse(_mainScrollX + FloorDiv(mx - WorkX(), _zoom), _mainScrollY + FloorDiv(my - WorkY(), _zoom), left, right, leftPressed, rightPressed);
+        int px = _mainScrollX + FloorDiv(mx - WorkX(), _zoom), py = _mainScrollY + FloorDiv(my - WorkY(), _zoom);
+        if (_tool == ToolTransform && !_pasting && leftPressed && XfWorkPress(mx, my, px, py))
+        {
+            return;
+        }
+
+        CanvasMouse(px, py, left, right, leftPressed, rightPressed);
     }
 
     // The tools at canvas pixel (px, py) of the work area.
@@ -572,7 +593,7 @@ public sealed partial class Editor : ICartridge
             return;
         }
 
-        if (_tool == ToolSelect)
+        if (_tool == ToolSelect || _tool == ToolTransform)
         {
             if (leftPressed || rightPressed)
             {
@@ -675,7 +696,7 @@ public sealed partial class Editor : ICartridge
             {
                 _fillGlobal = mx >= 34;                               // AREA | COLOR
             }
-            else if (_tool == ToolSelect || _pasting)
+            else if (_tool == ToolSelect || _tool == ToolTransform || _pasting)
             {
                 _pasteTransparent = mx < 46;                          // 0 CLEAR | SOLID
             }
@@ -1467,6 +1488,7 @@ public sealed partial class Editor : ICartridge
         DrawPixelsAreas();
         DrawOverlays();
         DrawAssetOverlays();
+        DrawTransform();
         DrawToolbar();
         if (_creating)
         {
@@ -1724,7 +1746,7 @@ public sealed partial class Editor : ICartridge
             Button(2, y, 31, "AREA", !_fillGlobal);
             Button(34, y, 27, "COLOR", _fillGlobal);
         }
-        else if (_tool == ToolSelect || _pasting)
+        else if (_tool == ToolSelect || _tool == ToolTransform || _pasting)
         {
             Button(2, y, 43, "0 CLEAR", _pasteTransparent);
             Button(46, y, 27, "SOLID", !_pasteTransparent);
@@ -1793,7 +1815,7 @@ public sealed partial class Editor : ICartridge
         Text.Draw(Ui, text, x + 3, y + 2, _theme.Light, Font);
     }
 
-    private static readonly string[] ToolKeys = { "B", "E", "F", "I", "S", "CTRL+C", "CTRL+V", "H", "V", "R" };
+    private static readonly string[] ToolKeys = { "B", "E", "F", "I", "S", "T", "CTRL+C", "CTRL+V", "H", "V", "R" };
 
     private string TooltipAt(int mx, int my)
     {

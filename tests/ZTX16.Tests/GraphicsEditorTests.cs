@@ -567,4 +567,45 @@ public class GraphicsEditorTests
         Assert.Equal(5, Pixel(saved, 20, 12));
         Assert.Equal(5, Pixel(saved, 23, 15));
     }
+    [Fact]
+    public void TransformMovesAndScalesTheSelection()
+    {
+        var pixels = new byte[65536];
+        pixels[(1 * 256) + 1] = 7;
+        pixels[(2 * 256) + 2] = 7;
+        using EnvironmentDriver env = Start(pixels);
+        env.Press(Key.T);
+        env.Drag(At(1, 1).X, At(1, 1).Y, At(2, 2).X, At(2, 2).Y);   // no selection yet: selects 2×2 pixels
+        env.Drag(At(1, 1).X, At(1, 1).Y, At(5, 1).X, At(5, 1).Y);   // moves it 4 pixels right
+        Save(env);
+        byte[] moved = ReadPixels(env, "/Art/tilemaps/art.png");
+        Assert.Equal(0, Pixel(moved, 1, 1));
+        Assert.Equal(7, Pixel(moved, 5, 1));
+        Assert.Equal(7, Pixel(moved, 6, 2));
+
+        // The upper-right handle of the selection (5, 1)–(6, 2), at 9× from (96, 53), dragged to pixel (8, 4).
+        env.Drag(96 + (7 * 9) - 1, 53 + (3 * 9) - 1, At(8, 4).X, At(8, 4).Y);
+        Save(env);
+        byte[] scaled = ReadPixels(env, "/Art/tilemaps/art.png");
+        Assert.Equal(7, Pixel(scaled, 5, 1));
+        Assert.Equal(7, Pixel(scaled, 6, 2));
+        Assert.Equal(7, Pixel(scaled, 7, 3));
+        Assert.Equal(7, Pixel(scaled, 8, 4));
+        Assert.Equal(0, Pixel(scaled, 7, 1));
+    }
+
+    [Fact]
+    public void TransformMovesTheTileBlockOnTheTilemap()
+    {
+        var pixels = new byte[65536];
+        pixels[0] = 7;
+        using EnvironmentDriver env = Start(pixels);
+        env.Press(Key.T);
+        env.Click(2 + 4, AreaY + 3);                        // the block: tile (0, 0)
+        env.Drag(Tile(0, 0).X, Tile(0, 0).Y, Tile(10, 2).X, Tile(10, 2).Y);
+        Save(env);
+        byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
+        Assert.Equal(0, Pixel(saved, 0, 0));
+        Assert.Equal(7, Pixel(saved, 40, 8));
+    }
 }

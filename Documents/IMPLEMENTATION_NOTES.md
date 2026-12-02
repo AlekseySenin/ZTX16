@@ -809,3 +809,8 @@ structs, which the VM does not support; C# 12 uses arrays.
   tilemap, at the next click on the tilemap, which then selects the pasted block (undoable; Esc or a right click
   cancels; PASTE again for another copy). The block is one tile (click) or a rectangle of tiles (drag). Ctrl+C / Ctrl+V with the mouse
   over the tilemap do the same.
+- **TRANSFORM** tool (T, `Transform.cs`): moves and scales the selected area. In the work area: the pixel selection (a
+  drag elsewhere selects, as SELECT does); on the tilemap: the tile block, in whole tiles. Drag inside to move, drag a
+  corner handle to scale (nearest pixel; a small area moves from inside and its handles are grabbed just outside).
+  The pixels are lifted on the press (their place becomes 0) and put down on the release as one undo step; the
+  target becomes the selection / tile block. In the work area 0 CLEAR / SOLID decides whether 0 pixels overwrite.
