@@ -1,0 +1,600 @@
+using ZTX16;
+using ZTX16.Collections;
+
+namespace ZTX16Sound;
+
+/// <summary>One undo step: a loop's notes or a song's lanes, as they were.</summary>
+public sealed class UndoStep
+{
+    public Pattern? Pattern;
+    public readonly List<Note> Notes = new();
+    public SongDoc? Song;
+    public readonly List<Clip>[] Lanes = new List<Clip>[SongDoc.LaneCount];
+    public int Length;
+}
+
+/// <summary>The LOOP screen: a piano roll with note loudness, and recording from the piano.</summary>
+public sealed partial class App
+{
+    private const int RollX = 23, RollWidth = 227, RollY = 30, RollHeight = 180, PitchHeight = 6, LoudY = 7, LoudHeight = 21;
+    private const int RollRows = RollHeight / PitchHeight;
+
+    private int _tickWidth = 8;
+    private int _rollTick;
+    private int _rollLow = 48;
+    private Note? _note;
+    private int _noteLength = 2;
+    private bool _noteResize;
+    private int _noteGrab;
+    private readonly List<Note> _noteRest = new();
+
+    private bool _recording;
+    private int _recPitch = -1, _recStart;
+    private readonly List<Note> _take = new();
+
+    private readonly List<UndoStep> _undo = new();
+    private readonly List<UndoStep> _redo = new();
+
+    private void LoopScreen()
+    {
+        ItemRow(222, 4, 1, 62);
+        Pattern? p = _library.FindPattern(_pattern);
+        if (p == null)
+        {
+            _ui.Label("NO LOOPS YET: PRESS NEW", 80, 120, Ui.Soft);
+            return;
+        }
+
+        bool playing = _engine.Mode == Engine.PlayLoop && _engine.Playing;
+        if (_ui.Button(120, 222, 25, playing ? "PAUSE" : "PLAY", playing, "PLAY / PAUSE (SPACE)")) PlayPause();
+        if (_ui.Button(146, 222, 21, "STOP", false)) StopPlaying();
+        if (_ui.Button(168, 222, 17, "REC", _recording, "RECORD THE PIANO WHILE PLAYING")) ToggleRecord();
+        if (_ui.Button(186, 222, 25, "METRO", _engine.Metronome, "METRONOME")) _engine.Metronome = !_engine.Metronome;
+        if (_ui.Button(212, 222, 42, "REPEAT", p.Loop, "IN A SONG THE LOOP REPEATS UNTIL ITS CLIP ENDS"))
+        {
+            p.Loop = !p.Loop;
+            p.Touch();
+        }
+
+        LoopSettings(p);
+        Roll(p);
+        Loudness(p);
+        _rollTick = _ui.HScroll(911, RollX, 1, RollWidth, _rollTick, RollWidth / _tickWidth, p.Length);
+        _rollLow = _ui.VScroll(912, 251, RollY, RollHeight, 128 - RollRows - _rollLow, RollRows, 128);
+        _rollLow = 128 - RollRows - _rollLow;
+    }
+
+    private void LoopSettings(Pattern p)
+    {
+        const int Y = 212;
+        if (_ui.Button(1, Y, 8, "<", false, "PREVIOUS SOUND")) StepPatch(p, -1);
+        _ui.Rect(10, Y, 56, 9, Ui.Dark);
+        Patch? patch = _library.FindPatch(p.Patch);
+        _ui.Label(p.Patch.Length == 0 ? "NO SOUND" : p.Patch, 12, Y + 1, patch == null ? 7 : Ui.Light, 54);
+        if (_ui.Over(10, Y, 56, 9))
+        {
+            _ui.Tip = "THE SOUND OF THIS LOOP: CLICK TO EDIT IT";
+            if (_ui.LeftHit && patch != null) OpenItem(3, p.Patch);
+        }
+
+        if (_ui.Button(67, Y, 8, ">", false, "NEXT SOUND")) StepPatch(p, 1);
+        int bars = p.Bars, beats = p.Beats, bpm = Util.Round(p.Bpm);
+        int newBars = _ui.Stepper(78, Y, 52, bars.ToString() + " BARS", bars, 1, 64, "LENGTH");
+        if (newBars != bars)
+        {
+            PushLoop(p);
+            p.SetLength(newBars * p.BarTicks);
+            _note = null;
+        }
+
+        int newBeats = _ui.Stepper(132, Y, 34, beats.ToString() + "/4", beats, 1, 16, "BEATS IN A BAR");
+        if (newBeats != beats)
+        {
+            PushLoop(p);
+            p.Beats = newBeats;
+            p.SetLength(bars * p.BarTicks);
+            _note = null;
+        }
+
+        int newBpm = _ui.Stepper(168, Y, 40, bpm.ToString(), bpm, 20, 400, "TEMPO OF THE LOOP ON ITS OWN");
+        if (newBpm != bpm)
+        {
+            p.Bpm = newBpm;
+            p.Touch();
+        }
+
+        _ui.Label("COLOR", 212, Y + 1, Ui.Soft);
+        _ui.Rect(234, Y, 20, 9, p.Color);
+        if (_ui.Over(234, Y, 20, 9))
+        {
+            _ui.Tip = "COLOR ON THE SONG SCREEN";
+            int step = (_ui.LeftHit ? 1 : 0) - (_ui.RightHit ? 1 : 0) + _ui.Wheel;
+            if (step != 0)
+            {
+                p.Color = 6 + ((p.Color - 6 + step + 24) % 24);
+                p.Touch();
+            }
+        }
+    }
+
+    private void StepPatch(Pattern p, int delta)
+    {
+        int count = _library.Patches.Count, at = 0;
+        if (count == 0)
+        {
+            Status("No sounds yet: make one on the SOUND screen");
+            return;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            if (_library.Patches[i].Name == p.Patch) at = i;
+        }
+
+        p.Patch = _library.Patches[(at + delta + count) % count].Name;
+        p.Touch();
+        StopPlaying();
+    }
+
+    // ---- piano roll ---------------------------------------------------------------------------------------
+
+    private int RollTickAt(int x) => _rollTick + Util.FloorDiv(x - RollX, _tickWidth);
+
+    private int RollPitchAt(int y) => _rollLow + Util.FloorDiv(y - RollY, PitchHeight);
+
+    private void Roll(Pattern p)
+    {
+        for (int r = 0; r < RollRows; r++)
+        {
+            int pitch = _rollLow + r, y = RollY + (r * PitchHeight);
+            bool black = Util.IsBlack(pitch);
+            _ui.Rect(RollX, y, RollWidth, PitchHeight - 1, black ? Ui.Dark : Ui.Panel);
+            _ui.Rect(0, y, RollX - 1, PitchHeight - 1, _engine.PianoHolds(pitch) ? Ui.Accent : black ? Ui.Back : Ui.Light);
+            if (pitch % 12 == 0)
+            {
+                _ui.Label(Util.NoteName(pitch), 2, y - 1, Ui.Back);
+                _ui.Rect(RollX, y - 1, RollWidth, 1, Ui.Mid);
+            }
+        }
+
+        if (_ui.Press(913, 0, RollY, RollX - 1, RollHeight) || _ui.Held(913))
+        {
+            MouseNote(Util.Clamp(RollPitchAt(_ui.Y), 0, 127));
+        }
+
+        // Beats and bars; past the end is dark.
+        for (int t = _rollTick; (t - _rollTick) * _tickWidth < RollWidth; t++)
+        {
+            int x = RollX + ((t - _rollTick) * _tickWidth);
+            if (t >= p.Length)
+            {
+                _ui.Rect(x, RollY, RollX + RollWidth - x, RollHeight, Ui.Back);
+                break;
+            }
+
+            if (t % p.TicksPerBeat == 0)
+            {
+                _ui.Rect(x, RollY, 1, RollHeight, t % p.BarTicks == 0 ? Ui.Soft : Ui.Mid);
+            }
+        }
+
+        Note? under = null;
+        for (int i = 0; i < p.Notes.Count; i++)
+        {
+            Note n = p.Notes[i];
+            int x0 = Util.Max(RollX, RollX + ((n.Start - _rollTick) * _tickWidth));
+            int x1 = Util.Min(RollX + RollWidth, RollX + ((n.End - _rollTick) * _tickWidth));
+            int row = n.Pitch - _rollLow;
+            if (x1 <= x0 || row < 0 || row >= RollRows)
+            {
+                continue;
+            }
+
+            int y = RollY + (row * PitchHeight);
+            _ui.Rect(x0, y, x1 - x0 - 1, PitchHeight - 1, n == _note ? Ui.Accent : p.Color);
+            if (_ui.X >= x0 && _ui.X < x1 && _ui.Y >= y && _ui.Y < y + PitchHeight)
+            {
+                under = n;
+            }
+        }
+
+        if (_engine.Mode == Engine.PlayLoop)
+        {
+            int x = RollX + (int)((_engine.Time - _rollTick) * _tickWidth);
+            if (x >= RollX && x < RollX + RollWidth)
+            {
+                _ui.Rect(x, RollY, 1, RollHeight, Ui.Light);
+            }
+        }
+
+        RollMouse(p, under);
+    }
+
+    private void RollMouse(Pattern p, Note? under)
+    {
+        bool over = _ui.Over(RollX, RollY, RollWidth, RollHeight);
+        int tick = RollTickAt(_ui.X), pitch = Util.Clamp(RollPitchAt(_ui.Y), 0, 127);
+        if (over)
+        {
+            _ui.Tip = under == null ? Util.NoteName(pitch) : "";
+            if (_ui.Wheel != 0)
+            {
+                if (_ui.Ctrl) _tickWidth = Util.Clamp(_tickWidth + _ui.Wheel, 2, 24);
+                else if (_ui.Shift) _rollTick = Util.Max(0, _rollTick - (_ui.Wheel * 4));
+                else _rollLow = Util.Clamp(_rollLow + (_ui.Wheel * 3), 0, 128 - RollRows);
+            }
+
+            if (_ui.RightHit && under != null)
+            {
+                PushLoop(p);
+                p.Notes.Remove(under);
+                _note = null;
+                p.Touch();
+                return;
+            }
+        }
+
+        if (_ui.Press(914, RollX, RollY, RollWidth, RollHeight))
+        {
+            if (under == null && (tick < 0 || tick >= p.Length))
+            {
+                _ui.Hold(0);
+                return;
+            }
+
+            PushLoop(p);
+            _noteResize = under == null || (_ui.X >= RollX + ((under.End - _rollTick) * _tickWidth) - 3 && under.Length * _tickWidth > 5);
+            _noteRest.Clear();
+            for (int i = 0; i < p.Notes.Count; i++)
+            {
+                if (p.Notes[i] != under) _noteRest.Add(CopyNote(p.Notes[i]));
+            }
+
+            _note = under ?? p.Place(tick, _noteLength, pitch, 1f);
+            if (_note != null)
+            {
+                _noteGrab = under == null ? 0 : tick - _note.Start;
+                MouseNote(_note.Pitch);
+            }
+        }
+
+        if (!_ui.Held(914) || !_ui.Left || _note == null)
+        {
+            return;
+        }
+
+        int start = _note.Start, length = _note.Length, newPitch = _note.Pitch;
+        if (_noteResize)
+        {
+            length = Util.Clamp(tick - start + 1, 1, p.Length - start);
+            // A new note keeps the last length until the mouse leaves its first tick.
+            if (tick == start && under == _note && _note.Length == _noteLength)
+            {
+                length = _noteLength;
+            }
+        }
+        else
+        {
+            start = Util.Clamp(tick - _noteGrab, 0, p.Length - length);
+            newPitch = pitch;
+        }
+
+        length = Util.Min(length, p.Length - start);
+        if (start == _note.Start && length == _note.Length && newPitch == _note.Pitch)
+        {
+            return;
+        }
+
+        float volume = _note.Volume;
+        p.Notes.Clear();
+        for (int i = 0; i < _noteRest.Count; i++)
+        {
+            p.Notes.Add(CopyNote(_noteRest[i]));
+        }
+
+        _note = p.Place(start, length, newPitch, volume);
+        _noteLength = length;
+        if (!_noteResize)
+        {
+            MouseNote(newPitch);
+        }
+    }
+
+    private static Note CopyNote(Note n)
+    {
+        var copy = new Note();
+        copy.Start = n.Start;
+        copy.Length = n.Length;
+        copy.Pitch = n.Pitch;
+        copy.Volume = n.Volume;
+        return copy;
+    }
+
+    // A bar per note under the roll: drag to set how loud it is.
+    private void Loudness(Pattern p)
+    {
+        _ui.Rect(0, LoudY, RollX + RollWidth, LoudHeight, Ui.Dark);
+        _ui.Label("LOUD", 2, LoudY + 8, Ui.Soft);
+        bool press = _ui.Press(915, RollX, LoudY, RollWidth, LoudHeight);
+        if (press)
+        {
+            PushLoop(p);
+        }
+
+        if (_ui.Over(RollX, LoudY, RollWidth, LoudHeight))
+        {
+            _ui.Tip = "DRAG: LOUDNESS OF THE NOTES";
+        }
+
+        int tick = RollTickAt(_ui.X);
+        for (int i = 0; i < p.Notes.Count; i++)
+        {
+            Note n = p.Notes[i];
+            int x = RollX + ((n.Start - _rollTick) * _tickWidth);
+            if (x < RollX || x >= RollX + RollWidth)
+            {
+                continue;
+            }
+
+            if (_ui.Held(915) && tick >= n.Start && tick < n.End)
+            {
+                float volume = Util.ClampF(Util.Round((_ui.Y - LoudY) * 100f / (LoudHeight - 1)) / 100f, 0f, 1f);
+                if (!Util.Near(volume, n.Volume))
+                {
+                    n.Volume = volume;
+                    p.Touch();
+                }
+            }
+
+            int h = Util.Max(1, (int)(n.Volume * LoudHeight));
+            _ui.Rect(x, LoudY, Util.Max(2, Util.Min(_tickWidth - 1, 4)), h, n == _note ? Ui.Accent : p.Color);
+        }
+    }
+
+    // ---- recording ----------------------------------------------------------------------------------------
+
+    private void ToggleRecord()
+    {
+        if (_recording)
+        {
+            FinishRecording();
+            return;
+        }
+
+        _recording = true;
+        _take.Clear();
+        _recPitch = -1;
+        if (!_engine.Playing)
+        {
+            StopPlaying();
+            _recording = true;
+            PlayPause();
+        }
+
+        Pattern? p = _library.FindPattern(_pattern);
+        if (_tab == TabLoop && p != null)
+        {
+            PushLoop(p);
+        }
+
+        Status("Recording: play the piano");
+    }
+
+    private int RecordLength()
+    {
+        if (_engine.Mode == Engine.PlaySong)
+        {
+            return _library.Song.Length;
+        }
+
+        Pattern? p = _library.FindPattern(_pattern);
+        return p == null ? 1 : p.Length;
+    }
+
+    private void RecordOn(int pitch)
+    {
+        if (!_recording || !_engine.Playing)
+        {
+            return;
+        }
+
+        if (_recPitch >= 0)
+        {
+            RecordOff(_recPitch);
+        }
+
+        _recPitch = pitch;
+        _recStart = Util.Round(_engine.Time) % Util.Max(1, RecordLength());
+    }
+
+    private void RecordOff(int pitch)
+    {
+        if (!_recording || pitch != _recPitch)
+        {
+            return;
+        }
+
+        _recPitch = -1;
+        int end = Util.Round(_engine.Time);
+        if (end < _recStart)
+        {
+            end = RecordLength();
+        }
+
+        var n = new Note();
+        n.Start = _recStart;
+        n.Length = Util.Max(1, end - _recStart);
+        n.Pitch = pitch;
+        if (_engine.Mode == Engine.PlaySong)
+        {
+            _take.Add(n);
+            return;
+        }
+
+        Pattern? p = _library.FindPattern(_pattern);
+        if (_engine.Mode == Engine.PlayLoop && p != null)
+        {
+            p.Place(n.Start, n.Length, n.Pitch, 1f);
+        }
+    }
+
+    // A song take becomes a new loop on the channel last clicked.
+    private void FinishRecording()
+    {
+        if (!_recording)
+        {
+            return;
+        }
+
+        if (_recPitch >= 0)
+        {
+            RecordOff(_recPitch);
+        }
+
+        _recording = false;
+        Patch? patch = PianoPatch();
+        if (_take.Count == 0 || patch == null)
+        {
+            return;
+        }
+
+        SongDoc s = _library.Song;
+        int first = _take[0].Start, last = 0;
+        for (int i = 0; i < _take.Count; i++)
+        {
+            first = Util.Min(first, _take[i].Start);
+            last = Util.Max(last, _take[i].End);
+        }
+
+        first -= first % s.BarTicks;
+        var p = new Pattern();
+        p.Name = _library.FreeName(4, "take");
+        p.Patch = patch.Name;
+        p.Bpm = s.Bpm;
+        p.TicksPerBeat = s.TicksPerBeat;
+        p.Beats = s.Beats;
+        p.Length = ((last - first + s.BarTicks - 1) / s.BarTicks) * s.BarTicks;
+        p.Color = 8;
+        for (int i = 0; i < _take.Count; i++)
+        {
+            p.Place(_take[i].Start - first, _take[i].Length, _take[i].Pitch, 1f);
+        }
+
+        p.Touch();
+        _library.Patterns.Add(p);
+        int channel = _clipLane < 8 ? _clipLane : 0;
+        if (patch.Synth != channel < 6)
+        {
+            channel = patch.Synth ? 0 : 6;
+        }
+
+        PushSong();
+        _clip = s.Put(channel, first, p.Length, p.Name, 0);
+        _clipLane = channel;
+        _pattern = p.Name;
+        _take.Clear();
+        Status("Recorded " + p.Name + " on channel " + channel.ToString());
+    }
+
+    // ---- undo ---------------------------------------------------------------------------------------------
+
+    private void ClearUndo()
+    {
+        _undo.Clear();
+        _redo.Clear();
+    }
+
+    private static void Push(List<UndoStep> list, UndoStep step)
+    {
+        list.Add(step);
+        if (list.Count > 40)
+        {
+            list.RemoveAt(0);
+        }
+    }
+
+    private void PushLoop(Pattern p)
+    {
+        Push(_undo, Capture(p, null));
+        _redo.Clear();
+    }
+
+    private void PushSong()
+    {
+        Push(_undo, Capture(null, _library.Song));
+        _redo.Clear();
+    }
+
+    private static UndoStep Capture(Pattern? p, SongDoc? s)
+    {
+        var step = new UndoStep();
+        step.Pattern = p;
+        step.Song = s;
+        if (p != null)
+        {
+            step.Length = p.Length;
+            for (int i = 0; i < p.Notes.Count; i++)
+            {
+                step.Notes.Add(CopyNote(p.Notes[i]));
+            }
+        }
+
+        for (int l = 0; s != null && l < SongDoc.LaneCount; l++)
+        {
+            step.Length = s.Length;
+            step.Lanes[l] = new List<Clip>();
+            for (int i = 0; i < s.Lanes[l].Count; i++)
+            {
+                step.Lanes[l].Add(CopyClip(s.Lanes[l][i]));
+            }
+        }
+
+        return step;
+    }
+
+    private void Undo() => Restore(_undo, _redo, "Nothing to undo");
+
+    private void Redo() => Restore(_redo, _undo, "Nothing to redo");
+
+    private void Restore(List<UndoStep> from, List<UndoStep> to, string none)
+    {
+        if (from.Count == 0)
+        {
+            Status(none);
+            return;
+        }
+
+        UndoStep step = from[from.Count - 1];
+        from.RemoveAt(from.Count - 1);
+        Push(to, Capture(step.Pattern, step.Song));
+        _note = null;
+        _clip = null;
+        if (step.Pattern != null)
+        {
+            Pattern p = step.Pattern;
+            p.Length = step.Length;
+            p.Notes.Clear();
+            for (int i = 0; i < step.Notes.Count; i++)
+            {
+                p.Notes.Add(step.Notes[i]);
+            }
+
+            p.Touch();
+        }
+        else
+        {
+            SongDoc s = step.Song!;
+            s.Length = step.Length;
+            for (int l = 0; l < SongDoc.LaneCount; l++)
+            {
+                s.Lanes[l].Clear();
+                for (int i = 0; i < step.Lanes[l].Count; i++)
+                {
+                    s.Lanes[l].Add(step.Lanes[l][i]);
+                }
+            }
+
+            s.Touch();
+        }
+    }
+}

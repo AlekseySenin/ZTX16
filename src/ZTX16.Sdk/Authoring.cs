@@ -263,6 +263,56 @@ public static class Assets
     public static string SaveAnimation(string path, string tilemap, int width, int[] baseTiles, int[] frames) => throw new NotInVmException();
 }
 
+/// <summary>
+/// Audio resources for the sound editor as flat integer arrays (fractions × 10000) plus a text, live audio from
+/// unsaved data, and import/export through the file dialogs. Layouts are described in <c>SoundCodec</c>.
+/// </summary>
+public static class Sounds
+{
+    /// <summary>Fractional values are stored multiplied by this.</summary>
+    public const float Scale = 10000f;
+
+    /// <summary>Loads an <c>.instrument</c>, <c>.sequence</c>, <c>.song</c> or <c>.wavetable</c>, or null (see <see cref="Error"/>).</summary>
+    [Syscall("sounds.load")]
+    public static int[]? Load(string path) => throw new NotInVmException();
+
+    /// <summary>The text of the last loaded resource (the names it uses).</summary>
+    [Syscall("sounds.text")]
+    public static string Text() => throw new NotInVmException();
+
+    /// <summary>The last error.</summary>
+    [Syscall("sounds.error")]
+    public static string Error() => throw new NotInVmException();
+
+    /// <summary>Saves a resource. Returns an error message or "".</summary>
+    [Syscall("sounds.save")]
+    public static string Save(string path, int[] data, string text) => throw new NotInVmException();
+
+    /// <summary>A WAV file as platform PCM, one byte per frame (signed value + 128), or null.</summary>
+    [Syscall("sounds.load_sample")]
+    public static byte[]? LoadSample(string path) => throw new NotInVmException();
+
+    /// <summary>Saves PCM bytes as a WAV file. Returns an error message or "".</summary>
+    [Syscall("sounds.save_sample")]
+    public static string SaveSample(string path, byte[] pcm) => throw new NotInVmException();
+
+    /// <summary>Makes a Sample/Wavetable channel play PCM bytes.</summary>
+    [Syscall("sounds.use_sample")]
+    public static void UseSample(int channel, byte[] pcm) => throw new NotInVmException();
+
+    /// <summary>Makes a Sample/Wavetable channel play a 64-byte cycle.</summary>
+    [Syscall("sounds.use_wavetable")]
+    public static void UseWavetable(int channel, byte[] table) => throw new NotInVmException();
+
+    /// <summary>Copies the file chosen in the last open dialog into a project. Returns its path, or "" (see <see cref="Error"/>).</summary>
+    [Syscall("sounds.import")]
+    public static string Import(string project) => throw new NotInVmException();
+
+    /// <summary>Copies a workspace file to the file chosen in the last save dialog. Returns an error message or "".</summary>
+    [Syscall("sounds.export")]
+    public static string Export(string path) => throw new NotInVmException();
+}
+
 /// <summary>The API reference for the Help app.</summary>
 public static class Reference
 {

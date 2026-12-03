@@ -29,6 +29,7 @@
     <ProjectReference Include="..\..\apps\Console\Console.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\apps\Code\Code.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\apps\Graphics\Graphics.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\apps\Sound\Sound.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\apps\Help\Help.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <!-- Everything the environment needs is also embedded, so ZTX16.exe works alone: the system apps, the core

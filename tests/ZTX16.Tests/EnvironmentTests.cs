@@ -85,6 +85,9 @@ internal sealed class EnvironmentDriver : IDisposable
     private static readonly Lazy<byte[]> GraphicsCartridge = new(() =>
         CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Graphics"), ProjectFixtures.CoreDirectory)));
 
+    private static readonly Lazy<byte[]> SoundCartridge = new(() =>
+        CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Sound"), ProjectFixtures.CoreDirectory)));
+
     private static readonly Lazy<byte[]> CodeCartridge = new(() =>
         CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Code"), ProjectFixtures.CoreDirectory)));
 
@@ -96,8 +99,8 @@ internal sealed class EnvironmentDriver : IDisposable
     public EnvironmentDriver()
     {
         Workspace = new Workspace(Path.Combine(_root.Path, "workspace"));
-        Environment = new AppEnvironment(Workspace, new Tools(), ["code", "console", "graphics", "help"],
-            name => Load(name == "code" ? CodeCartridge.Value : name == "graphics" ? GraphicsCartridge.Value : name == "help" ? HelpCartridge.Value : ConsoleCartridge.Value),
+        Environment = new AppEnvironment(Workspace, new Tools(), ["code", "console", "graphics", "help", "sound"],
+            name => Load(name == "code" ? CodeCartridge.Value : name == "graphics" ? GraphicsCartridge.Value : name == "help" ? HelpCartridge.Value : name == "sound" ? SoundCartridge.Value : ConsoleCartridge.Value),
             path => Load(File.ReadAllBytes(path)), 48000);
         Environment.Dialogs = Dialogs;
         Environment.CodeAnalysis = new TestCodeAnalysis();
@@ -834,8 +837,8 @@ public class HelpAndFunctionKeyTests
         using var env = new EnvironmentDriver();
         env.Environment.SwitchTo("code");
         env.Environment.AfterTick();
-        Assert.False(env.Environment.SwitchTo("sound"));   // F5: not installed yet
-        env.Environment.Notify("The sound editor is not installed yet.");
+        Assert.False(env.Environment.SwitchTo("font"));   // F5: not installed yet
+        env.Environment.Notify("The font editor is not installed yet.");
         env.Environment.AfterTick();
         Assert.Equal("console", env.Active.Name);
     }

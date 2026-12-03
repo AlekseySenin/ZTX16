@@ -13,7 +13,7 @@ namespace ZTX16.Platform.Execution;
 internal static class AuthoringSyscalls
 {
     /// <summary>Name prefixes of the authoring syscalls.</summary>
-    public static readonly string[] Prefixes = ["workspace.", "projects.", "apps.", "code.", "images.", "assets."];
+    public static readonly string[] Prefixes = ["workspace.", "projects.", "apps.", "code.", "images.", "assets.", "sounds."];
 
     /// <summary>True if <paramref name="name"/> is an authoring syscall.</summary>
     public static bool IsAuthoring(string name) => Prefixes.Any(name.StartsWith);
@@ -338,6 +338,67 @@ internal static class AuthoringSyscalls
             ToI32(a[2]), c.ReadInt32Array(a[3]) ?? [])));
         bind("assets.save_animation", (c, a) => c.NewString(AssetCodec.SaveAnimation(Ws(), Text(c, a[0]), Text(c, a[1]),
             ToI32(a[2]), c.ReadInt32Array(a[3]) ?? [], c.ReadInt32Array(a[4]) ?? [])));
+
+        // Sounds: audio resources of the sound editor, live audio from unsaved data, import and export.
+        bind("sounds.load", (c, a) =>
+        {
+            int[]? data = SoundCodec.Load(Ws(), Text(c, a[0]), out string text, out string error);
+            context!.SoundText = text;
+            context.SoundError = error;
+            return data is null ? 0 : c.NewInt32Array(data);
+        });
+        bind("sounds.text", (c, _) => c.NewString(context!.SoundText));
+        bind("sounds.error", (c, _) => c.NewString(context!.SoundError));
+        bind("sounds.save", (c, a) => c.NewString(SoundCodec.Save(Ws(), Text(c, a[0]), c.ReadInt32Array(a[1]) ?? [], Text(c, a[2]))));
+        bind("sounds.load_sample", (c, a) =>
+        {
+            byte[]? pcm = SoundCodec.LoadSample(Ws(), Text(c, a[0]), out string error);
+            context!.SoundError = error;
+            return pcm is null ? 0 : c.NewByteArray(pcm);
+        });
+        bind("sounds.save_sample", (c, a) => c.NewString(SoundCodec.SaveSample(Ws(), Text(c, a[0]), c.ReadByteArray(a[1]) ?? [])));
+        bind("sounds.use_sample", (c, a) =>
+        {
+            byte[] pcm = c.ReadByteArray(a[1]) ?? [];
+            if (pcm.Length > 0)
+            {
+                session.Audio.UseSample(ToI32(a[0]), SoundCodec.Signed(pcm));
+            }
+
+            return 0;
+        });
+        bind("sounds.use_wavetable", (c, a) =>
+        {
+            byte[] table = c.ReadByteArray(a[1]) ?? [];
+            if (table.Length == ZTX16.Cartridge.WavetableFormat.Length)
+            {
+                session.Audio.UseWavetable(ToI32(a[0]), SoundCodec.Signed(table));
+            }
+
+            return 0;
+        });
+        bind("sounds.import", (c, a) =>
+        {
+            if (context!.DialogState != 1 || context.DialogPath is not { } chosen)
+            {
+                context.SoundError = "no file chosen";
+                return c.NewString("");
+            }
+
+            string path = SoundCodec.Import(Ws(), Text(c, a[0]), chosen, out string error);
+            context.SoundError = error;
+            return c.NewString(path);
+        });
+        bind("sounds.export", (c, a) =>
+        {
+            byte[]? data = Ws().ReadBytes(Text(c, a[0]));
+            if (data is null || context!.DialogState != 1 || context.DialogPath is not { } chosen)
+            {
+                return c.NewString(data is null ? "cannot read the file" : "no file chosen");
+            }
+
+            return c.NewString(Guard(() => { File.WriteAllBytes(chosen, data); return string.Empty; }));
+        });
 
         // A 256×256 indexed PNG from tilemap pixels (row 0 at the bottom) and a 32 × RGB palette.
         byte[]? TilemapPng(byte[]? pixels, byte[]? palette)

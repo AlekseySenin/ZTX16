@@ -1,0 +1,256 @@
+using ZTX16;
+
+namespace ZTX16Sound;
+
+/// <summary>
+/// Immediate controls: each call draws the control and reports what the mouse does to it. A control that was pressed
+/// keeps the mouse until the button is released.
+/// </summary>
+public sealed class Ui
+{
+    public const int Layer = 0;
+    public const string Font = "small";
+    public const int Back = 1, Dark = 31, Panel = 2, Mid = 3, Soft = 4, Light = 5, Accent = 9, Blue = 19, Green = 14, Purple = 22, Cyan = 17;
+
+    public int X, Y, Wheel;
+    public bool Left, Right, LeftHit, RightHit, Shift, Ctrl;
+
+    /// <summary>The mouse does nothing (a window is open above).</summary>
+    public bool Blocked;
+
+    /// <summary>The explanation of the control under the mouse.</summary>
+    public string Tip = "";
+
+    private int _held;
+
+    public void Begin()
+    {
+        X = Input.MouseX;
+        Y = Input.MouseY;
+        Wheel = Input.MouseWheel;
+        Left = Input.IsMouseButtonDown(MouseButton.Left);
+        Right = Input.IsMouseButtonDown(MouseButton.Right);
+        LeftHit = Input.WasMouseButtonPressed(MouseButton.Left);
+        RightHit = Input.WasMouseButtonPressed(MouseButton.Right);
+        Shift = Input.IsKeyDown(Key.LeftShift) || Input.IsKeyDown(Key.RightShift);
+        Ctrl = Input.IsKeyDown(Key.LeftControl) || Input.IsKeyDown(Key.RightControl);
+        Tip = "";
+        Blocked = false;
+        if (!Left && !Right)
+        {
+            _held = 0;
+        }
+    }
+
+    /// <summary>True if the mouse is over the area and no other control holds it.</summary>
+    public bool Over(int x, int y, int w, int h) => !Blocked && _held == 0 && Inside(x, y, w, h);
+
+    public bool Inside(int x, int y, int w, int h) => X >= x && Y >= y && X < x + w && Y < y + h;
+
+    /// <summary>A press on the area: the control with this id holds the mouse from now on.</summary>
+    public bool Press(int id, int x, int y, int w, int h)
+    {
+        if (LeftHit && Over(x, y, w, h))
+        {
+            _held = id;
+            return true;
+        }
+
+        return false;
+    }
+
+    public void Hold(int id) => _held = id;
+
+    public bool Held(int id) => !Blocked && _held == id && (Left || Right);
+
+    public bool AnyHeld => _held != 0;
+
+    // ---- drawing ------------------------------------------------------------------------------------------
+
+    public void Rect(int x, int y, int w, int h, int color)
+    {
+        if (w > 0 && h > 0)
+        {
+            Graphics.FillRect(Layer, x, y, w, h, color);
+        }
+    }
+
+    public void Frame(int x, int y, int w, int h, int color)
+    {
+        Rect(x, y, w, 1, color);
+        Rect(x, y + h - 1, w, 1, color);
+        Rect(x, y, 1, h, color);
+        Rect(x + w - 1, y, 1, h, color);
+    }
+
+    /// <summary>Text cut to a width (0 = whole).</summary>
+    public void Label(string text, int x, int y, int color, int width = 0)
+    {
+        int room = width / 4;
+        if (width > 0 && text.Length > room)
+        {
+            text = Strings.Sub(text, 0, Util.Max(0, room));
+        }
+
+        if (text.Length > 0)
+        {
+            Text.Draw(Layer, text, x, y, color, Font);
+        }
+    }
+
+    public void Line(int x0, int y0, int x1, int y1, int color)
+    {
+        int dx = x1 - x0, dy = y1 - y0;
+        int steps = Util.Max(dx < 0 ? -dx : dx, dy < 0 ? -dy : dy);
+        for (int i = 0; i <= steps; i++)
+        {
+            int x = steps == 0 ? x0 : x0 + (dx * i / steps), y = steps == 0 ? y0 : y0 + (dy * i / steps);
+            Graphics.FillRect(Layer, x, y, 1, 1, color);
+        }
+    }
+
+    // ---- controls -----------------------------------------------------------------------------------------
+
+    public bool Button(int x, int y, int w, string label, bool on, string tip = "")
+    {
+        bool over = Over(x, y, w, 9);
+        if (over && tip.Length > 0)
+        {
+            Tip = tip;
+        }
+
+        Rect(x, y, w, 9, on ? Accent : over ? Soft : Mid);
+        int tw = label.Length * 4;
+        Label(label, x + Util.Max(1, (w - tw + 1) / 2), y + 1, on || over ? Back : Light, w - 1);
+        return LeftHit && over;
+    }
+
+    /// <summary>A labelled slider with its value. With <paramref name="fine"/> the low end is spread out.</summary>
+    public float Slider(int x, int y, int w, string label, float value, float min, float max, int decimals, bool fine = false, string tip = "")
+    {
+        int labelWidth = 44, valueWidth = 28, track = w - labelWidth - valueWidth, tx = x + labelWidth;
+        int id = (x * 1000) + y + 1;
+        float before = value;
+        Press(id, tx - 2, y, track + 4, 8);
+        if (Held(id) && Left)
+        {
+            float t = Util.ClampF((X - tx) / (float)(track - 3), 0f, 1f);
+            value = min + ((max - min) * (fine ? t * t * t : t));
+        }
+
+        if (Over(x, y, w, 8))
+        {
+            Tip = tip.Length > 0 ? tip : Tip;
+            if (Wheel != 0)
+            {
+                float unit = 1f;
+                for (int i = 0; i < decimals; i++)
+                {
+                    unit /= 10f;
+                }
+
+                value = Util.ClampF(value + (Wheel * unit * (Shift ? 10f : 1f)), min, max);
+            }
+
+            if (RightHit && min < 0f)
+            {
+                value = 0f;
+            }
+        }
+
+        float p = (value - min) / (max - min);
+        if (fine)
+        {
+            p = CubeRoot(p);
+        }
+
+        Label(label, x, y + 1, Soft, labelWidth);
+        Rect(tx, y + 3, track, 1, Mid);
+        Rect(tx + (int)(p * (track - 3)), y, 3, 8, Accent);
+        Label(Util.Number(value, decimals), tx + track + 3, y + 1, Light);
+
+        // The shown precision is the kept precision, so that what is seen is what is saved.
+        if (value != before)
+        {
+            float scale = 1f;
+            for (int i = 0; i < decimals; i++)
+            {
+                scale *= 10f;
+            }
+
+            value = Util.ClampF(Util.Round(value * scale) / scale, min, max);
+        }
+
+        return value;
+    }
+
+    private static float CubeRoot(float v)
+    {
+        float lo = 0f, hi = 1f;
+        for (int i = 0; i < 12; i++)
+        {
+            float mid = (lo + hi) / 2f;
+            if (mid * mid * mid < v)
+            {
+                lo = mid;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+
+        return lo;
+    }
+
+    /// <summary>A number with - and + buttons. The wheel over it also changes it.</summary>
+    public int Stepper(int x, int y, int w, string text, int value, int min, int max, string tip)
+    {
+        int step = Shift ? 10 : 1;
+        if (Button(x, y, 7, "-", false, tip)) value -= step;
+        if (Button(x + w - 7, y, 7, "+", false, tip)) value += step;
+        Rect(x + 8, y, w - 16, 9, Dark);
+        Label(text, x + 8 + Util.Max(1, (w - 16 - (text.Length * 4)) / 2), y + 1, Light, w - 16);
+        if (Over(x, y, w, 9))
+        {
+            Tip = tip;
+            value += Wheel * step;
+        }
+
+        return Util.Clamp(value, min, max);
+    }
+
+    public int VScroll(int id, int x, int y, int h, int value, int visible, int total)
+    {
+        int range = Util.Max(0, total - visible);
+        int thumb = Util.Clamp(h * visible / Util.Max(1, total), 6, h);
+        Press(id, x, y, 5, h);
+        if (Held(id) && h > thumb)
+        {
+            value = (y + h - (thumb / 2) - Y) * range / (h - thumb);
+        }
+
+        value = Util.Clamp(value, 0, range);
+        Rect(x, y, 5, h, Dark);
+        int offset = range == 0 ? 0 : (h - thumb) * value / range;
+        Rect(x + 1, y + h - thumb - offset, 3, thumb, range == 0 ? Panel : Mid);
+        return value;
+    }
+
+    public int HScroll(int id, int x, int y, int w, int value, int visible, int total)
+    {
+        int range = Util.Max(0, total - visible);
+        int thumb = Util.Clamp(w * visible / Util.Max(1, total), 6, w);
+        Press(id, x, y, w, 4);
+        if (Held(id) && w > thumb)
+        {
+            value = (X - x - (thumb / 2)) * range / (w - thumb);
+        }
+
+        value = Util.Clamp(value, 0, range);
+        Rect(x, y, w, 4, Dark);
+        int offset = range == 0 ? 0 : (w - thumb) * value / range;
+        Rect(x + offset, y + 1, thumb, 2, range == 0 ? Panel : Mid);
+        return value;
+    }
+}

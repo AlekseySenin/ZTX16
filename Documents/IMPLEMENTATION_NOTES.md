@@ -820,3 +820,20 @@ structs, which the VM does not support; C# 12 uses arrays.
   Drags continue outside the panel and scroll past its ends; Esc clears the range. **Playback speed** 1..1000 % (SPD slider in steps 1 2 5 10 25 50 75 100 125 150 200 300 400
   500 750 1000, the wheel over it ±1, Shift ±10): each tick advances speed/100 frames with the remainder carried.
 - **Flip and rotate** work only on a pixel selection or a floating paste; without one their icons are dimmed.
+
+## Sound editor (F5, `apps/Sound`)
+
+- One app works on one project's audio resources: instruments ("sounds"), sequences ("loops"), songs, samples and
+  wavetables. Screens: SONG, LOOP (piano roll), SOUND, EFFECTS, FILTERS, LFO. Files: `Model.cs` (data, load, save, lanes
+  to song events), `Engine.cs` (plays unsaved data by the runtime's rules), `Ui.cs` (immediate controls), `App.cs`
+  (toolbar, windows, piano) and one file per screen. Controls are drawn and handled in `Render`.
+- Platform: `SoundCodec` and the authoring syscalls `sounds.*` (SDK `Sounds`): resources as flat integer arrays,
+  fractions × 10000; live samples and wavetables from memory; import and export through the host's file dialogs.
+- **Piano** on every screen: Z S X D C V G B H N J M from C of the octave, Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P an octave
+  higher; Up/Down change the octave, Space plays, Esc stops (then leaves). Letters are not shortcuts.
+- **Song lanes**: clips become song events; effect and filter lanes have a target lane (a channel or global). Loading a
+  song rebuilds the lanes, so hand-written songs open too; LFO to channel events have no lane and are kept as they are.
+- **Presets** (effect, filter, LFO) are editor data in `<project>/sound.presets`; songs hold the values. Settings found
+  in a song without a preset get one. Editing a preset changes the open song, not other songs.
+- Editor keys `color` and `beats` in `.sequence` / `.song` are ignored by the build.
+- Not yet: trimming samples, undo of sound and preset settings, rendering a song to WAV, resources in subfolders.

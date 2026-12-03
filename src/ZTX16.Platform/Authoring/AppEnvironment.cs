@@ -409,6 +409,11 @@ public sealed class AuthoringContext
     /// <summary>The last asset error.</summary>
     internal string AssetError { get; set; } = string.Empty;
 
+    /// <summary>Text and error of the last sound operation.</summary>
+    internal string SoundText { get; set; } = string.Empty;
+
+    internal string SoundError { get; set; } = string.Empty;
+
     internal int ImportWidth { get; set; }
 
     internal int ImportHeight { get; set; }

@@ -1,0 +1,12 @@
+{
+  "name": "Sound",
+  "gameId": "ztx16.system.sound",
+  "version": "1.0.0",
+  "language": { "name": "csharp" },
+  "directories": {
+    "code": "code",
+    "palettes": "palettes",
+    "tilemaps": "tilemaps",
+    "fonts": "fonts"
+  }
+}
