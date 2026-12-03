@@ -4,7 +4,7 @@ using ZTX16.Collections;
 namespace ZTX16Graphics;
 
 /// <summary>
-/// Animation timeline editing: a selected range of frames (Shift+drag or a right drag on the timeline), stretched or
+/// Animation timeline editing: a selected range of frames (SEL and a drag, Shift+drag or a right drag on the timeline), stretched or
 /// compressed by dragging its last frame (the keyframes inside scale from the range's first frame, the ones after it
 /// shift), and the playback speed, 1..1000 % (slider, or the wheel over it for single steps).
 /// </summary>
@@ -26,31 +26,29 @@ public sealed partial class Editor
     private readonly List<int[]> _stretchTiles = new();
     private int _stretchEnd;                // the animation's end (exclusive) when the stretch started
 
+    private bool _selTool;                  // SEL: a left drag on the timeline selects a range
+
     private int TimelineFrameAt(int mx) => _timelineScroll + FloorDiv(mx - TimelineX, CellWidth);
 
-    // The timeline under the mouse (or a drag on it in progress). True if handled.
-    private bool TimelineMouse(int mx, bool leftPressed, bool left, int wheel)
+    private bool TimelineDragging() => _stretching || _rangeSelecting || _scrubbing;
+
+    // A press or the wheel on the timeline.
+    private void TimelinePress(int mx, bool leftPressed, int wheel)
     {
+        _timelineScroll -= wheel * 4;
         bool rightPressed = Input.WasMouseButtonPressed(MouseButton.Right);
-        bool right = Input.IsMouseButtonDown(MouseButton.Right);
         bool shift = Input.IsKeyDown(Key.LeftShift) || Input.IsKeyDown(Key.RightShift);
         int f = TimelineFrameAt(mx);
-        if (wheel != 0)
+        if (leftPressed && !shift && _hasRange && (f == _rangeEnd || f == _rangeEnd + 1))
         {
-            _timelineScroll -= wheel * 4;
+            StartStretch(f);
         }
-
-        if ((leftPressed && shift) || rightPressed)
+        else if (rightPressed || (leftPressed && (shift || _selTool)))
         {
             _hasRange = true;
             _rangeSelecting = true;
-            _rangeStart = f;
-            _rangeEnd = f;
-            _scrubbing = false;
-        }
-        else if (leftPressed && _hasRange && (f == _rangeEnd || f == _rangeEnd + 1))
-        {
-            StartStretch();
+            _rangeStart = Max(0, f);
+            _rangeEnd = _rangeStart;
         }
         else if (leftPressed)
         {
@@ -58,28 +56,43 @@ public sealed partial class Editor
             _scrubbing = true;
         }
 
-        if (_rangeSelecting && (left || right))
+        if (TimelineDragging())
         {
-            _rangeEnd = f;
-            int length = Abs(_rangeEnd - _rangeStart) + 1;
-            Status("Frames " + Min(_rangeStart, _rangeEnd).ToString() + ".." + Max(_rangeStart, _rangeEnd).ToString() + " (" + length.ToString() + "): drag the last one to stretch");
+            TimelineDrag(mx);
         }
-        else if (_rangeSelecting)
-        {
-            FinishRangeSelect();
-        }
+    }
 
-        if (_stretching && left)
+    // A drag follows the mouse anywhere; past an end of the timeline it scrolls one frame a tick.
+    private void TimelineDrag(int mx)
+    {
+        int last = TimelineX + (TimelineCells * CellWidth) - 1;
+        if (mx < TimelineX) _timelineScroll--;
+        if (mx > last) _timelineScroll++;
+        int f = TimelineFrameAt(Clamp(mx, TimelineX, last));
+        if (_rangeSelecting)
         {
-            Stretch(Max(_rangeStart, f));
+            _rangeEnd = Max(0, f);
+            int a = Min(_rangeStart, _rangeEnd), b = Max(_rangeStart, _rangeEnd), length = b - a + 1;
+            Status("Frames " + a.ToString() + ".." + b.ToString() + " (" + length.ToString() + ")");
         }
-        else if (_scrubbing && left)
+        else if (_stretching)
+        {
+            Stretch(Max(_rangeStart, f - _stretchGrab));
+        }
+        else
         {
             _frame = f;
             _playing = false;
         }
+    }
 
-        return true;
+    // Another animation: nothing is selected on its timeline.
+    private void ResetTimeline()
+    {
+        _hasRange = false;
+        _rangeSelecting = false;
+        _stretching = false;
+        _scrubbing = false;
     }
 
     private void FinishRangeSelect()
@@ -104,8 +117,11 @@ public sealed partial class Editor
 
     private int AnimEnd() => LastKey() + _animTail;    // exclusive
 
-    private void StartStretch()
+    private int _stretchGrab;               // the handle is the range's last frame or the one after it
+
+    private void StartStretch(int f)
     {
+        _stretchGrab = f - _rangeEnd;
         _stretching = true;
         _playing = false;
         _stretchFrom = _rangeEnd - _rangeStart + 1;
@@ -135,7 +151,7 @@ public sealed partial class Editor
             return p + (to - from);
         }
 
-        return s + ((((p - s) * to) + (from / 2)) / from);
+        return s + (((p - s) * to) / from);      // rounded down: stays inside the range
     }
 
     // Rebuilds the keyframes from the stretch's start state with the range's last frame at newLast.
@@ -161,7 +177,11 @@ public sealed partial class Editor
 
         _animTail = Max(1, StretchPosition(_stretchEnd, to) - LastKey());
         _rangeEnd = newLast;
-        _assetModified = true;
+        if (to != _stretchFrom)
+        {
+            _assetModified = true;
+        }
+
         Status("Range " + _stretchFrom.ToString() + " -> " + to.ToString() + " frames");
     }
 
@@ -228,7 +248,7 @@ public sealed partial class Editor
         int hx = TimelineX + ((b - _timelineScroll) * CellWidth);
         if (hx >= TimelineX && hx < TimelineX + width)
         {
-            Graphics.FillRect(Ui, hx + CellWidth - 1, TimelineY, 1, TimelineHeight, _theme.Light);
+            Graphics.FillRect(Ui, hx + 2, TimelineY, 2, TimelineHeight, _theme.Light);
         }
     }
 }

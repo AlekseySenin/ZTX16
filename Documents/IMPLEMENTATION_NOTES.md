@@ -814,8 +814,9 @@ structs, which the VM does not support; C# 12 uses arrays.
   corner handle to scale (nearest pixel; a small area moves from inside and its handles are grabbed just outside).
   The pixels are lifted on the press (their place becomes 0) and put down on the release as one undo step; the
   target becomes the selection / tile block. In the work area 0 CLEAR / SOLID decides whether 0 pixels overwrite.
-- **Animation timeline** (`AnimTimeline.cs`): Shift+drag or a right drag selects a range of frames (accent band, the
+- **Animation timeline** (`AnimTimeline.cs`): SEL and a drag, Shift+drag or a right drag selects a range (accent band, the
   handle on its last frame); dragging that last frame stretches or compresses the range: keyframes inside scale from
   its first frame (keys landing on the same frame merge, the later state wins), keyframes and the end after it shift.
-  Esc clears the range. **Playback speed** 1..1000 % (SPD slider in steps 1 2 5 10 25 50 75 100 125 150 200 300 400
+  Drags continue outside the panel and scroll past its ends; Esc clears the range. **Playback speed** 1..1000 % (SPD slider in steps 1 2 5 10 25 50 75 100 125 150 200 300 400
   500 750 1000, the wheel over it ±1, Shift ±10): each tick advances speed/100 frames with the remainder carried.
+- **Flip and rotate** work only on a pixel selection or a floating paste; without one their icons are dimmed.

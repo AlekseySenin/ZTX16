@@ -89,6 +89,7 @@ public sealed partial class Editor : ICartridge
     private readonly int[] _toolbarX = new int[6];
     private readonly int[] _toolbarWidth = new int[6];
     private byte[][] _icons = new byte[IconCount][];
+    private byte[][] _dimIcons = new byte[IconCount][];
     private bool _backgroundDirty = true;
 
     private string _path = "";
@@ -355,6 +356,12 @@ public sealed partial class Editor : ICartridge
         if (_xf != XfNone)
         {
             XfMouse(mx, my);
+            return;
+        }
+
+        if (TimelineDragging())
+        {
+            TimelineDrag(mx);
             return;
         }
 
@@ -883,7 +890,7 @@ public sealed partial class Editor : ICartridge
             return;
         }
 
-        // Transforms: the floating paste while pasting, otherwise the selection or region.
+        // Transforms: the floating paste while pasting, otherwise the selection; without either they do nothing.
         if (_pasting)
         {
             if (action == ActionFlipX) _clip = Image.FlipX(_clip, _clipWidth, _clipHeight);
@@ -896,6 +903,12 @@ public sealed partial class Editor : ICartridge
                 _clipHeight = t;
             }
 
+            return;
+        }
+
+        if (!_hasSelection)
+        {
+            Status("Select an area first");
             return;
         }
 
@@ -1713,7 +1726,13 @@ public sealed partial class Editor : ICartridge
             int x = 2 + (col * 11), y = ToolsY + 12 - (row * 11);
             bool active = i == _tool && !_pasting || (i == ActionPaste && _pasting);
             Graphics.FillRect(Ui, x, y, 10, 10, active ? _theme.Accent : _theme.Mid);
-            Graphics.DrawPixels(Ui, x + 1, y + 1, _icons[i], 7, 0, 0, 7, 7, 1, true);
+            bool off = i >= ActionFlipX && i <= ActionRotate && !_hasSelection && !_pasting;
+            if (off)
+            {
+                Graphics.FillRect(Ui, x, y, 10, 10, _theme.Dark);
+            }
+
+            Graphics.DrawPixels(Ui, x + 1, y + 1, off ? _dimIcons[i] : _icons[i], 7, 0, 0, 7, 7, 1, true);
             if (active)
             {
                 // Dark icon on the accent background.
@@ -2083,9 +2102,11 @@ public sealed partial class Editor : ICartridge
     private void BuildIcons()
     {
         _icons = new byte[IconArt.Length][];
+        _dimIcons = new byte[IconArt.Length][];
         for (int i = 0; i < IconArt.Length; i++)
         {
             _icons[i] = Recolored(i, _theme.Light);
+            _dimIcons[i] = Recolored(i, _theme.Mid);
         }
     }
 

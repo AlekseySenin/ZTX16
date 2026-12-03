@@ -645,4 +645,48 @@ public class GraphicsEditorTests
         AnimationDefinition played = AnimationFormat.ParseJson(env.Workspace.ReadText("/Art/animations/walk.anim")!, "walk");
         Assert.Equal(new[] { 10, 1, 2 }, played.Frames.Select(f => f.Duration));
     }
+
+    [Fact]
+    public void SelButtonSelectsFramesAndTheStretchContinuesOutsideThePanel()
+    {
+        using EnvironmentDriver env = Start();
+        NewMenu(env, 3);
+        DragTiles(env, 1, 0, 0, 0);
+        TypeName(env, "walk");
+        env.Press(Key.Enter);
+        for (int i = 0; i < 5; i++)
+        {
+            env.Click(66, 36);                              // next frame → 5
+        }
+
+        env.Click(10, 25);                                  // SWAP
+        env.Click(Sprite(0, 0).X, Sprite(0, 0).Y);
+        env.Click(Tile(7, 0).X, Tile(7, 0).Y);              // keyframe at 5
+        env.Click(30, 25);                                  // SEL
+        env.Drag(FrameX(5), 52, FrameX(0), 52);             // frames 0..5, selected backwards with the left button
+        env.Drag(FrameX(5), 52, FrameX(2), 100);            // compress to 0..2, the mouse above the panel
+        Save(env);
+        AnimationDefinition walk = AnimationFormat.ParseJson(env.Workspace.ReadText("/Art/animations/walk.anim")!, "walk");
+        Assert.Equal(new[] { 2, 1 }, walk.Frames.Select(f => f.Duration));
+    }
+
+    [Fact]
+    public void FlipNeedsASelection()
+    {
+        var pixels = new byte[65536];
+        pixels[(1 * 256) + 1] = 7;
+        using EnvironmentDriver env = Start(pixels);
+        env.Press(Key.H);                                   // nothing selected: no change
+        env.Press(Key.R);
+        Save(env);
+        Assert.Equal(7, Pixel(ReadPixels(env, "/Art/tilemaps/art.png"), 1, 1));
+
+        env.Press(Key.S);
+        env.Drag(At(1, 1).X, At(1, 1).Y, At(4, 4).X, At(4, 4).Y);
+        env.Press(Key.H);
+        Save(env);
+        byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
+        Assert.Equal(0, Pixel(saved, 1, 1));
+        Assert.Equal(7, Pixel(saved, 4, 1));
+    }
 }

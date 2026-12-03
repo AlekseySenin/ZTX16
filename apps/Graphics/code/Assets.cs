@@ -401,6 +401,7 @@ public sealed partial class Editor
             if (_newKind == ModeAnim)
             {
                 _keyPos.Clear();
+                ResetTimeline();
                 _keyTiles.Clear();
                 _keyPos.Add(0);
                 _keyTiles.Add(CopyTiles(_sprTiles));
@@ -537,6 +538,7 @@ public sealed partial class Editor
     private void LoadKeyframes(int[] data, int start)
     {
         _keyPos.Clear();
+        ResetTimeline();
         _keyTiles.Clear();
         int count = data[start];
         int p = start + 1;
@@ -743,9 +745,9 @@ public sealed partial class Editor
 
     private void ModePanelMouse(int mx, int my, bool leftPressed, bool left, int wheel)
     {
-        if (_mode == ModeAnim && (In(mx, my, TimelineX, TimelineY, TimelineCells * CellWidth, TimelineHeight) || _stretching || _rangeSelecting))
+        if (_mode == ModeAnim && In(mx, my, TimelineX, TimelineY, TimelineCells * CellWidth, TimelineHeight))
         {
-            TimelineMouse(mx, leftPressed, left, wheel);
+            TimelinePress(mx, leftPressed, wheel);
             return;
         }
 
@@ -754,11 +756,6 @@ public sealed partial class Editor
             bool shift = Input.IsKeyDown(Key.LeftShift) || Input.IsKeyDown(Key.RightShift);
             _speed = Clamp(_speed + (wheel * (shift ? 10 : 1)), 1, 1000);
             return;
-        }
-
-        if (!left)
-        {
-            _scrubbing = false;
         }
 
         if (!leftPressed)
@@ -854,14 +851,20 @@ public sealed partial class Editor
 
         if (my >= AnimToolsY && my < AnimToolsY + 8)
         {
-            if (mx >= 2 && mx < 27)
+            if (mx >= 2 && mx < 21)
             {
                 _swapTool = !_swapTool;
                 _swapW = 0;
                 if (_swapTool) Status("Click a tile of the sprite, then a tile on the tilemap");
             }
 
-            if (mx >= 29 && mx < 50) DeleteKeyframe();
+            if (mx >= 22 && mx < 39)
+            {
+                _selTool = !_selTool;
+                if (_selTool) Status("Drag over frames, then drag the white handle");
+            }
+
+            if (mx >= 40 && mx < 57) DeleteKeyframe();
             if (mx >= 60 && mx < 89) SaveAsset();
         }
     }
@@ -913,8 +916,9 @@ public sealed partial class Editor
         {
             DrawTimeline();
             DrawTransport();
-            Button(2, AnimToolsY, 25, "SWAP", _swapTool);
-            Button(29, AnimToolsY, 21, "DEL", false);
+            Button(2, AnimToolsY, 19, "SWAP", _swapTool);
+            Button(22, AnimToolsY, 17, "SEL", _selTool);
+            Button(40, AnimToolsY, 17, "DEL", false);
             Button(60, AnimToolsY, 29, "SAVE", false);
             int frame = _frame, end = LastKey() + _animTail - 1, keys = _keyPos.Count;
             string key = KeyAt(_frame) >= 0 ? "  KEY" : "";
@@ -1463,7 +1467,7 @@ public sealed partial class Editor
             if (In(mx, my, TimelineX, TimelineY, TimelineCells * CellWidth, TimelineHeight))
             {
                 int frame = _timelineScroll + ((mx - TimelineX) / CellWidth);
-                return "FRAME " + frame.ToString() + (KeyAt(frame) >= 0 ? " (KEY)" : "") + "  SHIFT/RIGHT DRAG: RANGE";
+                return "FRAME " + frame.ToString() + (KeyAt(frame) >= 0 ? " (KEY)" : "") + "";
             }
 
             if (InSpeedRow(mx, my)) return "PLAYBACK SPEED 1..1000% (WHEEL: 1, SHIFT: 10)";
@@ -1476,8 +1480,9 @@ public sealed partial class Editor
 
             if (my >= AnimToolsY && my < AnimToolsY + 8)
             {
-                if (mx >= 2 && mx < 27) return "REPLACE A TILE (NEW KEYFRAME)";
-                if (mx >= 29 && mx < 50) return "DELETE THIS KEYFRAME";
+                if (mx >= 2 && mx < 21) return "REPLACE A TILE (NEW KEYFRAME)";
+                if (mx >= 22 && mx < 39) return "SELECT FRAMES, STRETCH BY THE HANDLE";
+                if (mx >= 40 && mx < 57) return "DELETE THIS KEYFRAME";
                 if (mx >= 60 && mx < 89) return "SAVE (CTRL+S)";
             }
         }
