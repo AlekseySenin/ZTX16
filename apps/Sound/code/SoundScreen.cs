@@ -4,7 +4,7 @@ using ZTX16.Collections;
 namespace ZTX16Sound;
 
 /// <summary>
-/// The SOUND screen: an instrument's envelope, pitch and loudness settings, and below them the sample with its loop
+/// The SOUND screen: a sound's source and its two ADSRs, its volume and pan, and below them the sample with its loop
 /// points or the wavetable's cycle, drawn with the mouse.
 /// </summary>
 public sealed partial class App
@@ -21,9 +21,11 @@ public sealed partial class App
     private int _peakVersion;
     private int _tableLast = -1;
 
+    private static readonly string[] TargetNames = { "PITCH", "VOLUME", "CUTOFF" };
+
     private void SoundScreen()
     {
-        ItemRow(222, 3, 1, 84);
+        ItemRow(222, KindSound, 1, 84);
         Patch? p = _library.FindPatch(_patch);
         if (p == null)
         {
@@ -32,20 +34,23 @@ public sealed partial class App
             return;
         }
 
-        SourceButton(p, 144, 26, "SYNTH", 0);
-        SourceButton(p, 171, 30, "SAMPLE", 1);
-        SourceButton(p, 202, 52, "WAVETABLE", 2);
-        Envelope(p);
+        SourceButton(p, 144, 26, "WAVE", Patch.BuiltIn);
+        SourceButton(p, 171, 30, "SAMPLE", Patch.Sample);
+        SourceButton(p, 202, 52, "WAVETABLE", Patch.Table);
+        _ui.Rect(0, 134, 256, 86, 13);
+        Envelope(p, 0, 3);
+        Envelope(p, 1, 131);
         Settings(p);
-        if (p.Source == 1) SamplePanel(p);
-        else if (p.Source == 2) TablePanel(p);
+        if (p.Source == Patch.Sample) SamplePanel(p);
+        else if (p.Source == Patch.Table) TablePanel(p);
         else WaveButtons(p);
         Piano(1, 1, 252, 30);
     }
 
     private void SourceButton(Patch p, int x, int w, string label, int source)
     {
-        if (!_ui.Button(x, 222, w, label, p.Source == source, source == 0 ? "CHANNELS 0-5" : "CHANNELS 6-7") || p.Source == source)
+        string tip = source == Patch.BuiltIn ? "A BUILT-IN WAVE" : source == Patch.Sample ? "A RECORDED SOUND (WAV)" : "A 64-STEP WAVE YOU DRAW";
+        if (!_ui.Button(x, 222, w, label, p.Source == source, tip) || p.Source == source)
         {
             return;
         }
@@ -55,100 +60,98 @@ public sealed partial class App
         p.Loop = false;
         for (int i = 0; i < _library.Waves.Count; i++)
         {
-            if (source > 0 && p.Resource.Length == 0 && _library.Waves[i].Table == (source == 2))
+            if (source != Patch.BuiltIn && p.Resource.Length == 0 && _library.Waves[i].Table == (source == Patch.Table))
             {
                 p.Resource = _library.Waves[i].Name;
             }
         }
 
-        if (source == 2 && p.Resource.Length == 0)
+        if (source == Patch.Table && p.Resource.Length == 0)
         {
             NewTable(p);
         }
 
         p.Touch();
-        StopPlaying();
     }
 
-    // ---- envelope -----------------------------------------------------------------------------------------
+    // ---- envelopes ----------------------------------------------------------------------------------------
 
-    private void Envelope(Patch p)
+    // An ADSR: what it drives, its four times and how much it drives.
+    private void Envelope(Patch p, int e, int x)
     {
-        _ui.Rect(0, 172, 256, 48, 13);
-        float a = _ui.Slider(3, 209, 126, "ATTACK", p.Attack, 0f, 10f, 3, true, "SECONDS");
-        float d = _ui.Slider(3, 198, 126, "DECAY", p.Decay, 0f, 10f, 3, true, "SECONDS");
-        float s = _ui.Slider(3, 187, 126, "SUSTAIN", p.Sustain, 0f, 1f, 2, false, "LEVEL WHILE THE KEY IS HELD");
-        float r = _ui.Slider(3, 176, 126, "RELEASE", p.Release, 0f, 10f, 3, true, "SECONDS");
-        if (a != p.Attack || d != p.Decay || s != p.Sustain || r != p.Release)
+        int at = e * 5;
+        int number = e + 1;
+        _ui.Label("ADSR " + number.ToString(), x, 211, Ui.Cyan);
+        for (int t = 0; t < 3; t++)
         {
-            p.Attack = a;
-            p.Decay = d;
-            p.Sustain = s;
-            p.Release = r;
-            p.Touch();
+            if (_ui.Button(x + 30 + (t * 31), 210, 30, TargetNames[t], p.EnvTarget[e] == t, "WHAT ADSR " + number.ToString() + " DRIVES") && p.EnvTarget[e] != t)
+            {
+                p.EnvTarget[e] = t;
+                p.Env[at + 4] = Util.ClampF(p.Env[at + 4], t == Patch.TargetVolume ? -1f : -12f, t == Patch.TargetVolume ? 1f : 12f);
+                p.Touch();
+            }
         }
 
-        // The curve: times share the width in proportion, the held part takes a fixed piece.
-        const int X = 134, Y = 175, W = 118, H = 40;
-        _ui.Rect(X, Y, W, H, Ui.Back);
-        float total = a + d + r + 0.05f;
-        int hold = 20, room = W - hold - 4;
-        int x1 = X + 1 + (int)(room * a / total), x2 = x1 + 1 + (int)(room * d / total), x3 = x2 + hold, x4 = x3 + 1 + (int)(room * r / total);
-        int top = Y + H - 3, sustain = Y + 1 + (int)(s * (H - 4));
-        _ui.Line(X + 1, Y + 1, x1, top, Ui.Accent);
-        _ui.Line(x1, top, x2, sustain, Ui.Accent);
-        _ui.Line(x2, sustain, x3, sustain, Ui.Accent);
-        _ui.Line(x3, sustain, x4, Y + 1, Ui.Accent);
+        bool loud = p.EnvTarget[e] == Patch.TargetVolume;
+        float a = _ui.Slider(x, 198, 122, "ATTACK", p.Env[at], 0f, 10f, 3, true, "SECONDS");
+        float d = _ui.Slider(x, 187, 122, "DECAY", p.Env[at + 1], 0f, 10f, 3, true, "SECONDS");
+        float s = _ui.Slider(x, 176, 122, "SUSTAIN", p.Env[at + 2], 0f, 1f, 2, false, "LEVEL WHILE THE KEY IS HELD");
+        float r = _ui.Slider(x, 165, 122, "RELEASE", p.Env[at + 3], 0f, 10f, 3, true, "SECONDS");
+        float amount = _ui.Slider(x, 154, 122, "AMOUNT", p.Env[at + 4], loud ? -1f : -12f, loud ? 1f : 12f, loud ? 2 : 1, false,
+            loud ? "HOW MUCH IT SHAPES THE VOLUME" : "SEMITONES, AT MOST ONE OCTAVE");
+        SetEnv(p, at, a, d, s, r, amount);
+        EnvelopePicture(x, 136, 122, 15, a, d, s, r);
     }
 
-    // ---- pitch and loudness -------------------------------------------------------------------------------
+    private static void SetEnv(Patch p, int at, float a, float d, float s, float r, float amount)
+    {
+        if (a != p.Env[at] || d != p.Env[at + 1] || s != p.Env[at + 2] || r != p.Env[at + 3] || amount != p.Env[at + 4])
+        {
+            p.Env[at] = a;
+            p.Env[at + 1] = d;
+            p.Env[at + 2] = s;
+            p.Env[at + 3] = r;
+            p.Env[at + 4] = amount;
+            p.Touch();
+        }
+    }
+
+    // The envelope's shape: times share the width in proportion, the held part takes a fixed piece.
+    private void EnvelopePicture(int x, int y, int w, int h, float a, float d, float s, float r)
+    {
+        _ui.Rect(x, y, w, h, Ui.Back);
+        float total = a + d + r + 0.05f;
+        int hold = 16, room = w - hold - 4;
+        int x1 = x + 1 + (int)(room * a / total), x2 = x1 + 1 + (int)(room * d / total), x3 = x2 + hold, x4 = x3 + 1 + (int)(room * r / total);
+        int top = y + h - 2, sustain = y + 1 + (int)(s * (h - 3));
+        _ui.Line(x + 1, y + 1, x1, top, Ui.Accent);
+        _ui.Line(x1, top, x2, sustain, Ui.Accent);
+        _ui.Line(x2, sustain, x3, sustain, Ui.Accent);
+        _ui.Line(x3, sustain, x4, y + 1, Ui.Accent);
+    }
+
+    // ---- level and pan ------------------------------------------------------------------------------------
 
     private void Settings(Patch p)
     {
-        _ui.Rect(0, 100, 256, 70, 26);
-        _ui.Label("PITCH (SEMITONES)", 3, 161, Ui.Cyan);
-        float pitchAdsr = p.AdsrTarget == 0 ? p.AdsrAmount : 0f, loudAdsr = p.AdsrTarget == 1 ? p.AdsrAmount : 0f;
-        float newPitch = _ui.Slider(3, 150, 122, "ADSR", pitchAdsr, -96f, 96f, 1, false, "THE ENVELOPE DRIVES PITCH OR LOUDNESS, NOT BOTH");
-        float l1p = _ui.Slider(3, 139, 122, "LFO1", p.Lfo1Pitch, -24f, 24f, 2, false, "RIGHT CLICK: 0");
-        float l2p = _ui.Slider(3, 128, 122, "LFO2", p.Lfo2Pitch, -24f, 24f, 2, false, "RIGHT CLICK: 0");
-
-        _ui.Label("LOUDNESS", 131, 161, Ui.Cyan);
-        float volume = _ui.Slider(131, 150, 122, "VOLUME", p.Volume, 0f, 1f, 2);
-        float newLoud = _ui.Slider(131, 139, 122, "ADSR", loudAdsr, -1f, 1f, 2, false, "THE ENVELOPE DRIVES PITCH OR LOUDNESS, NOT BOTH");
-        float l1v = _ui.Slider(131, 128, 122, "LFO1", p.Lfo1Volume, -1f, 1f, 2, false, "RIGHT CLICK: 0");
-        float l2v = _ui.Slider(131, 117, 122, "LFO2", p.Lfo2Volume, -1f, 1f, 2, false, "RIGHT CLICK: 0");
-        float pan = _ui.Slider(131, 106, 122, "PAN", p.Pan, -1f, 1f, 2, false, "LEFT -1, RIGHT 1");
-
-        bool changed = l1p != p.Lfo1Pitch || l2p != p.Lfo2Pitch || volume != p.Volume || l1v != p.Lfo1Volume || l2v != p.Lfo2Volume || pan != p.Pan;
-        p.Lfo1Pitch = l1p;
-        p.Lfo2Pitch = l2p;
+        _ui.Rect(0, 100, 256, 33, 26);
+        float volume = _ui.Slider(3, 121, 122, "VOLUME", p.Volume, 0f, 1f, 2);
+        float pan = _ui.Slider(3, 110, 122, "PAN", p.Pan, -1f, 1f, 2, false, "LEFT -1, RIGHT 1, RIGHT CLICK: 0");
+        bool changed = volume != p.Volume || pan != p.Pan;
         p.Volume = volume;
-        p.Lfo1Volume = l1v;
-        p.Lfo2Volume = l2v;
         p.Pan = pan;
-        if (newPitch != pitchAdsr)
+        if (p.Source == Patch.Sample)
         {
-            // Back at zero the envelope returns to loudness.
-            bool none = Util.Near(newPitch, 0f);
-            p.AdsrTarget = none ? 1 : 0;
-            p.AdsrAmount = none ? 1f : newPitch;
-            changed = true;
-        }
-        else if (newLoud != loudAdsr)
-        {
-            p.AdsrTarget = 1;
-            p.AdsrAmount = newLoud;
-            changed = true;
-        }
-
-        if (p.Source == 1)
-        {
-            float rate = _ui.Slider(3, 117, 122, "SPEED", p.Rate, 0.05f, 4f, 2, false, "PLAYBACK SPEED AT THE BASE NOTE");
-            int baseNote = _ui.Stepper(47, 105, 60, Util.NoteName(p.BaseNote), p.BaseNote, 0, 127, "THE NOTE THAT PLAYS THE SAMPLE AT THIS SPEED");
-            _ui.Label("BASE", 3, 106, Ui.Soft);
+            float rate = _ui.Slider(131, 121, 122, "SPEED", p.Rate, 0.05f, 4f, 2, false, "PLAYBACK SPEED AT THE BASE NOTE");
+            int baseNote = _ui.Stepper(175, 109, 60, Util.NoteName(p.BaseNote), p.BaseNote, 0, 127, "THE NOTE THAT PLAYS THE SAMPLE AT THIS SPEED");
+            _ui.Label("BASE", 131, 110, Ui.Soft);
             changed |= rate != p.Rate || baseNote != p.BaseNote;
             p.Rate = rate;
             p.BaseNote = baseNote;
+        }
+        else
+        {
+            _ui.Label("LFO AND FX: ON THEIR SCREENS", 131, 116, Ui.Soft);
         }
 
         if (changed)

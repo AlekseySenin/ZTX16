@@ -5,21 +5,23 @@ using ZTX16.Collections;
 namespace ZTX16Sound;
 
 /// <summary>
-/// The ZTX16 sound editor (F5). Screens: SONG (loops and presets on lanes), LOOP (piano roll), SOUND (instruments with
-/// samples and wavetables), EFFECTS, FILTERS and LFO (presets). The computer keyboard is a piano on every screen:
-/// Z..M and S..J from C of the octave, Q..P and 2..0 one octave higher. Up and Down change the octave, Space plays.
+/// The ZTX16 sound editor (F5). Screens: SONG (loops on eight channel lanes), LOOP (piano roll), SOUND (source and two
+/// ADSRs), LFO (two LFOs), FX (filter and two effects), MIXER (channel strips, global filter and effects) and MIC
+/// (record a sample). The computer keyboard is a piano on every screen: Z..M and S..J from C of the octave, Q..P and
+/// 2..0 one octave higher. The toolbar's OCT buttons or Up and Down change the octave, Space plays.
 /// </summary>
 public sealed partial class App : ICartridge
 {
-    private const int ToolbarY = 245, TabsY = 233, Top = 232;      // the screens use y 0..231
-    private const int TabSong = 0, TabLoop = 1, TabSound = 2, TabEffects = 3, TabFilters = 4, TabLfo = 5;
+    private const int ToolbarY = 245, TabsY = 233;      // the screens use y 0..231
+    private const int TabSong = 0, TabLoop = 1, TabSound = 2, TabLfo = 3, TabFx = 4, TabMixer = 5, TabMic = 6;
     private const int WindowNone = 0, WindowNew = 1, WindowOpen = 2, WindowName = 3, WindowConfirm = 4;
     private const int AskDelete = 1, AskProject = 2, AskSong = 3;
-    private const int NameNew = 0, NameCopy = 1, NameRename = 2;
+    private const int NameNew = 0, NameCopy = 1, NameRename = 2, NameSample = 3;
+    private const int KindSound = 3, KindLoop = 4, KindSong = 5, KindProject = 6, KindPresetSound = 7, KindPresetLoop = 8;
 
-    private static readonly string[] Tabs = { "SONG", "LOOP", "SOUND", "EFFECTS", "FILTERS", "LFO" };
+    private static readonly string[] Tabs = { "SONG", "LOOP", "SOUND", "LFO", "FX", "MIXER", "MIC" };
     private static readonly string[] Tools = { "NEW", "OPEN", "SAVE", "SAVE AS", "IMPORT", "EXPORT" };
-    private static readonly string[] Kinds = { "EFFECT", "FILTER", "LFO", "SOUND", "LOOP", "SONG" };
+    private static readonly string[] Kinds = { "", "", "", "SOUND", "LOOP", "SONG", "PROJECT", "PRESET SOUND", "PRESET LOOP" };
 
     // Piano keys from C: white and black in order.
     private static readonly Key[] LowKeys =
@@ -39,7 +41,6 @@ public sealed partial class App : ICartridge
     private int _tab = TabSound;
     private int _octave = 4;
     private string _patch = "", _pattern = "";
-    private readonly string[] _preset = { "", "", "" };
     private readonly int[] _keyNotes = new int[29];
     private int _mouseNote = -1;
 
@@ -56,7 +57,7 @@ public sealed partial class App : ICartridge
     private int _ask;
     private string _askText = "", _pending = "";
     private readonly List<string> _choices = new();
-    private int _choiceKind;            // 0..5 as Kinds, 6 projects
+    private int _choiceKind;            // as Kinds
     private int _choiceScroll;
 
     public void Initialize()
@@ -96,7 +97,7 @@ public sealed partial class App : ICartridge
         PollDialog();
         Keys();
         _engine.Update();
-        UpdateTest();
+        UpdateMic();
     }
 
     public void Render()
@@ -112,15 +113,16 @@ public sealed partial class App : ICartridge
             if (_tab == TabSong) SongScreen();
             else if (_tab == TabLoop) LoopScreen();
             else if (_tab == TabSound) SoundScreen();
-            else if (_tab == TabEffects) EffectScreen();
-            else if (_tab == TabFilters) FilterScreen();
-            else LfoScreen();
+            else if (_tab == TabLfo) LfoScreen();
+            else if (_tab == TabFx) FxScreen();
+            else if (_tab == TabMixer) MixerScreen();
+            else MicScreen();
         }
 
         MousePianoRelease();
         if (!_ui.Left && _dragLength > 0)
         {
-            ReleaseClip();
+            _dragLength = 0;
         }
 
         _ui.Blocked = false;
@@ -138,7 +140,18 @@ public sealed partial class App : ICartridge
 
     private Patch? PianoPatch()
     {
-        // The loop and song screens play the loop's sound; the others the selected sound.
+        // Recording into a song channel plays the chosen sound; the loop and song screens otherwise play the loop's
+        // sound; the other screens the selected sound.
+        if (_tab == TabMic && _micPatch != null)
+        {
+            return _micPatch;
+        }
+
+        if (_tab == TabSong && _armed >= 0)
+        {
+            return _library.FindPatch(_patch);
+        }
+
         Pattern? p = _library.FindPattern(_pattern);
         Patch? patch = (_tab == TabLoop || _tab == TabSong) && p != null ? _library.FindPatch(p.Patch) : null;
         return patch ?? _library.FindPatch(_patch);
@@ -147,7 +160,7 @@ public sealed partial class App : ICartridge
     private void Keys()
     {
         bool ctrl = Input.IsKeyDown(Key.LeftControl) || Input.IsKeyDown(Key.RightControl);
-        bool quiet = _window != WindowNone || ctrl;
+        bool quiet = _window != WindowNone || ctrl || _ui.Editing;
         for (int i = 0; i < _keyNotes.Length; i++)
         {
             Key key = i < 12 ? LowKeys[i] : HighKeys[i - 12];
@@ -169,6 +182,11 @@ public sealed partial class App : ICartridge
         if (_window != WindowNone)
         {
             WindowKeys();
+            return;
+        }
+
+        if (_ui.Editing)
+        {
             return;
         }
 
@@ -209,7 +227,7 @@ public sealed partial class App : ICartridge
             return;
         }
 
-        if (!_engine.PianoOn(p, note))
+        if (!_engine.PianoOn(p, note, _tab == TabSong ? _armed : -1))
         {
             Status("This sound has no sample or wavetable yet");
         }
@@ -320,8 +338,16 @@ public sealed partial class App : ICartridge
             x += w + 2;
         }
 
+        // Keyboard octave: down, the octave, up.
+        int octave = _octave;
+        if (_ui.Button(x, ToolbarY + 1, 9, "-", false, "KEYBOARD AN OCTAVE DOWN (DOWN ARROW)")) SetOctave(_octave - 1);
+        _ui.Rect(x + 10, ToolbarY + 1, 20, 9, Ui.Dark);
+        _ui.Label("OCT" + octave.ToString(), x + 11, ToolbarY + 2, Ui.Light);
+        if (_ui.Button(x + 31, ToolbarY + 1, 9, "+", false, "KEYBOARD AN OCTAVE UP (UP ARROW)")) SetOctave(_octave + 1);
+        x += 43;
+
         string text = _statusTicks > 0 ? _status : (_library.Dirty ? "*" : "") + Util.FileName(_library.Project);
-        _ui.Label(text, x + 2, ToolbarY + 2, Ui.Light, 254 - x);
+        _ui.Label(text, x + 1, ToolbarY + 2, Ui.Light, 255 - x);
         if (_statusTicks > 0 && text.Length * 4 > 254 - x && _ui.Over(x, ToolbarY, 256 - x, 11))
         {
             _ui.Tip = text;
@@ -332,7 +358,7 @@ public sealed partial class App : ICartridge
     {
         for (int i = 0; i < Tabs.Length; i++)
         {
-            int x = i * 43, w = i == 5 ? 41 : 42;
+            int x = (i * 256) / Tabs.Length, w = (((i + 1) * 256) / Tabs.Length) - x - 1;
             bool over = _ui.Over(x, TabsY, w, 11);
             _ui.Rect(x, TabsY, w, 11, i == _tab ? 11 : over ? 29 : 24);
             _ui.Label(Tabs[i], x + 3, TabsY + 2, Ui.Back);
@@ -351,7 +377,7 @@ public sealed partial class App : ICartridge
         }
 
         _tab = tab;
-        StopTest();
+        _ui.EditId = 0;
     }
 
     private void Tooltip()
@@ -380,12 +406,12 @@ public sealed partial class App : ICartridge
     }
 
     // What the toolbar works on, as in Kinds.
-    private int CurrentKind() => _tab == TabSong ? 5 : _tab == TabLoop ? 4 : _tab == TabSound ? 3 : _tab - TabEffects;
+    private int CurrentKind() => _tab == TabSong || _tab == TabMixer ? KindSong : _tab == TabLoop ? KindLoop : KindSound;
 
     private string CurrentName()
     {
         int kind = CurrentKind();
-        return kind == 5 ? _library.Song.Name : kind == 4 ? _pattern : kind == 3 ? _patch : _preset[kind];
+        return kind == KindSong ? _library.Song.Name : kind == KindLoop ? _pattern : _patch;
     }
 
     private void Tool(int index)
@@ -421,14 +447,14 @@ public sealed partial class App : ICartridge
     {
         int kind = CurrentKind();
         string name = CurrentName();
-        Patch? p = kind == 3 ? _library.FindPatch(name) : null;
-        _exportPath = kind == 5 ? _library.Path("songs", name, ".song")
-            : kind == 4 ? _library.Path("sequences", name, ".sequence")
-            : p != null && p.Source == 1 && p.Resource.Length > 0 ? _library.Path("samples", p.Resource, ".wav")
-            : kind == 3 ? _library.Path("instruments", name, ".instrument") : "";
-        if (_exportPath.Length == 0 || name.Length == 0)
+        Patch? p = kind == KindSound ? _library.FindPatch(name) : null;
+        _exportPath = kind == KindSong ? _library.Path("songs", name, ".song")
+            : kind == KindLoop ? _library.Path("sequences", name, ".sequence")
+            : p != null && p.Source == Patch.Sample && p.Resource.Length > 0 ? _library.Path("samples", p.Resource, ".wav")
+            : _library.Path("instruments", name, ".instrument");
+        if (name.Length == 0)
         {
-            Status("Presets are saved with the project: nothing to export");
+            Status("Nothing to export");
             return;
         }
 
@@ -504,26 +530,38 @@ public sealed partial class App : ICartridge
         }
         else
         {
-            // A sample or wavetable: the selected sound plays it if it is of that kind, or else a new sound does.
-            var w = new Wave();
-            w.Name = name;
-            w.Table = Strings.EndsWith(lower, ".wavetable");
-            _library.Waves.Add(w);
-            int source = w.Table ? 2 : 1;
-            Patch? p = _library.FindPatch(_patch);
-            if (_tab != TabSound || p == null || p.Source != source)
-            {
-                p = new Patch();
-                p.Name = _library.Taken(3, name) ? _library.FreeName(3, name) : name;
-                p.Source = source;
-                _library.Patches.Add(p);
-                _patch = p.Name;
-            }
-
-            p.Resource = name;
-            p.Touch();
-            SetTab(TabSound);
+            AddWave(name, Strings.EndsWith(lower, ".wavetable"), null);
         }
+    }
+
+    // A new sample or wavetable: the selected sound plays it if it is of that kind, or else a new sound does.
+    private void AddWave(string name, bool table, byte[]? data)
+    {
+        var w = new Wave();
+        w.Name = name;
+        w.Table = table;
+        if (data != null)
+        {
+            w.Data = data;
+            w.Loaded = true;
+            w.Touch();
+        }
+
+        _library.Waves.Add(w);
+        int source = table ? Patch.Table : Patch.Sample;
+        Patch? p = _library.FindPatch(_patch);
+        if (_tab != TabSound || p == null || p.Source != source)
+        {
+            p = new Patch();
+            p.Name = _library.Taken(KindSound, name) ? _library.FreeName(KindSound, name) : name;
+            p.Source = source;
+            _library.Patches.Add(p);
+            _patch = p.Name;
+        }
+
+        p.Resource = name;
+        p.Touch();
+        SetTab(TabSound);
     }
 
     // ---- projects -----------------------------------------------------------------------------------------
@@ -564,27 +602,9 @@ public sealed partial class App : ICartridge
         string error = _library.Open(project);
         _patch = _library.Patches.Count > 0 ? _library.Patches[0].Name : "";
         _pattern = _library.Patterns.Count > 0 ? _library.Patterns[0].Name : "";
-        for (int k = 0; k < 3; k++)
-        {
-            _preset[k] = FirstPreset(k);
-        }
-
         ResetSong();
         _note = null;
         Status(error.Length > 0 ? error : "Opened " + Util.FileName(project));
-    }
-
-    private string FirstPreset(int kind)
-    {
-        for (int i = 0; i < _library.Presets.Count; i++)
-        {
-            if (_library.Presets[i].Kind == kind)
-            {
-                return _library.Presets[i].Name;
-            }
-        }
-
-        return "";
     }
 
     // EDIT file in the Console.
@@ -672,7 +692,13 @@ public sealed partial class App : ICartridge
 
     private void NewItem(int kind)
     {
-        string stem = kind == 0 ? "fx" : kind == 1 ? "filter" : kind == 2 ? "lfo" : kind == 3 ? "sound" : kind == 4 ? "loop" : "song";
+        if (kind == KindPresetSound || kind == KindPresetLoop)
+        {
+            OpenChooser(kind);
+            return;
+        }
+
+        string stem = kind == KindSound ? "sound" : kind == KindLoop ? "loop" : "song";
         AskName(kind, NameNew, _library.FreeName(kind, stem));
     }
 
@@ -689,45 +715,46 @@ public sealed partial class App : ICartridge
         _choiceKind = kind;
         _choiceScroll = 0;
         _choices.Clear();
-        if (kind == 6)
+        if (kind == KindProject)
         {
             List<string> projects = ProjectList();
             for (int i = 0; i < projects.Count; i++) _choices.Add(projects[i]);
         }
-        else if (kind == 5)
+        else if (kind == KindSong)
         {
             for (int i = 0; i < _library.Songs.Count; i++) _choices.Add(_library.Songs[i]);
         }
-        else if (kind == 4)
+        else if (kind == KindLoop)
         {
             for (int i = 0; i < _library.Patterns.Count; i++) _choices.Add(_library.Patterns[i].Name);
         }
-        else if (kind == 3)
+        else if (kind == KindSound)
         {
             for (int i = 0; i < _library.Patches.Count; i++) _choices.Add(_library.Patches[i].Name);
         }
+        else if (kind == KindPresetSound)
+        {
+            for (int i = 0; i < Presets.SoundCount; i++) _choices.Add(Presets.SoundName(i));
+        }
         else
         {
-            for (int i = 0; i < _library.Presets.Count; i++)
-            {
-                if (_library.Presets[i].Kind == kind) _choices.Add(_library.Presets[i].Name);
-            }
+            for (int i = 0; i < Presets.LoopCount; i++) _choices.Add(Presets.LoopName(i));
         }
 
-        if (kind != 6)
+        if (kind == KindSong || kind == KindLoop || kind == KindSound)
         {
             _choices.Add("OTHER PROJECT...");
         }
     }
 
-    private void Choose(string choice)
+    private void Choose(string choice, int index)
     {
         _window = WindowNone;
         if (choice == "OTHER PROJECT...")
         {
-            OpenChooser(6);
+            OpenChooser(KindProject);
         }
-        else if (_choiceKind == 6)
+        else if (_choiceKind == KindProject)
         {
             if (_library.Dirty)
             {
@@ -739,9 +766,24 @@ public sealed partial class App : ICartridge
                 OpenProject(choice);
             }
         }
-        else if (_choiceKind == 5)
+        else if (_choiceKind == KindSong)
         {
             AskOpenSong(choice);
+        }
+        else if (_choiceKind == KindPresetSound)
+        {
+            Patch p = Presets.AddSound(_library, index);
+            _patch = p.Name;
+            SetTab(TabSound);
+            Status("Added the sound " + p.Name);
+        }
+        else if (_choiceKind == KindPresetLoop)
+        {
+            Pattern p = Presets.AddLoop(_library, index);
+            Select(KindLoop, p.Name);
+            _patch = p.Patch;
+            SetTab(TabLoop);
+            Status("Added the loop " + p.Name + " with its sound " + p.Patch);
         }
         else
         {
@@ -751,14 +793,16 @@ public sealed partial class App : ICartridge
 
     private void Select(int kind, string name)
     {
-        if (kind == 4)
+        if (kind == KindLoop)
         {
             if (_engine.Mode == Engine.PlayLoop && name != _pattern) StopPlaying();
             _pattern = name;
             _note = null;
         }
-        else if (kind == 3) _patch = name;
-        else if (kind < 3) _preset[kind] = name;
+        else if (kind == KindSound)
+        {
+            _patch = name;
+        }
     }
 
     private void WindowKeys()
@@ -803,6 +847,19 @@ public sealed partial class App : ICartridge
             return;
         }
 
+        if (_namePurpose == NameSample)
+        {
+            if (_library.Taken(6, _name))
+            {
+                Status(_name + " already exists");
+                return;
+            }
+
+            _window = WindowNone;
+            SaveTake(_name);
+            return;
+        }
+
         string old = CurrentName();
         if (_namePurpose == NameRename && _name == old)
         {
@@ -841,8 +898,9 @@ public sealed partial class App : ICartridge
         _ui.Frame(x, y, w, h, Ui.Accent);
         if (_window == WindowName)
         {
-            string action = _namePurpose == NameNew ? "NEW " : _namePurpose == NameCopy ? "SAVE AS: " : "RENAME ";
-            _ui.Label(action + Kinds[_nameKind], x + 6, y + h - 12, Ui.Accent);
+            string action = _namePurpose == NameNew ? "NEW " + Kinds[_nameKind] : _namePurpose == NameCopy ? "SAVE AS: " + Kinds[_nameKind]
+                : _namePurpose == NameSample ? "SAVE THE RECORDING AS A SAMPLE" : "RENAME " + Kinds[_nameKind];
+            _ui.Label(action, x + 6, y + h - 12, Ui.Accent);
             _ui.Rect(x + 6, y + 22, w - 12, 11, Ui.Back);
             _ui.Label(_name + ((_blink / 20) % 2 == 0 ? "_" : ""), x + 9, y + 24, Ui.Light);
             if (_ui.Button(x + 6, y + 6, 40, "OK", true)) NameDone();
@@ -888,15 +946,16 @@ public sealed partial class App : ICartridge
         }
     }
 
+    private static readonly int[] NewKinds = { KindSong, KindLoop, KindSound, KindPresetLoop, KindPresetSound };
+
     private void NewWindow()
     {
-        int x = 1, w = 54, y = ToolbarY - 1 - (Kinds.Length * 10);
-        _ui.Rect(x, y - 1, w, (Kinds.Length * 10) + 2, Ui.Dark);
-        _ui.Frame(x, y - 1, w, (Kinds.Length * 10) + 2, Ui.Accent);
-        for (int i = 0; i < Kinds.Length; i++)
+        int x = 1, w = 60, rows = NewKinds.Length, y = ToolbarY - 1 - (rows * 10);
+        _ui.Rect(x, y - 1, w, (rows * 10) + 2, Ui.Dark);
+        _ui.Frame(x, y - 1, w, (rows * 10) + 2, Ui.Accent);
+        for (int i = 0; i < rows; i++)
         {
-            // Song first.
-            int kind = Kinds.Length - 1 - i;
+            int kind = NewKinds[i];
             if (_ui.Button(x + 2, ToolbarY - 11 - (i * 10), w - 4, Kinds[kind], false))
             {
                 NewItem(kind);
@@ -904,7 +963,7 @@ public sealed partial class App : ICartridge
             }
         }
 
-        if (_ui.LeftHit && !_ui.Inside(x, y - 1, w, (Kinds.Length * 10) + 2))
+        if (_ui.LeftHit && !_ui.Inside(x, y - 1, w, (rows * 10) + 2))
         {
             _window = WindowNone;
         }
@@ -915,7 +974,8 @@ public sealed partial class App : ICartridge
         int x = 58, w = 140, y = 40, rows = 16, h = (rows * 10) + 16;
         _ui.Rect(x, y, w, h, Ui.Dark);
         _ui.Frame(x, y, w, h, Ui.Accent);
-        _ui.Label(_choiceKind == 6 ? "OPEN PROJECT" : "OPEN " + Kinds[_choiceKind], x + 6, y + h - 11, Ui.Accent);
+        bool presets = _choiceKind == KindPresetSound || _choiceKind == KindPresetLoop;
+        _ui.Label(presets ? "ADD A " + Kinds[_choiceKind] : "OPEN " + Kinds[_choiceKind], x + 6, y + h - 11, Ui.Accent);
         if (_ui.Wheel != 0)
         {
             _choiceScroll -= _ui.Wheel;
@@ -926,7 +986,7 @@ public sealed partial class App : ICartridge
         {
             if (_ui.Button(x + 4, y + h - 24 - (i * 10), w - 13, _choices[i + _choiceScroll], false))
             {
-                Choose(_choices[i + _choiceScroll]);
+                Choose(_choices[i + _choiceScroll], i + _choiceScroll);
                 return;
             }
         }
@@ -941,7 +1001,7 @@ public sealed partial class App : ICartridge
 
     private void Create(int kind, string name)
     {
-        if (kind == 5)
+        if (kind == KindSong)
         {
             if (_library.Song.Dirty)
             {
@@ -955,7 +1015,7 @@ public sealed partial class App : ICartridge
             ResetSong();
             SetTab(TabSong);
         }
-        else if (kind == 4)
+        else if (kind == KindLoop)
         {
             var p = new Pattern();
             p.Name = name;
@@ -968,9 +1028,9 @@ public sealed partial class App : ICartridge
             p.Touch();
             _library.Patterns.Add(p);
             SetTab(TabLoop);
-            Select(4, name);
+            Select(KindLoop, name);
         }
-        else if (kind == 3)
+        else
         {
             var p = new Patch();
             p.Name = name;
@@ -979,19 +1039,6 @@ public sealed partial class App : ICartridge
             _patch = name;
             SetTab(TabSound);
         }
-        else
-        {
-            var p = new Preset();
-            p.Kind = kind;
-            p.Name = name;
-            p.V[1] = kind == Preset.Effect ? 15f : kind == Preset.Filter ? 2000f : 5f;
-            p.V[2] = kind == Preset.Effect ? 3f : kind == Preset.Filter ? 0.2f : 0f;
-            p.V[3] = kind == Preset.Effect ? 0.4f : 0f;
-            _library.Presets.Add(p);
-            _library.PresetsDirty = true;
-            _preset[kind] = name;
-            SetTab(TabEffects + kind);
-        }
     }
 
     private void SaveCopy(int kind, string old, string name)
@@ -999,40 +1046,22 @@ public sealed partial class App : ICartridge
         string error = _library.Save();
         Patch? patch = _library.FindPatch(old);
         Pattern? pattern = _library.FindPattern(old);
-        if (error.Length == 0 && kind == 5)
+        if (error.Length == 0 && kind == KindSong)
         {
             error = _library.SaveSong(name);
             if (error.Length == 0) _library.Song.Name = name;
         }
-        else if (error.Length == 0 && kind == 4 && pattern != null)
+        else if (error.Length == 0 && kind == KindLoop && pattern != null)
         {
             error = _library.SavePattern(pattern, name);
             if (error.Length == 0) error = _library.LoadPattern(name);
-            if (error.Length == 0) Select(4, name);
+            if (error.Length == 0) Select(KindLoop, name);
         }
-        else if (error.Length == 0 && kind == 3 && patch != null)
+        else if (error.Length == 0 && kind == KindSound && patch != null)
         {
             error = _library.SavePatch(patch, name);
             if (error.Length == 0) error = _library.LoadPatch(name);
             if (error.Length == 0) _patch = name;
-        }
-        else if (error.Length == 0 && kind < 3)
-        {
-            Preset? from = _library.FindPreset(kind, old);
-            if (from != null)
-            {
-                var p = new Preset();
-                p.Kind = kind;
-                p.Name = name;
-                for (int i = 0; i < 12; i++)
-                {
-                    p.V[i] = from.V[i];
-                }
-
-                _library.Presets.Add(p);
-                _library.PresetsDirty = true;
-                _preset[kind] = name;
-            }
         }
 
         Status(error.Length > 0 ? "Not saved: " + error : "Saved as " + name);
@@ -1041,20 +1070,17 @@ public sealed partial class App : ICartridge
     // Renames a resource and everything that names it (in this project's open data; other songs are not changed).
     private void Rename(int kind, string old, string name)
     {
-        if (kind >= 3)
+        string folder = kind == KindSong ? "songs" : kind == KindLoop ? "sequences" : "instruments";
+        string extension = kind == KindSong ? ".song" : kind == KindLoop ? ".sequence" : ".instrument";
+        string from = _library.Path(folder, old, extension);
+        string error = Workspace.Exists(from) ? Workspace.Move(from, _library.Path(folder, name, extension)) : "";
+        if (error.Length > 0)
         {
-            string folder = kind == 5 ? "songs" : kind == 4 ? "sequences" : "instruments";
-            string extension = kind == 5 ? ".song" : kind == 4 ? ".sequence" : ".instrument";
-            string from = _library.Path(folder, old, extension);
-            string error = Workspace.Exists(from) ? Workspace.Move(from, _library.Path(folder, name, extension)) : "";
-            if (error.Length > 0)
-            {
-                Status("Not renamed: " + error);
-                return;
-            }
+            Status("Not renamed: " + error);
+            return;
         }
 
-        if (kind == 5)
+        if (kind == KindSong)
         {
             _library.Song.Name = name;
             for (int i = 0; i < _library.Songs.Count; i++)
@@ -1062,13 +1088,25 @@ public sealed partial class App : ICartridge
                 if (_library.Songs[i] == old) _library.Songs[i] = name;
             }
         }
-        else if (kind == 4)
+        else if (kind == KindLoop)
         {
             _library.FindPattern(old)!.Name = name;
-            RenameClips(0, 7, old, name);
+            for (int l = 0; l < 8; l++)
+            {
+                List<Clip> lane = _library.Song.Lanes[l];
+                for (int i = 0; i < lane.Count; i++)
+                {
+                    if (lane[i].Name == old)
+                    {
+                        lane[i].Name = name;
+                        _library.Song.Touch();
+                    }
+                }
+            }
+
             _pattern = name;
         }
-        else if (kind == 3)
+        else
         {
             _library.FindPatch(old)!.Name = name;
             for (int i = 0; i < _library.Patterns.Count; i++)
@@ -1082,32 +1120,8 @@ public sealed partial class App : ICartridge
 
             _patch = name;
         }
-        else
-        {
-            _library.FindPreset(kind, old)!.Name = name;
-            _library.PresetsDirty = true;
-            int first = kind == Preset.Effect ? 8 : kind == Preset.Filter ? 10 : 12;
-            RenameClips(first, first + 1, old, name);
-            _preset[kind] = name;
-        }
 
         Status("Renamed to " + name + " (Ctrl+S saves)");
-    }
-
-    private void RenameClips(int firstLane, int lastLane, string old, string name)
-    {
-        for (int l = firstLane; l <= lastLane; l++)
-        {
-            List<Clip> lane = _library.Song.Lanes[l];
-            for (int i = 0; i < lane.Count; i++)
-            {
-                if (lane[i].Name == old)
-                {
-                    lane[i].Name = name;
-                    _library.Song.Touch();
-                }
-            }
-        }
     }
 
     private void AskDeleteCurrent()
@@ -1118,7 +1132,7 @@ public sealed partial class App : ICartridge
             return;
         }
 
-        string users = CurrentKind() == 3 ? PatchUsers(name) : "";
+        string users = CurrentKind() == KindSound ? PatchUsers(name) : "";
         if (users.Length > 0)
         {
             Status("Not deleted: the loop " + users + " uses it");
@@ -1146,21 +1160,35 @@ public sealed partial class App : ICartridge
         int kind = CurrentKind();
         string name = CurrentName();
         StopPlaying();
-        string folder = kind == 4 ? "sequences" : "instruments", extension = kind == 4 ? ".sequence" : ".instrument";
-        if (kind == 3 || kind == 4)
+        if (kind == KindSong)
         {
-            string path = _library.Path(folder, name, extension);
-            string error = Workspace.Exists(path) ? Workspace.Delete(path, false) : "";
-            if (error.Length > 0)
-            {
-                Status("Not deleted: " + error);
-                return;
-            }
+            return;
         }
 
-        if (kind == 4)
+        string folder = kind == KindLoop ? "sequences" : "instruments", extension = kind == KindLoop ? ".sequence" : ".instrument";
+        string path = _library.Path(folder, name, extension);
+        string error = Workspace.Exists(path) ? Workspace.Delete(path, false) : "";
+        if (error.Length > 0)
         {
-            RemoveClips(0, 7, name);
+            Status("Not deleted: " + error);
+            return;
+        }
+
+        if (kind == KindLoop)
+        {
+            for (int l = 0; l < 8; l++)
+            {
+                List<Clip> lane = _library.Song.Lanes[l];
+                for (int i = lane.Count - 1; i >= 0; i--)
+                {
+                    if (lane[i].Name == name)
+                    {
+                        lane.RemoveAt(i);
+                        _library.Song.Touch();
+                    }
+                }
+            }
+
             for (int i = _library.Patterns.Count - 1; i >= 0; i--)
             {
                 if (_library.Patterns[i].Name == name) _library.Patterns.RemoveAt(i);
@@ -1169,7 +1197,7 @@ public sealed partial class App : ICartridge
             _pattern = _library.Patterns.Count > 0 ? _library.Patterns[0].Name : "";
             _note = null;
         }
-        else if (kind == 3)
+        else
         {
             for (int i = _library.Patches.Count - 1; i >= 0; i--)
             {
@@ -1178,37 +1206,9 @@ public sealed partial class App : ICartridge
 
             _patch = _library.Patches.Count > 0 ? _library.Patches[0].Name : "";
         }
-        else if (kind < 3)
-        {
-            int first = kind == Preset.Effect ? 8 : kind == Preset.Filter ? 10 : 12;
-            RemoveClips(first, first + 1, name);
-            for (int i = _library.Presets.Count - 1; i >= 0; i--)
-            {
-                if (_library.Presets[i].Kind == kind && _library.Presets[i].Name == name) _library.Presets.RemoveAt(i);
-            }
-
-            _library.PresetsDirty = true;
-            _preset[kind] = FirstPreset(kind);
-        }
 
         ClearUndo();
         Status("Deleted " + name);
-    }
-
-    private void RemoveClips(int firstLane, int lastLane, string name)
-    {
-        for (int l = firstLane; l <= lastLane; l++)
-        {
-            List<Clip> lane = _library.Song.Lanes[l];
-            for (int i = lane.Count - 1; i >= 0; i--)
-            {
-                if (lane[i].Name == name)
-                {
-                    lane.RemoveAt(i);
-                    _library.Song.Touch();
-                }
-            }
-        }
     }
 
     // The row every editing screen starts with: previous, name, next, NEW, RENAME, DELETE.
@@ -1258,10 +1258,15 @@ public sealed partial class App : ICartridge
             return;
         }
 
-        StopTest();
-        if (_tab == TabSong)
+        if (_tab == TabSong || _tab == TabMixer)
         {
             _engine.StartSong(_songCursor);
+            if (_recording && _armed >= 0)
+            {
+                _take.Clear();
+                Status("Recording on channel " + _armed.ToString() + ": play the piano");
+            }
+
             return;
         }
 
@@ -1276,5 +1281,19 @@ public sealed partial class App : ICartridge
     {
         FinishRecording();
         _engine.Stop();
+    }
+
+    // The transport every playing screen shows: play/pause, stop and back to the start, record.
+    private void Transport(int x, int y, bool recording, string recordTip)
+    {
+        bool playing = _engine.Playing && (_tab == TabLoop ? _engine.Mode == Engine.PlayLoop : _engine.Mode == Engine.PlaySong);
+        if (_ui.Icon(x, y, 18, playing ? 1 : 0, playing, "PLAY / PAUSE (SPACE)")) PlayPause();
+        if (_ui.Icon(x + 19, y, 18, 2, false, "STOP AND BACK TO THE START (ESC)"))
+        {
+            StopPlaying();
+            _songCursor = 0;
+        }
+
+        if (_ui.Icon(x + 38, y, 18, 3, recording, recordTip)) ToggleRecord();
     }
 }

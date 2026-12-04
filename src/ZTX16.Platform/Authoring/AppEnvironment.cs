@@ -150,6 +150,9 @@ public sealed class AppEnvironment
     /// <summary>Live code analysis for the code editor, or null if the host has none.</summary>
     public ICodeAnalysis? CodeAnalysis { get; set; }
 
+    /// <summary>The microphone for recording samples, or null if the host has none.</summary>
+    public IMicrophone? Microphone { get; set; }
+
     /// <summary>The clipboard system apps read and write (in memory unless the host provides its own).</summary>
     public IClipboard Clipboard { get; set; } = new MemoryClipboard();
 
@@ -409,6 +412,11 @@ public sealed class AuthoringContext
     /// <summary>The last asset error.</summary>
     internal string AssetError { get; set; } = string.Empty;
 
+    /// <summary>The microphone recording so far (44.1 kHz mono), and whether it is running.</summary>
+    internal List<float> Recording { get; } = new();
+
+    internal bool MicrophoneOn { get; set; }
+
     /// <summary>Text and error of the last sound operation.</summary>
     internal string SoundText { get; set; } = string.Empty;
 
@@ -430,4 +438,17 @@ public sealed class AuthoringContext
 
     /// <summary>Virtual path of the last built cartridge.</summary>
     internal string LastCartridge { get; set; } = string.Empty;
+}
+
+/// <summary>A microphone the sound editor records samples from (host side; system apps only).</summary>
+public interface IMicrophone
+{
+    /// <summary>Starts recording at 44.1 kHz mono. False if there is no microphone or it cannot be opened.</summary>
+    bool Start();
+
+    /// <summary>The samples recorded since the last call (−1..1).</summary>
+    float[] Drain();
+
+    /// <summary>Stops recording.</summary>
+    void Stop();
 }

@@ -103,6 +103,7 @@ internal sealed class EnvironmentDriver : IDisposable
             name => Load(name == "code" ? CodeCartridge.Value : name == "graphics" ? GraphicsCartridge.Value : name == "help" ? HelpCartridge.Value : name == "sound" ? SoundCartridge.Value : ConsoleCartridge.Value),
             path => Load(File.ReadAllBytes(path)), 48000);
         Environment.Dialogs = Dialogs;
+        Environment.Microphone = Microphone;
         Environment.CodeAnalysis = new TestCodeAnalysis();
         Environment.Start();
     }
@@ -207,6 +208,31 @@ internal sealed class EnvironmentDriver : IDisposable
             CodeCompletionResult r = CodeIntelligence.Complete(projectDirectory, file, text, line, column, ProjectFixtures.CoreDirectory);
             return new CodeCompletionInfo(r.StartColumn, r.Items.Select(i => new CodeCompletionEntry(i.Label, (int)i.Kind, i.Detail)).ToList());
         }
+    }
+
+    /// <summary>A microphone that hears a 441 Hz tone.</summary>
+    public FakeMicrophone Microphone { get; } = new();
+
+    public sealed class FakeMicrophone : IMicrophone
+    {
+        private int _phase;
+
+        public bool On { get; private set; }
+
+        public bool Start() => On = true;
+
+        public float[] Drain()
+        {
+            var samples = new float[735];
+            for (int i = 0; i < samples.Length; i++, _phase++)
+            {
+                samples[i] = _phase % 100 < 50 ? 0.5f : -0.5f;
+            }
+
+            return On ? samples : [];
+        }
+
+        public void Stop() => On = false;
     }
 
     /// <summary>Answers host file dialogs with a preset path (null = cancelled).</summary>

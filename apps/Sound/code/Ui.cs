@@ -22,6 +22,14 @@ public sealed class Ui
     public string Tip = "";
 
     private int _held;
+    private int _blink;
+    private bool _commit;
+
+    /// <summary>The number field being typed into (0: none) and its text.</summary>
+    public int EditId;
+    public string EditText = "";
+
+    public bool Editing => EditId != 0;
 
     public void Begin()
     {
@@ -39,6 +47,40 @@ public sealed class Ui
         if (!Left && !Right)
         {
             _held = 0;
+        }
+
+        _blink++;
+        if (EditId != 0)
+        {
+            EditKeys();
+        }
+    }
+
+    // Typing into a number field: digits, point, minus; Enter or a click elsewhere keeps it, Esc drops it.
+    private void EditKeys()
+    {
+        string text = Input.GetText();
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (((c >= '0' && c <= '9') || c == '.' || c == ',' || c == '-') && EditText.Length < 9)
+            {
+                EditText = EditText + Strings.Sub(text, i, 1);
+            }
+        }
+
+        if (Input.WasKeyTyped(Key.Backspace) && EditText.Length > 0)
+        {
+            EditText = Strings.Sub(EditText, 0, EditText.Length - 1);
+        }
+
+        if (Input.WasKeyPressed(Key.Escape))
+        {
+            EditId = 0;
+        }
+        else if (Input.WasKeyPressed(Key.Enter) || Input.WasKeyPressed(Key.KeypadEnter) || LeftHit)
+        {
+            _commit = true;
         }
     }
 
@@ -128,9 +170,34 @@ public sealed class Ui
     /// <summary>A labelled slider with its value. With <paramref name="fine"/> the low end is spread out.</summary>
     public float Slider(int x, int y, int w, string label, float value, float min, float max, int decimals, bool fine = false, string tip = "")
     {
-        int labelWidth = 44, valueWidth = 28, track = w - labelWidth - valueWidth, tx = x + labelWidth;
+        int labelWidth = 44, valueWidth = 28, track = w - labelWidth - valueWidth, tx = x + labelWidth, vx = tx + track + 2;
         int id = (x * 1000) + y + 1;
         float before = value;
+
+        // The number can be typed: click it, type, Enter (Esc cancels).
+        if (EditId == id)
+        {
+            Rect(vx, y, valueWidth - 2, 8, Back);
+            Label(EditText + ((_blink / 15) % 2 == 0 ? "_" : ""), vx + 1, y + 1, Accent, valueWidth - 2);
+            if (_commit)
+            {
+                _commit = false;
+                EditId = 0;
+                float typed;
+                if (ParseNumber(EditText, out typed))
+                {
+                    value = Util.ClampF(typed, min, max);
+                }
+            }
+        }
+        else if (LeftHit && Over(vx, y, valueWidth - 2, 8))
+        {
+            EditId = id;
+            EditText = "";
+            _commit = false;
+            Input.GetText();
+        }
+
         Press(id, tx - 2, y, track + 4, 8);
         if (Held(id) && Left)
         {
@@ -140,7 +207,7 @@ public sealed class Ui
 
         if (Over(x, y, w, 8))
         {
-            Tip = tip.Length > 0 ? tip : Tip;
+            Tip = tip.Length > 0 ? tip + ". CLICK THE NUMBER TO TYPE IT" : "CLICK THE NUMBER TO TYPE IT";
             if (Wheel != 0)
             {
                 float unit = 1f;
@@ -167,7 +234,10 @@ public sealed class Ui
         Label(label, x, y + 1, Soft, labelWidth);
         Rect(tx, y + 3, track, 1, Mid);
         Rect(tx + (int)(p * (track - 3)), y, 3, 8, Accent);
-        Label(Util.Number(value, decimals), tx + track + 3, y + 1, Light);
+        if (EditId != id)
+        {
+            Label(Util.Number(value, decimals), vx + 1, y + 1, Light);
+        }
 
         // The shown precision is the kept precision, so that what is seen is what is saved.
         if (value != before)
@@ -182,6 +252,108 @@ public sealed class Ui
         }
 
         return value;
+    }
+
+    /// <summary>Reads a typed number: digits, one point, a leading minus.</summary>
+    public static bool ParseNumber(string text, out float value)
+    {
+        value = 0f;
+        bool negative = false, point = false, digits = false;
+        float scale = 0.1f;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '-' && i == 0)
+            {
+                negative = true;
+            }
+            else if ((c == '.' || c == ',') && !point)
+            {
+                point = true;
+            }
+            else if (c >= '0' && c <= '9')
+            {
+                digits = true;
+                int d = c - '0';
+                if (point)
+                {
+                    value += d * scale;
+                    scale /= 10f;
+                }
+                else
+                {
+                    value = (value * 10f) + d;
+                }
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        value = negative ? -value : value;
+        return digits;
+    }
+
+    /// <summary>A transport button with a picture: 0 play, 1 pause, 2 stop, 3 record.</summary>
+    public bool Icon(int x, int y, int w, int icon, bool on, string tip)
+    {
+        bool over = Over(x, y, w, 9);
+        if (over)
+        {
+            Tip = tip;
+        }
+
+        int color = icon == 0 ? Green : icon == 1 ? 11 : icon == 2 ? 20 : 7;
+        Rect(x, y, w, 9, on ? color : over ? Mid : Dark);
+        int ink = on ? Back : color, cx = x + (w / 2);
+        if (icon == 0)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                Rect(cx - 2 + i, y + 1 + i, 1, 7 - (i * 2), ink);
+            }
+        }
+        else if (icon == 1)
+        {
+            Rect(cx - 3, y + 1, 2, 7, ink);
+            Rect(cx + 1, y + 1, 2, 7, ink);
+        }
+        else if (icon == 2)
+        {
+            Rect(cx - 3, y + 1, 7, 7, ink);
+        }
+        else
+        {
+            Rect(cx - 2, y + 1, 5, 7, ink);
+            Rect(cx - 3, y + 2, 7, 5, ink);
+        }
+
+        return LeftHit && over;
+    }
+
+    /// <summary>A vertical fader 0..1; right click: 1.</summary>
+    public float Fader(int id, int x, int y, int w, int h, float value, string tip)
+    {
+        Press(id, x, y, w, h);
+        if (Held(id) && Left)
+        {
+            value = Util.ClampF((Y - y - 1) / (float)(h - 3), 0f, 1f);
+        }
+
+        if (Over(x, y, w, h))
+        {
+            Tip = tip;
+            value = Util.ClampF(value + (Wheel * 0.05f), 0f, 1f);
+            if (RightHit)
+            {
+                value = 1f;
+            }
+        }
+
+        Rect(x + (w / 2), y, 1, h, Mid);
+        Rect(x, y + (int)(value * (h - 3)), w, 3, Accent);
+        return Util.Round(value * 100f) / 100f;
     }
 
     private static float CubeRoot(float v)

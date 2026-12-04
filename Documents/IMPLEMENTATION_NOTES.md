@@ -434,43 +434,42 @@ structs, which the VM does not support; C# 12 uses arrays.
   `ModulationDestination` (Pitch, Volume), `ChannelState`, `FilterMode`, `EffectType`, `ProcessorUnit`,
   `ProcessorParameter`.
 - **Timing and threads.** Control calls are validated at once on the runtime thread (bad channel/unit
-  indices, unsupported operations for a channel kind and non-finite numbers trap the cartridge; out-of-range
+  indices and non-finite numbers trap the cartridge; out-of-range
   numbers are clamped) and queued. The Audio Update phase of the tick applies the whole batch under the
   engine lock, so a tick's changes start together; calls made in Initialize or Render apply at the next Audio
   Update. The audio thread renders under the same lock. Read-backs (`GetChannelState`, `GetEffectivePitch`,
   `GetEffectiveVolume`, `GetLfoValue`, `GetAdsrValue`) return the state after the last rendered audio.
-- **Channels.** 0–5 Synth (Sine, Triangle, Saw, Reverse Saw, Square, Noise — naive, non-band-limited; noise
-  is a deterministic xorshift value changing at the channel frequency), 6–7 Sample/Wavetable. Frequency
-  0.01..20000 Hz, volume 0..1, constant-power pan, mute (the channel keeps running), finalizing mixer volume.
-  Defaults: 440 Hz, volume 1, ADSR 5 ms / 0 / 1 / 50 ms on Volume with amount 1.
-- **Voice state.** NoteOn starts or retriggers Attack from the current envelope level (oscillator phase
-  resets only from Idle; a sample always restarts); NoteOff starts Release from the current level; Stop is
-  immediate. Release ending → Idle. A sample channel without a source ignores NoteOn.
+- **Channels.** Eight identical channels; each plays a sample, a wavetable or a built-in wavetable (Sine,
+  Triangle, Saw, Reverse Saw, Square: 64-sample tables; Noise: a table refilled with deterministic xorshift values
+  every cycle). Frequency 0.01..20000 Hz, volume 0..1, constant-power pan, mute (the channel keeps running), mixer
+  volume. A channel without a source ignores NoteOn.
+- **Voice state.** NoteOn starts or retriggers both ADSRs from their current level (wavetable phase resets only
+  from Idle; a sample always restarts); NoteOff releases both; Stop is immediate. The channel's state is that of
+  ADSR 1: its release ending → Idle.
 - **Samples** play at 44.1 kHz × Playback Rate (0..64) with linear interpolation; one-shot by default
   (`UseSample` resets looping); reaching the physical end → Idle. `SetSampleLoop(loop, start, end)` (end −1 =
   sample end). **Wavetables**: 64 samples, linear interpolation, cyclic.
-- **Modulation**, fixed order Base → LFO1 → LFO2 → ADSR. Pitch amounts are semitones (±96, summed, then
-  `2^(s/12)`); volume amounts are factors (LFO: `v·(1 + a·lfo)`; ADSR: `v·(1 − a + a·env)` for a ≥ 0,
-  `v·(1 + a·env)` for a < 0); the result is clamped. Each channel ADSR has one destination
-  (`RouteAdsr`); each LFO→destination connection has its own amount (0 disconnects). LFOs: Triangle, Saw,
-  Reverse Saw, Square, 0.01..60 Hz, output −1..1, always running.
-- **Filters** (2): stereo TPT state-variable, LP/HP/BP, cutoff 20..20000 Hz (≤ 0.45 × output rate),
-  resonance 0..1. LFOs modulate Cutoff (semitones) and Resonance (additive).
-- **FX** (2): Chorus (Delay 1..40 ms, Depth 0..20 ms, Mix) — an LFO routed to Depth swings the delay by
-  ±Depth ms, so without one it is a static short delay; Delay (Time 1..1000 ms, Feedback 0..0.95, Mix);
-  Reverb (Freeverb-style: 4 combs + 2 allpasses per side; Size 0..1, Decay 0..1, Mix). LFO amounts on FX
-  parameters are additive in the parameter's units. Changing the type clears the buffers.
-- **Routing.** `AssignProcessor(unit, target)`: −1 none, 0..7 insert on that channel, 8 (`Audio.Global`)
-  after mixing; reassigning replaces (and clears the unit's state). Units run in the order Filter1, Filter2,
-  FX1, FX2 wherever they are assigned.
-- **Signal path.** source → ADSR/volume/pan → inserts → mixer volume → sum → global units → master volume →
-  safety limiter (instant attack, ~0.1 s release) → clamp to −1..1.
+- **Modulation**, per channel, fixed order Base → LFO 1 → LFO 2 → ADSR 1 → ADSR 2. Each ADSR and LFO drives one
+  destination: Pitch or Cutoff (semitones, summed, clamped to **±12**) or Volume (a factor −1..1: LFO
+  `v·(1 + a·lfo)`, ADSR `v·(1 − a + a·env)` for a ≥ 0, `v·(1 + a·env)` for a < 0). Defaults: ADSR 1 5 ms / 0 / 1 /
+  50 ms on Volume with amount 1; ADSR 2 and both LFOs amount 0. LFOs: Triangle, Saw, Reverse Saw, Square, Sine,
+  0.01..60 Hz, always running.
+- **Channel filter**: stereo TPT state-variable, LP/HP/BP/Off (default Off), cutoff 20..20000 Hz (≤ 0.45 × output
+  rate), resonance 0..1; ADSRs and LFOs move its cutoff. **FX slots** (2 per channel, default None): Chorus (Delay
+  1..40 ms, Depth 0..20 ms, swings at 0.8 Hz, Mix), Delay (Time 1..1000 ms, Feedback 0..0.95, Mix), Reverb
+  (Freeverb-style: 4 combs + 2 allpasses per side; Size, Decay, Mix). Buffers are made the first time an effect
+  type needs them; changing the type clears them.
+- **Mixer.** Per channel: mixer volume, mute, filter send (through the global filter or not), effect sends 1 and 2
+  (0..1). One global filter and two global FX units; a global unit returns only the effect, at its Mix level.
+- **Signal path.** source → ADSRs/volume/pan → channel filter → FX slot 1 → FX slot 2 → mixer volume → mute →
+  (global filter if the send is on) + sends to the global FX → sum → master volume → safety limiter (instant
+  attack, ~0.1 s release) → clamp to −1..1.
 - **Resources.** Sample: project `.wav` (PCM 8/16/24/32-bit or float, any channel count/rate; the build
   downmixes, resamples linearly to 44.1 kHz and quantizes to signed 8-bit, max 60 s); cartridge i32 frame
   count + bytes; extract writes an 8-bit mono WAV. Wavetable: project `.wavetable` JSON
   `{ "samples": [64 integers −128..127] }`; cartridge 64 bytes.
-- HelloSquare: gem chime (square, two notes), wall thud (noise), engine hum while moving (wavetable + LFO
-  vibrato + insert low-pass), fanfare sample for the last gem, global reverb; M mutes (master volume 0).
+- HelloSquare: gem chime (square, two notes), wall thud (noise), engine hum while moving (wavetable with its own LFO
+  vibrato and low-pass), fanfare sample for the last gem, reverb from the song's mixer; M mutes (master volume 0).
 - The high-level model (Instrument, Voice, allocator, Sequence, Song) is Audio-2, below.
 
 ## Audio-2 — instruments, voices, sequences and songs
@@ -478,14 +477,14 @@ structs, which the VM does not support; C# 12 uses arrays.
 - All of it is Core library code (`Music.cs`) on top of the Audio-1 syscalls. Instrument, Sequence and Song
   resources reach it as flat value streams through `data.value_count/value/float_value/string(type, name, …)`
   (`ValueStream`, layouts in `InstrumentFormat`, `SequenceFormat`, `SongFormat`).
-- **Instrument** (`.instrument`): exactly one source (`waveform`, `sample` or `wavetable`), volume, pan, ADSR,
-  ADSR destination and amount, desired LFO 1/2 amounts for pitch and volume, and for samples loop, rate and
-  `baseNote`. It never configures LFOs, filters or FX themselves. Synth instruments use channels 0–5, the
-  others 6–7. Notes: MIDI numbers (C4 = 60, A4 = 69 = 440 Hz, equal temperament); a sample plays at `rate`
-  on `baseNote` and is transposed by semitone ratios.
-- **ChannelGroup**: eligible channels in preference order (one kind only) and a `StealPolicy` — `ByOrder`
-  (default), `Oldest` (earliest current sound start), `Quietest` (lowest effective volume).
-  `ChannelGroup.Synth()` and `ChannelGroup.Samplers()` are the full sets.
+- **Instrument** (`.instrument`): exactly one source (`waveform`, `sample` or `wavetable`), volume, pan,
+  `adsr1`/`adsr2`, `lfo1`/`lfo2` (waveform, hz, target, amount), `filter`, `fx1`/`fx2`, and for samples loop, rate
+  and `baseNote`. The older keys `adsr`, `adsrTarget`, `adsrAmount` and `lfo1: { "pitch" }` still load. Applying
+  an instrument configures the whole channel. Any instrument plays on any channel. Notes: MIDI numbers (C4 = 60,
+  A4 = 69 = 440 Hz, equal temperament); a sample plays at `rate` on `baseNote` and is transposed by semitone ratios.
+- **ChannelGroup**: eligible channels in preference order and a `StealPolicy` — `ByOrder` (default), `Oldest`
+  (earliest current sound start), `Quietest` (lowest effective volume). `ChannelGroup.All()` is all eight; a voice
+  without a group uses it.
 - **Voice**: `Play(note)`, `PlayPitch(hz or rate)`, `ReleaseNote`, `Stop`, `SetVolume`/`SetPan` overrides,
   `StealLock`, `Channel`, `IsPlaying`. Allocation: a free channel first; otherwise the policy chooses among
   channels not held by a sounding steal-locked voice. **If every candidate is locked, `Play` returns false and
@@ -499,21 +498,21 @@ structs, which the VM does not support; C# 12 uses arrays.
   `SetBpm(bpm)` = `bpm × ticksPerBeat / 3600`. Each `Update` first runs the events due at the current position,
   then advances; NoteOff at `start + gate` comes before a note starting at the same time. `Finished` is true
   for one update; `Stop` releases the held note. Polyphony = several playbacks.
-- **Song** (`.song`): `ticksPerBeat`, `bpm`, `length`, `loop` and timed events — sequence → physical channel
-  (null clears it), LFO settings, LFO → channel route, LFO → processor route, filter and effect settings with
-  optional assignment. The build checks that sequences exist and that their instrument kind matches the
-  channel. **SongPlayback** (`Play`, `Stop`, `Update`, `TimeScale`/`SetBpm`, `Controls(channel)`,
-  `Finished`) drives the named channels directly, without the allocator. Sequences inside a song follow the
-  song's tempo, each in its own `ticksPerBeat`.
+- **Song** (`.song`): `ticksPerBeat`, `bpm`, `length`, `loop`, `mixer` (master; per channel volume, mute, filter
+  send, fx1/fx2 sends; the global filter and the two global FX units) and timed events — a sequence on a physical
+  channel (null clears it). Older songs with LFO, filter or effect events are refused with a message that says
+  where those belong now. The build checks that sequences exist. **SongPlayback** (`Play`, `Stop`, `Update`,
+  `TimeScale`/`SetBpm`, `Controls(channel)`, `Finished`) sets the mixer up on `Play` and drives the named channels
+  directly, without the allocator. Sequences inside a song follow the song's tempo, each in its own `ticksPerBeat`.
 - **Stealing a song channel.** A song channel counts as occupied (never free) for the allocator, so voices
   take it only by stealing. While stolen the song has no control: its timeline continues, missed events are
   not replayed. When the stealing voice's sound has ended the song takes the channel back at its next update
-  and restores the sequence's instrument; LFO/filter/FX settings stay as they are. The song never steals back
+  and restores the sequence's instrument; the mixer stays as it is. The song never steals back
   from a sounding voice.
 - Mixing the low-level `Audio` calls with voices on the same channels is the game's responsibility: give
   effects and music separate channel groups.
 - HelloSquare: effects are voices (chime and thud share channels 0–1, hum on 7, fanfare on 6); a looping
-  three-part song (bass, arpeggio through Filter 2 with an LFO 2 wah, lead with LFO 2 vibrato) plays on
+  three-part song (bass, arpeggio with an LFO wah on its own filter, lead with vibrato) plays on
   channels 2–4; M toggles it.
 
 ## Host launcher — ZTX16.exe
@@ -824,16 +823,27 @@ structs, which the VM does not support; C# 12 uses arrays.
 ## Sound editor (F5, `apps/Sound`)
 
 - One app works on one project's audio resources: instruments ("sounds"), sequences ("loops"), songs, samples and
-  wavetables. Screens: SONG, LOOP (piano roll), SOUND, EFFECTS, FILTERS, LFO. Files: `Model.cs` (data, load, save, lanes
-  to song events), `Engine.cs` (plays unsaved data by the runtime's rules), `Ui.cs` (immediate controls), `App.cs`
-  (toolbar, windows, piano) and one file per screen. Controls are drawn and handled in `Render`.
+  wavetables. Screens: SONG (eight channel lanes), LOOP (piano roll), SOUND (source, ADSR 1 and 2, volume, pan),
+  LFO (LFO 1 and 2), FX (the sound's filter and two effects), MIXER (channel strips, global filter, two global
+  effects, master) and MIC (recording a sample). Files: `Model.cs`, `ModelSong.cs` (data, load, save, lanes to song
+  events), `Engine.cs` (plays unsaved data by the runtime's rules, applies the song's mixer at once), `Ui.cs`
+  (immediate controls), `App.cs` (toolbar, windows, piano), `Presets.cs` and one file per screen.
 - Platform: `SoundCodec` and the authoring syscalls `sounds.*` (SDK `Sounds`): resources as flat integer arrays,
-  fractions × 10000; live samples and wavetables from memory; import and export through the host's file dialogs.
+  fractions × 10000; live samples and wavetables from memory; import and export through the host's file dialogs;
+  the microphone (`mic_start`, `mic_level` each tick, `mic_stop`) through the host's `IMicrophone` (SDL3 recording
+  device, 44.1 kHz mono, at most 60 s).
 - **Piano** on every screen: Z S X D C V G B H N J M from C of the octave, Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P an octave
-  higher; Up/Down change the octave, Space plays, Esc stops (then leaves). Letters are not shortcuts.
-- **Song lanes**: clips become song events; effect and filter lanes have a target lane (a channel or global). Loading a
-  song rebuilds the lanes, so hand-written songs open too; LFO to channel events have no lane and are kept as they are.
-- **Presets** (effect, filter, LFO) are editor data in `<project>/sound.presets`; songs hold the values. Settings found
-  in a song without a preset get one. Editing a preset changes the open song, not other songs.
+  higher. The toolbar's − OCT + buttons (or Up/Down) move it by an octave; Space plays, Esc stops (then leaves).
+- **Numbers can be typed**: a click on a slider's number opens a field; Enter (or a click elsewhere) keeps it, Esc
+  drops it. Values are clamped to the slider's range (for example ±12 semitones for pitch and cutoff amounts).
+- **Transport** buttons are pictures: play/pause (green), stop and back to the start (blue), record (red).
+- **Recording into a song**: click a channel's name (it lights up and the red dot shows), choose a sound below, press
+  play and play the piano. Stopping makes a new loop (`take00`, …) with that sound and puts it on that channel at the
+  bar where the first note was played. The piano plays through that channel meanwhile.
+- **Built-in presets** (NEW → PRESET SOUND / PRESET LOOP): sounds built from built-in waves (bass, lead, pad, pluck,
+  bell, organ, wobble, kick, snare, hihat) and loops that use them (drums, bass line, arpeggio, pad chords, melody,
+  bells, wobble bass); a loop brings its sound if the project has none of that name.
+- **MIC**: record, see the level and the waveform, play the recording on the keyboard (C4 = as recorded), SAVE makes
+  a sample and a sound that plays it.
 - Editor keys `color` and `beats` in `.sequence` / `.song` are ignored by the build.
-- Not yet: trimming samples, undo of sound and preset settings, rendering a song to WAV, resources in subfolders.
+- Not yet: trimming samples, undo of sound and mixer settings, rendering a song to WAV, resources in subfolders.

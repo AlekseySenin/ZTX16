@@ -158,14 +158,8 @@ public sealed class Game : ICartridge
     {
         Audio.SetMasterVolume(0.8f);
 
-        // Shared processing is the game's job: LFO 1 gives the hum its vibrato (the instrument asks for the
-        // amount), Filter 1 is an insert low-pass on the hum's channel, FX 1 a little reverb on everything.
-        // The song sets up LFO 2 and Filter 2 itself.
-        Audio.SetLfo(0, LfoWaveform.Triangle, 6f);
-        Audio.SetFilter(0, FilterMode.LowPass, 500f, 0.3f);
-        Audio.AssignProcessor(ProcessorUnit.Filter1, 7);
-        Audio.SetEffect(0, EffectType.Reverb, 0.6f, 0.5f, 0.2f);
-        Audio.AssignProcessor(ProcessorUnit.Fx1, Audio.Global);
+        // Each instrument brings its own envelopes, LFOs, filter and effects (the hum has a vibrato and a
+        // low-pass filter); the song sets up the mixer, with a little reverb on every channel.
 
         // Effects use their own channel groups, so they never steal the song's channels 2–5.
         var effects = new ChannelGroup(new int[] { 0, 1 });

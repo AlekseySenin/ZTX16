@@ -4,6 +4,8 @@ namespace ZTX16.Tests;
 
 public class SoundEditorTests
 {
+    private const int TabSong = 0, TabLoop = 1, TabSound = 2, TabLfo = 3, TabFx = 4, TabMixer = 5, TabMic = 6;
+
     private static EnvironmentDriver Start()
     {
         var env = new EnvironmentDriver();
@@ -25,9 +27,12 @@ public class SoundEditorTests
         return env;
     }
 
-    private static void Tab(EnvironmentDriver env, int tab) => env.Click((tab * 43) + 5, 238);
+    private static void Tab(EnvironmentDriver env, int tab) => env.Click((tab * 256 / 7) + 5, 238);
 
     private static void Save(EnvironmentDriver env) => env.Press(Key.S, ctrl: true);
+
+    // The middle of channel c's lane on the song screen, at bar b (counted from 0).
+    private static (int X, int Y) Lane(int channel, int bar) => (29 + (bar * 16) + 8, 211 - ((channel + 1) * 18) + 9);
 
     private static double Loudness(EnvironmentDriver env, int ticks = 12)
     {
@@ -47,16 +52,20 @@ public class SoundEditorTests
 
     private static SongDefinition Song(EnvironmentDriver env) => SongFormat.ParseJson(Text(env, "songs/theme.song"), "theme");
 
+    private static InstrumentDefinition Instrument(EnvironmentDriver env, string name) =>
+        InstrumentFormat.ParseJson(Text(env, "instruments/" + name + ".instrument"), name);
+
     private static void Key_(EnvironmentDriver env, Key key, bool down) =>
         env.Active.Session.Input.Enqueue(ZTX16.Platform.Input.InputEvent.KeyChange(key, down));
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
+    [InlineData(TabSong)]
+    [InlineData(TabLoop)]
+    [InlineData(TabSound)]
+    [InlineData(TabLfo)]
+    [InlineData(TabFx)]
+    [InlineData(TabMixer)]
+    [InlineData(TabMic)]
     public void TheKeyboardIsAPianoOnEveryScreen(int tab)
     {
         using EnvironmentDriver env = Start();
@@ -66,17 +75,29 @@ public class SoundEditorTests
         Assert.True(Loudness(env) > 1);
         Key_(env, Key.Z, false);
         env.Tick();
-        Loudness(env, 60);
+        Loudness(env, 90);
         Assert.Equal(0, Loudness(env, 2), 3);
         Key_(env, Key.Digit2, true);                        // a black key of the upper octave
         Assert.True(Loudness(env) > 1);
     }
 
     [Fact]
+    public void TheOctaveButtonsTransposeTheKeyboard()
+    {
+        using EnvironmentDriver env = Start();
+        int plus = 1 + 16 + 2 + 20 + 2 + 20 + 2 + 32 + 2 + 28 + 2 + 28 + 2 + 31 + 4;     // after the six tools: -, OCT, +
+        env.Click(plus, 250);
+        Key_(env, Key.Z, true);
+        Loudness(env, 3);
+        float pitch = Enumerable.Range(0, 8).Max(c => env.Active.Session.Audio.GetEffectivePitch(c) * (env.Active.Session.Audio.GetChannelState(c) != 0 ? 1 : 0));
+        Assert.Equal(523.25f, pitch, 0);                    // C5: one octave up
+    }
+
+    [Fact]
     public void SpacePlaysTheSongAndEscapeStopsIt()
     {
         using EnvironmentDriver env = Start();
-        Tab(env, 0);
+        Tab(env, TabSong);
         env.Press(Key.Space);
         Assert.True(Loudness(env, 30) > 1);
         env.Press(Key.Escape);
@@ -90,70 +111,83 @@ public class SoundEditorTests
     {
         using EnvironmentDriver env = Start();
         SongDefinition before = Song(env);
-        Tab(env, 0);
-        env.Click(29 + (4 * 16) + 8, 205);                  // channel 0, bar 5: the first loop (arp, 4 bars)
+        Tab(env, TabSong);
+        env.Click(Lane(0, 4).X, Lane(0, 4).Y);              // channel 0, bar 5: the first loop (arp, 4 bars)
         Save(env);
         SongDefinition after = Song(env);
         Assert.Equal(128, after.Length);
-        SongEvent placed = Assert.Single(after.Events, e => e.Kind == 0 && e.P0 == 0 && e.Name is not null);
+        SongEvent placed = Assert.Single(after.Events, e => e.Channel == 0 && e.Name is not null);
         Assert.Equal((64, "arp"), (placed.At, placed.Name));
-        foreach (SongEvent e in before.Events.Where(e => e.Kind == 0))
+        foreach (SongEvent e in before.Events)
         {
-            Assert.Contains(after.Events, a => a.At == e.At && a.Kind == 0 && a.P0 == e.P0 && a.Name == e.Name);
+            Assert.Contains(e, after.Events);
         }
 
-        // The filter, the LFO and its route come back through the presets made for them.
-        foreach (SongEvent e in before.Events.Where(e => e.Kind != 0))
-        {
-            Assert.Contains(after.Events, a => a.At == e.At && a.Kind == e.Kind && a.P0 == e.P0 && a.P1 == e.P1 && a.F0 == e.F0 && a.F1 == e.F1 && a.Assign == e.Assign);
-        }
-
-        Assert.Contains("filter00", Text(env, "sound.presets"));
+        Assert.Equal(before.Mixer, after.Mixer);
 
         env.Press(Key.Z, ctrl: true);
         Save(env);
-        Assert.DoesNotContain(Song(env).Events, e => e.Kind == 0 && e.P0 == 0 && e.Name is not null);
+        Assert.DoesNotContain(Song(env).Events, e => e.Channel == 0 && e.Name is not null);
     }
 
     [Fact]
-    public void ASynthLoopDoesNotGoOnASampleChannel()
+    public void AnyLoopGoesOnAnyChannel()
     {
         using EnvironmentDriver env = Start();
-        Tab(env, 0);
-        env.Click(29 + 8, 211 - (6 * 13) - 7);              // channel 6
+        Tab(env, TabSong);
+        env.Click(Lane(6, 0).X, Lane(6, 0).Y);
         Save(env);
-        Assert.DoesNotContain(Song(env).Events, e => e.Kind == 0 && e.P0 == 6);
+        Assert.Contains(Song(env).Events, e => e.Channel == 6 && e.Name == "arp");
     }
 
     [Fact]
     public void AClipIsDraggedStretchedAndRemoved()
     {
         using EnvironmentDriver env = Start();
-        Tab(env, 0);
-        int y = 211 - (2 * 13) - 7;                         // channel 2: bass, bars 1-4
+        Tab(env, TabSong);
+        int y = Lane(2, 0).Y;                               // channel 2: bass, bars 1-4
         env.Drag(29 + 63, y, 29 + 31, y);                   // its right edge to the end of bar 2
         Save(env);
-        Assert.Contains(Song(env).Events, e => e.Kind == 0 && e.P0 == 2 && e.Name is null && e.At == 32);
+        Assert.Contains(Song(env).Events, e => e.Channel == 2 && e.Name is null && e.At == 32);
         env.Drag(29 + 8, y, 29 + 24, y);                    // one bar later
         Save(env);
-        Assert.Contains(Song(env).Events, e => e.Kind == 0 && e.P0 == 2 && e.Name == "bass" && e.At == 16);
+        Assert.Contains(Song(env).Events, e => e.Channel == 2 && e.Name == "bass" && e.At == 16);
         env.Click(29 + 24, y, MouseButton.Right);
         Save(env);
-        Assert.DoesNotContain(Song(env).Events, e => e.Kind == 0 && e.P0 == 2);
+        Assert.DoesNotContain(Song(env).Events, e => e.Channel == 2);
+    }
+
+    [Fact]
+    public void ThePianoRecordsANewLoopIntoTheChosenSongChannel()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabSong);
+        env.Click(14, 211 - (4 * 18) + 13);                 // channel 3's name: record into it
+        env.Click(46 + 51 + 10, 48 - 11 + 4);               // the sounds below: the sixth one, lead
+        env.Click(10, 226);                                 // play
+        Key_(env, Key.Q, true);                             // C5
+        env.Tick(30);
+        Key_(env, Key.Q, false);
+        env.Tick(3);
+        env.Click(29, 226);                                 // stop
+        Save(env);
+        SongEvent take = Assert.Single(Song(env).Events, e => e.Channel == 3 && e.Name is not null && e.Name.StartsWith("take"));
+        SequenceDefinition loop = SequenceFormat.ParseJson(Text(env, "sequences/" + take.Name + ".sequence"), "take");
+        Assert.Equal("lead", loop.Instrument);
+        Assert.Contains(loop.Events, e => e.Kind == 0 && e.Note == 72);
     }
 
     [Fact]
     public void NotesAreDrawnAndErasedInThePianoRoll()
     {
         using EnvironmentDriver env = Start();
-        Tab(env, 1);
+        Tab(env, TabLoop);
         SequenceDefinition before = SequenceFormat.ParseJson(Text(env, "sequences/arp.sequence"), "arp");
-        env.Drag(23 + 2, 30 + (30 * 6 / 2) + 2, 23 + (3 * 8) + 4, 30 + 90 + 2);    // ticks 0-3 of the row 48 + 15 = 63
+        env.Drag(23 + 2, 30 + 90 + 2, 23 + (3 * 8) + 4, 30 + 90 + 2);      // ticks 0-3 of the row 48 + 15 = 63
         Save(env);
         SequenceDefinition after = SequenceFormat.ParseJson(Text(env, "sequences/arp.sequence"), "arp");
         Assert.Equal((0, 63, 4), (after.Events[0].Kind, after.Events[0].Note, after.Events[0].Gate));
         Assert.Equal(before.Events.Sum(e => e.Length), after.Events.Sum(e => e.Length));
-        Assert.Equal("arp", after.Instrument);
 
         env.Click(23 + 4, 122, MouseButton.Right);
         Save(env);
@@ -165,26 +199,25 @@ public class SoundEditorTests
     {
         using EnvironmentDriver env = Start();
         SequenceDefinition before = SequenceFormat.ParseJson(Text(env, "sequences/arp.sequence"), "arp");
-        Tab(env, 1);
+        Tab(env, TabLoop);
         env.Click(240, 216);                                // another colour
         Save(env);
         SequenceDefinition after = SequenceFormat.ParseJson(Text(env, "sequences/arp.sequence"), "arp");
         Assert.Contains("\"color\"", Text(env, "sequences/arp.sequence"));
         Assert.Equal(before.Events, after.Events);
-        Assert.Equal((before.Bpm, before.TicksPerBeat, before.Loop), (after.Bpm, after.TicksPerBeat, after.Loop));
     }
 
     [Fact]
     public void ThePianoIsRecordedIntoTheLoop()
     {
         using EnvironmentDriver env = Start();
-        Tab(env, 1);
-        env.Click(172, 226);                                // REC starts playing
+        Tab(env, TabLoop);
+        env.Click(176, 226);                                // record: starts playing
         Key_(env, Key.Q, true);                             // C5
         env.Tick(20);
         Key_(env, Key.Q, false);
         env.Tick(3);
-        env.Click(150, 226);                                // STOP
+        env.Click(157, 226);                                // stop
         Save(env);
         SequenceDefinition after = SequenceFormat.ParseJson(Text(env, "sequences/arp.sequence"), "arp");
         Assert.Contains(after.Events, e => e.Kind == 0 && e.Note == 72 && e.Gate >= 2);
@@ -195,13 +228,68 @@ public class SoundEditorTests
     {
         using EnvironmentDriver env = Start();
         env.Click(10, 82);                                  // SINE
-        env.Drag(60, 190, 47 + 54, 190);                    // SUSTAIN to the top
+        env.Drag(60, 180, 97, 180);                         // ADSR 1 SUSTAIN to the top
+        env.Click(131 + 30 + 62 + 10, 214);                 // ADSR 2 drives the cutoff
         Save(env);
-        InstrumentDefinition arp = InstrumentFormat.ParseJson(Text(env, "instruments/arp.instrument"), "arp");
+        InstrumentDefinition arp = Instrument(env, "arp");
         Assert.Equal(0, arp.Waveform);
-        Assert.Equal(1f, arp.Sustain);
+        Assert.Equal(1f, arp.Adsr1.Sustain);
+        Assert.Equal(0.12f, arp.Adsr1.Decay);
+        Assert.Equal(2, arp.Adsr2.Target);
         Assert.Equal(0.09f, arp.Volume);
-        Assert.Equal(0.12f, arp.Decay);
+        Assert.Equal(new FilterSetting(0, 1500f, 0.35f), arp.Filter);     // what the sound had stays
+    }
+
+    [Fact]
+    public void ANumberIsTypedIntoAField()
+    {
+        using EnvironmentDriver env = Start();
+        env.Click(110, 202);                                // ADSR 1 ATTACK's number
+        env.Text("0.25");
+        env.Press(Key.Enter);
+        Tab(env, TabLfo);
+        env.Click(240, 129 + 47);                           // LFO 1 AMOUNT's number
+        env.Text("30");                                     // more than an octave: kept at 12
+        env.Press(Key.Enter);
+        Save(env);
+        InstrumentDefinition arp = Instrument(env, "arp");
+        Assert.Equal(0.25f, arp.Adsr1.Attack);
+        Assert.Equal(12f, arp.Lfo1.Amount);
+    }
+
+    [Fact]
+    public void TheFxScreenSetsTheSoundsFilterAndEffects()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabFx);
+        env.Click(40 + 53 + 10, 214);                       // HIGH PASS
+        env.Click(52 + 50 + 10, 120 + 44);                  // effect 1: DELAY
+        env.Click(52 + 100 + 10, 68 + 44);                  // effect 2: REVERB
+        Save(env);
+        InstrumentDefinition arp = Instrument(env, "arp");
+        Assert.Equal(1, arp.Filter.Mode);
+        Assert.Equal(new EffectSetting(1, 300f, 0.4f, 0.3f), arp.Fx1);
+        Assert.Equal(2, arp.Fx2.Type);
+    }
+
+    [Fact]
+    public void TheMixerIsSavedWithTheSong()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabMixer);
+        env.Click(1 + 9 + 6, 160 + 24);                     // channel 0's fader near its middle
+        env.Click(1 + 16 + 6, 144);                         // channel 0 through the global filter
+        env.Drag(1 + 6 + 2, 131, 1 + 28, 131);              // channel 0 sends all of it to effect 1
+        env.Click(3 + 62 + 10, 85);                         // global filter: BAND PASS
+        env.Click(131 + 31 + 10, 84);                       // global effect 1: DELAY
+        Save(env);
+        MixerSetting mixer = Song(env).Mixer;
+        Assert.InRange(mixer.Channels[0].Volume, 0.4f, 0.6f);
+        Assert.True(mixer.Channels[0].Filter);
+        Assert.Equal(1f, mixer.Channels[0].Fx1);
+        Assert.Equal(2, mixer.Filter.Mode);
+        Assert.Equal(1, mixer.Fx1.Type);
+        Assert.Equal(0.3f, mixer.Channels[1].Fx1);           // what the song had stays
     }
 
     [Fact]
@@ -215,7 +303,7 @@ public class SoundEditorTests
         Save(env);
         sbyte[] table = WavetableFormat.ParseJson(Text(env, "wavetables/hum.wavetable"), "hum");
         Assert.All(table.Take(19), v => Assert.InRange(v, (sbyte)95, (sbyte)110));
-        Assert.Equal("hum", InstrumentFormat.ParseJson(Text(env, "instruments/arp.instrument"), "arp").Resource);
+        Assert.Equal("hum", Instrument(env, "arp").Resource);
     }
 
     [Fact]
@@ -234,34 +322,53 @@ public class SoundEditorTests
         env.Click(150, 93);                                 // LOOP
         Save(env);
         Assert.True(env.Workspace.Exists("/Hello/samples/my_kick.wav"));
-        InstrumentDefinition kick = InstrumentFormat.ParseJson(Text(env, "instruments/my_kick.instrument"), "my_kick");
+        InstrumentDefinition kick = Instrument(env, "my_kick");
         Assert.Equal((InstrumentSourceKind.Sample, "my_kick", true), (kick.Source, kick.Resource, kick.Loop));
     }
 
     [Fact]
-    public void APresetIsMadeAndPlacedOnAUnit()
+    public void APresetLoopComesWithItsSound()
     {
         using EnvironmentDriver env = Start();
-        Tab(env, 3);
-        env.Click(120, 226);                                // NEW: fx00
-        env.Press(Key.Enter);
-        env.Click(150, 210);                                // DELAY
-        Tab(env, 0);
-        env.Click(29 + 8, 93);                              // FX1 lane, bar 1
+        env.Click(9, 250);                                  // NEW
+        env.Click(30, 208);                                 // PRESET LOOP
+        env.Click(100, 192 - 40 + 4);                       // the fifth: arpeggio (with the sound pluck)
         Save(env);
-        SongEvent fx = Song(env).Events.First(e => e.Kind == 5);
-        Assert.Equal((0, 0, 1, 300f, 8), (fx.At, fx.P0, fx.P1, fx.F0, fx.Assign));   // delay, on everything
-        env.Click(29 + 8, 84);                              // the target clip: next target
+        SequenceDefinition loop = SequenceFormat.ParseJson(Text(env, "sequences/arpeggio.sequence"), "arpeggio");
+        Assert.Equal("pluck", loop.Instrument);
+        Assert.Equal(0, Instrument(env, "pluck").Filter.Mode);     // low-pass
+        string? directory = env.Workspace.Resolve("/Hello", out _);
+        ZTX16.Toolchain.ProjectBuilder.Build(directory!, ProjectFixtures.CoreDirectory);
+    }
+
+    [Fact]
+    public void TheMicrophoneRecordsASampleThatThePianoPlays()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabMic);
+        env.Click(16, 214);                                 // record
+        env.Tick(20);
+        Assert.True(env.Microphone.On);
+        env.Click(16, 214);                                 // stop
+        Assert.False(env.Microphone.On);
+        Key_(env, Key.Q, true);                             // C5: the recording, an octave up
+        Assert.True(Loudness(env) > 1);
+        Key_(env, Key.Q, false);
+        env.Click(34, 76);                                  // SAVE
+        env.Press(Key.Enter);                               // as mic00
         Save(env);
-        Assert.Equal(0, Song(env).Events.First(e => e.Kind == 5).Assign);
+        Assert.True(SampleFormat.FromWav(env.Workspace.ReadBytes("/Hello/samples/mic00.wav")!, "mic00").Length > 10000);
+        Assert.Equal("mic00", Instrument(env, "mic00").Resource);
     }
 
     [Fact]
     public void TheSavedProjectStillBuilds()
     {
         using EnvironmentDriver env = Start();
-        Tab(env, 0);
-        env.Click(29 + 8, 205);
+        Tab(env, TabSong);
+        env.Click(Lane(0, 0).X, Lane(0, 0).Y);
+        Tab(env, TabSound);
+        env.Click(160, 214);
         Save(env);
         string? directory = env.Workspace.Resolve("/Hello", out _);
         ZTX16.Toolchain.ProjectBuilder.Build(directory!, ProjectFixtures.CoreDirectory);
@@ -271,7 +378,8 @@ public class SoundEditorTests
     public void TypingANameDoesNotPlayThePiano()
     {
         using EnvironmentDriver env = Start();
-        env.Click(93, 226);                                 // NEW sound
+        env.Click(9, 250);                                  // NEW
+        env.Click(30, 218);                                 // SOUND: asks for a name
         Key_(env, Key.Z, true);
         Assert.Equal(0, Loudness(env));
     }

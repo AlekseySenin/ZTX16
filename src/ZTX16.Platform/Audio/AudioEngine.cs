@@ -1,8 +1,9 @@
 namespace ZTX16.Platform.Audio;
 
 /// <summary>
-/// The ZTX16 Audio Engine: the low-level audio hardware (eight fixed channels, two LFOs, two filters, two FX
-/// units, finalizing mixer, master volume, safety limiter) and the PCM stream the host sends to its device.
+/// The ZTX16 Audio Engine: the low-level audio hardware (eight identical channels, each with a sample or wavetable
+/// source, two ADSRs, two LFOs, a filter and two FX slots; the mixer with one global filter and two global FX units;
+/// master volume, safety limiter) and the PCM stream the host sends to its device.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -13,8 +14,8 @@ namespace ZTX16.Platform.Audio;
 /// last rendered audio.
 /// </para>
 /// <para>
-/// Numeric values outside their documented range are clamped; non-finite values, bad channel/unit indices and
-/// operations a channel kind does not support are errors.
+/// Numeric values outside their documented range are clamped; non-finite values and bad channel or unit indices are
+/// errors.
 /// </para>
 /// </remarks>
 public sealed class AudioEngine
@@ -40,23 +41,63 @@ public sealed class AudioEngine
     /// <summary>Host diagnostics: a sine test tone mixed into the output.</summary>
     internal DiagnosticTone DiagnosticTone => _diagnosticTone;
 
-    // ---- Channels ----
+    // ---- Source ----
 
-    /// <summary>Waveform (0..5) of a Synth channel.</summary>
+    /// <summary>Makes a channel play a built-in wavetable (0..5: sine, triangle, saw, reverse saw, square, noise).</summary>
     public void SetWaveform(int channel, int waveform)
     {
-        SynthChannel(channel);
+        Channel(channel);
         Range(waveform, 0, 5, "waveform");
-        Queue(h => h.Channels[channel].Waveform = waveform);
+        Queue(h => h.Channels[channel].UseBuiltIn(waveform));
     }
 
-    /// <summary>Base frequency of a Synth or Wavetable channel.</summary>
+    /// <summary>Makes a channel play a sample (one-shot, whole sample).</summary>
+    public void UseSample(int channel, sbyte[] pcm)
+    {
+        Channel(channel);
+        Queue(h => h.Channels[channel].UseSample(pcm));
+    }
+
+    /// <summary>Makes a channel play a wavetable.</summary>
+    public void UseWavetable(int channel, sbyte[] table)
+    {
+        Channel(channel);
+        Queue(h => h.Channels[channel].UseWavetable(table));
+    }
+
+    /// <summary>Base frequency of a wavetable (0.01..20000 Hz).</summary>
     public void SetFrequency(int channel, float hz)
     {
         Channel(channel);
         double value = Math.Clamp(Finite(hz), AudioHardware.MinFrequency, AudioHardware.MaxFrequency);
         Queue(h => h.Channels[channel].Frequency = value);
     }
+
+    /// <summary>Sample looping; end −1 = sample end. Start and end are clamped to the sample when it plays.</summary>
+    public void SetSampleLoop(int channel, bool loop, int start, int end)
+    {
+        Channel(channel);
+        if (start < 0 || end < -1 || (end >= 0 && end <= start))
+        {
+            throw new ArgumentOutOfRangeException(nameof(start), "Loop start must be ≥ 0 and loop end > start (or -1 for the sample end).");
+        }
+
+        Queue(h =>
+        {
+            Channel c = h.Channels[channel];
+            (c.Loop, c.LoopStart, c.LoopEnd) = (loop, start, end);
+        });
+    }
+
+    /// <summary>Sample playback rate multiplier (0..64).</summary>
+    public void SetPlaybackRate(int channel, float rate)
+    {
+        Channel(channel);
+        float value = Math.Clamp(Finite(rate), 0f, 64f);
+        Queue(h => h.Channels[channel].PlaybackRate = value);
+    }
+
+    // ---- Levels and notes ----
 
     /// <summary>Base volume 0..1.</summary>
     public void SetVolume(int channel, float volume)
@@ -74,27 +115,14 @@ public sealed class AudioEngine
         Queue(h => h.Channels[channel].Pan = value);
     }
 
-    /// <summary>ADSR times (0..10 s) and sustain level (0..1).</summary>
-    public void SetAdsr(int channel, float attack, float decay, float sustain, float release)
-    {
-        Channel(channel);
-        float a = Math.Clamp(Finite(attack), 0f, 10f), d = Math.Clamp(Finite(decay), 0f, 10f);
-        float s = Math.Clamp(Finite(sustain), 0f, 1f), r = Math.Clamp(Finite(release), 0f, 10f);
-        Queue(h =>
-        {
-            Channel c = h.Channels[channel];
-            (c.AttackTime, c.DecayTime, c.SustainLevel, c.ReleaseTime) = (a, d, s, r);
-        });
-    }
-
-    /// <summary>Starts or retriggers the attack.</summary>
+    /// <summary>Starts or retriggers both ADSRs.</summary>
     public void NoteOn(int channel)
     {
         Channel(channel);
         Queue(h => h.Channels[channel].NoteOn());
     }
 
-    /// <summary>Begins the release.</summary>
+    /// <summary>Begins the release of both ADSRs.</summary>
     public void NoteOff(int channel)
     {
         Channel(channel);
@@ -108,50 +136,87 @@ public sealed class AudioEngine
         Queue(h => h.Channels[channel].StopNow());
     }
 
-    /// <summary>Mutes or unmutes.</summary>
-    public void SetMuted(int channel, bool muted)
+    // ---- Modulation ----
+
+    /// <summary>ADSR 0 or 1: times (0..10 s) and sustain level (0..1).</summary>
+    public void SetAdsr(int channel, int adsr, float attack, float decay, float sustain, float release)
     {
         Channel(channel);
-        Queue(h => h.Channels[channel].Muted = muted);
-    }
-
-    /// <summary>Makes a Sample/Wavetable channel play a sample (one-shot, whole sample).</summary>
-    public void UseSample(int channel, sbyte[] pcm)
-    {
-        SampleChannel(channel);
-        Queue(h => h.Channels[channel].UseSample(pcm));
-    }
-
-    /// <summary>Makes a Sample/Wavetable channel play a wavetable.</summary>
-    public void UseWavetable(int channel, sbyte[] table)
-    {
-        SampleChannel(channel);
-        Queue(h => h.Channels[channel].UseWavetable(table));
-    }
-
-    /// <summary>Sample looping; end −1 = sample end. Start and end are clamped to the sample when it plays.</summary>
-    public void SetSampleLoop(int channel, bool loop, int start, int end)
-    {
-        SampleChannel(channel);
-        if (start < 0 || end < -1 || (end >= 0 && end <= start))
-        {
-            throw new ArgumentOutOfRangeException(nameof(start), "Loop start must be ≥ 0 and loop end > start (or -1 for the sample end).");
-        }
-
+        Range(adsr, 0, AudioHardware.EnvelopeCount - 1, "ADSR");
+        float a = Math.Clamp(Finite(attack), 0f, 10f), d = Math.Clamp(Finite(decay), 0f, 10f);
+        float s = Math.Clamp(Finite(sustain), 0f, 1f), r = Math.Clamp(Finite(release), 0f, 10f);
         Queue(h =>
         {
-            Channel c = h.Channels[channel];
-            (c.Loop, c.LoopStart, c.LoopEnd) = (loop, start, end);
+            Envelope e = h.Channels[channel].Envelopes[adsr];
+            (e.AttackTime, e.DecayTime, e.SustainLevel, e.ReleaseTime) = (a, d, s, r);
         });
     }
 
-    /// <summary>Sample playback rate multiplier (0..64).</summary>
-    public void SetPlaybackRate(int channel, float rate)
+    /// <summary>What ADSR 0 or 1 drives: pitch or cutoff (semitones, ±12) or volume (factor, ±1).</summary>
+    public void RouteAdsr(int channel, int adsr, int destination, float amount)
     {
-        SampleChannel(channel);
-        float value = Math.Clamp(Finite(rate), 0f, 64f);
-        Queue(h => h.Channels[channel].PlaybackRate = value);
+        Channel(channel);
+        Range(adsr, 0, AudioHardware.EnvelopeCount - 1, "ADSR");
+        Range(destination, 0, Destination.Count - 1, "modulation destination");
+        float value = ClampAmount(destination, amount);
+        Queue(h => (h.Channels[channel].Envelopes[adsr].Target, h.Channels[channel].Envelopes[adsr].Amount) = (destination, value));
     }
+
+    /// <summary>LFO 0 or 1 of a channel: waveform (0..4) and frequency (0.01..60 Hz).</summary>
+    public void SetLfo(int channel, int lfo, int waveform, float hz)
+    {
+        Channel(channel);
+        Range(lfo, 0, AudioHardware.LfoCount - 1, "LFO");
+        Range(waveform, 0, 4, "LFO waveform");
+        double value = Math.Clamp(Finite(hz), 0.01, 60.0);
+        Queue(h => (h.Channels[channel].Lfos[lfo].Waveform, h.Channels[channel].Lfos[lfo].Frequency) = (waveform, value));
+    }
+
+    /// <summary>What LFO 0 or 1 drives: pitch or cutoff (semitones, ±12) or volume (factor, ±1).</summary>
+    public void RouteLfo(int channel, int lfo, int destination, float amount)
+    {
+        Channel(channel);
+        Range(lfo, 0, AudioHardware.LfoCount - 1, "LFO");
+        Range(destination, 0, Destination.Count - 1, "modulation destination");
+        float value = ClampAmount(destination, amount);
+        Queue(h => (h.Channels[channel].Lfos[lfo].Target, h.Channels[channel].Lfos[lfo].Amount) = (destination, value));
+    }
+
+    // ---- Processing ----
+
+    /// <summary>The channel's filter: mode (0..2, 3 off), cutoff (20..20000 Hz), resonance (0..1).</summary>
+    public void SetFilter(int channel, int mode, float cutoff, float resonance)
+    {
+        Channel(channel);
+        (int m, double c, float r) = FilterValues(mode, cutoff, resonance);
+        Queue(h => ApplyFilter(h.Channels[channel].Filter, m, c, r));
+    }
+
+    /// <summary>FX slot 0 or 1 of a channel: type (0..2, 3 none) and parameters; changing the type clears its buffers.</summary>
+    public void SetEffect(int channel, int slot, int type, float parameter1, float parameter2, float mix)
+    {
+        Channel(channel);
+        Range(slot, 0, AudioHardware.EffectSlots - 1, "FX slot");
+        (int t, float p1, float p2, float m) = EffectValues(type, parameter1, parameter2, mix);
+        Queue(h => ApplyEffect(h.Channels[channel].Effects[slot], t, p1, p2, m));
+    }
+
+    /// <summary>The mixer's filter: same values as a channel's filter.</summary>
+    public void SetGlobalFilter(int mode, float cutoff, float resonance)
+    {
+        (int m, double c, float r) = FilterValues(mode, cutoff, resonance);
+        Queue(h => ApplyFilter(h.GlobalFilter, m, c, r));
+    }
+
+    /// <summary>Global FX unit 0 or 1: type, parameters and the level of what it returns to the mix.</summary>
+    public void SetGlobalEffect(int fx, int type, float parameter1, float parameter2, float level)
+    {
+        Range(fx, 0, AudioHardware.EffectSlots - 1, "global FX unit");
+        (int t, float p1, float p2, float m) = EffectValues(type, parameter1, parameter2, level);
+        Queue(h => ApplyEffect(h.GlobalEffects[fx], t, p1, p2, m));
+    }
+
+    // ---- Mixer ----
 
     /// <summary>Finalizing mixer volume 0..1.</summary>
     public void SetMixerVolume(int channel, float volume)
@@ -161,6 +226,29 @@ public sealed class AudioEngine
         Queue(h => h.Channels[channel].MixerVolume = value);
     }
 
+    /// <summary>Mutes or unmutes.</summary>
+    public void SetMuted(int channel, bool muted)
+    {
+        Channel(channel);
+        Queue(h => h.Channels[channel].Muted = muted);
+    }
+
+    /// <summary>Whether the channel passes through the mixer's global filter.</summary>
+    public void SetFilterSend(int channel, bool on)
+    {
+        Channel(channel);
+        Queue(h => h.Channels[channel].FilterSend = on);
+    }
+
+    /// <summary>How much (0..1) of the channel goes to global FX unit 0 or 1.</summary>
+    public void SetEffectSend(int channel, int fx, float amount)
+    {
+        Channel(channel);
+        Range(fx, 0, AudioHardware.EffectSlots - 1, "global FX unit");
+        float value = Math.Clamp(Finite(amount), 0f, 1f);
+        Queue(h => h.Channels[channel].EffectSends[fx] = value);
+    }
+
     /// <summary>Master volume 0..1.</summary>
     public void SetMasterVolume(float volume)
     {
@@ -168,110 +256,47 @@ public sealed class AudioEngine
         Queue(h => h.MasterVolume = value);
     }
 
-    // ---- Modulation ----
-
-    /// <summary>LFO waveform (0..3) and frequency (0.01..60 Hz).</summary>
-    public void SetLfo(int lfo, int waveform, float hz)
+    private static (int, double, float) FilterValues(int mode, float cutoff, float resonance)
     {
-        Range(lfo, 0, AudioHardware.LfoCount - 1, "LFO");
-        Range(waveform, 0, 3, "LFO waveform");
-        double value = Math.Clamp(Finite(hz), 0.01, 60.0);
-        Queue(h => (h.Lfos[lfo].Waveform, h.Lfos[lfo].Frequency) = (waveform, value));
+        Range(mode, 0, Filter.Off, "filter mode");
+        return (mode, Math.Clamp(Finite(cutoff), 20f, 20000f), Math.Clamp(Finite(resonance), 0f, 1f));
     }
 
-    /// <summary>LFO → channel pitch (semitones, ±96) or volume (factor, ±1).</summary>
-    public void RouteLfo(int lfo, int channel, int destination, float amount)
+    private static void ApplyFilter(Filter f, int mode, double cutoff, float resonance)
     {
-        Range(lfo, 0, AudioHardware.LfoCount - 1, "LFO");
-        Channel(channel);
-        Range(destination, 0, 1, "modulation destination");
-        float value = ClampAmount(destination, amount);
-        Queue(h => h.Channels[channel].LfoAmounts[lfo, destination] = value);
-    }
-
-    /// <summary>LFO → processor parameter (filter: cutoff semitones ±96, resonance; FX: parameter units).</summary>
-    public void RouteLfoToProcessor(int lfo, int unit, int parameter, float amount)
-    {
-        Range(lfo, 0, AudioHardware.LfoCount - 1, "LFO");
-        Range(unit, 0, AudioHardware.UnitCount - 1, "processor unit");
-        Range(parameter, 0, unit < 2 ? 1 : 2, "processor parameter");
-        float value = Math.Clamp(Finite(amount), -1000f, 1000f);
-        Queue(h => h.ProcessorRoutes[lfo, unit, parameter] = value);
-    }
-
-    /// <summary>The channel ADSR's one destination: pitch (semitones, ±96) or volume (factor, ±1).</summary>
-    public void RouteAdsr(int channel, int destination, float amount)
-    {
-        Channel(channel);
-        Range(destination, 0, 1, "modulation destination");
-        float value = ClampAmount(destination, amount);
-        Queue(h => (h.Channels[channel].AdsrDestination, h.Channels[channel].AdsrAmount) = (destination, value));
-    }
-
-    // ---- Processing ----
-
-    /// <summary>Filter mode (0..2), cutoff (20..20000 Hz), resonance (0..1).</summary>
-    public void SetFilter(int filter, int mode, float cutoff, float resonance)
-    {
-        Range(filter, 0, 1, "filter");
-        Range(mode, 0, 2, "filter mode");
-        double c = Math.Clamp(Finite(cutoff), 20f, 20000f);
-        float r = Math.Clamp(Finite(resonance), 0f, 1f);
-        Queue(h =>
+        if (f.Mode != mode)
         {
-            Filter f = h.Filters[filter];
-            if (f.Mode != mode)
-            {
-                f.Reset();
-            }
+            f.Reset();
+        }
 
-            (f.Mode, f.Cutoff, f.Resonance) = (mode, c, r);
-        });
+        (f.Mode, f.Cutoff, f.Resonance) = (mode, cutoff, resonance);
     }
 
-    /// <summary>FX type (0..2) and parameters; changing the type clears the unit's buffers.</summary>
-    public void SetEffect(int fx, int type, float parameter1, float parameter2, float mix)
+    private static (int, float, float, float) EffectValues(int type, float parameter1, float parameter2, float mix)
     {
-        Range(fx, 0, 1, "FX unit");
-        Range(type, 0, 2, "effect type");
+        Range(type, 0, Effect.None, "effect type");
         (float lo1, float hi1, float lo2, float hi2) = type switch
         {
             0 => (1f, 40f, 0f, 20f),
             1 => (1f, 1000f, 0f, 0.95f),
             _ => (0f, 1f, 0f, 1f),
         };
-        float p1 = Math.Clamp(Finite(parameter1), lo1, hi1), p2 = Math.Clamp(Finite(parameter2), lo2, hi2);
-        float m = Math.Clamp(Finite(mix), 0f, 1f);
-        Queue(h =>
-        {
-            Effect e = h.Effects[fx];
-            if (e.Type != type)
-            {
-                e.Reset();
-            }
-
-            (e.Type, e.Parameter1, e.Parameter2, e.Mix) = (type, p1, p2, m);
-        });
+        return (type, Math.Clamp(Finite(parameter1), lo1, hi1), Math.Clamp(Finite(parameter2), lo2, hi2), Math.Clamp(Finite(mix), 0f, 1f));
     }
 
-    /// <summary>Assigns a unit to −1 (none), a channel 0..7 (insert) or 8 (global); reassigning replaces.</summary>
-    public void AssignProcessor(int unit, int target)
+    private static void ApplyEffect(Effect e, int type, float p1, float p2, float mix)
     {
-        Range(unit, 0, AudioHardware.UnitCount - 1, "processor unit");
-        Range(target, AudioHardware.Unassigned, AudioHardware.Global, "processor target");
-        Queue(h =>
+        if (e.Type != type)
         {
-            if (h.Assignments[unit] != target)
-            {
-                h.ResetUnit(unit);
-                h.Assignments[unit] = target;
-            }
-        });
+            e.Reset();
+        }
+
+        (e.Type, e.Parameter1, e.Parameter2, e.Mix) = (type, p1, p2, mix);
     }
 
     // ---- Readback ----
 
-    /// <summary>Voice state (0 Idle, 1 Attack, 2 Decay, 3 Sustain, 4 Release).</summary>
+    /// <summary>Voice state (0 Idle, 1 Attack, 2 Decay, 3 Sustain, 4 Release): that of ADSR 0.</summary>
     public int GetChannelState(int channel)
     {
         Channel(channel);
@@ -301,23 +326,25 @@ public sealed class AudioEngine
         }
     }
 
-    /// <summary>Current LFO output.</summary>
-    public float GetLfoValue(int lfo)
+    /// <summary>Current output of a channel's LFO.</summary>
+    public float GetLfoValue(int channel, int lfo)
     {
+        Channel(channel);
         Range(lfo, 0, AudioHardware.LfoCount - 1, "LFO");
         lock (_lock)
         {
-            return _hardware.Lfos[lfo].Value;
+            return _hardware.Channels[channel].Lfos[lfo].Value;
         }
     }
 
-    /// <summary>Current ADSR output.</summary>
-    public float GetAdsrValue(int channel)
+    /// <summary>Current output of a channel's ADSR.</summary>
+    public float GetAdsrValue(int channel, int adsr)
     {
         Channel(channel);
+        Range(adsr, 0, AudioHardware.EnvelopeCount - 1, "ADSR");
         lock (_lock)
         {
-            return _hardware.Channels[channel].Envelope;
+            return _hardware.Channels[channel].Envelopes[adsr].Value;
         }
     }
 
@@ -357,24 +384,6 @@ public sealed class AudioEngine
 
     private static void Channel(int channel) => Range(channel, 0, AudioHardware.ChannelCount - 1, "channel");
 
-    private static void SynthChannel(int channel)
-    {
-        Channel(channel);
-        if (channel >= AudioHardware.FirstSampleChannel)
-        {
-            throw new ArgumentException($"Channel {channel} is a Sample/Wavetable channel; waveforms are for Synth channels 0..5.");
-        }
-    }
-
-    private static void SampleChannel(int channel)
-    {
-        Channel(channel);
-        if (channel < AudioHardware.FirstSampleChannel)
-        {
-            throw new ArgumentException($"Channel {channel} is a Synth channel; samples and wavetables play on channels 6 and 7.");
-        }
-    }
-
     private static void Range(int value, int min, int max, string what)
     {
         if (value < min || value > max)
@@ -387,7 +396,9 @@ public sealed class AudioEngine
         float.IsFinite(value) ? value : throw new ArgumentException("Audio values must be finite numbers.");
 
     private static float ClampAmount(int destination, float amount) =>
-        destination == 0 ? Math.Clamp(Finite(amount), -96f, 96f) : Math.Clamp(Finite(amount), -1f, 1f);
+        destination == Destination.Volume
+            ? Math.Clamp(Finite(amount), -1f, 1f)
+            : Math.Clamp(Finite(amount), -AudioHardware.MaxSemitones, AudioHardware.MaxSemitones);
 }
 
 /// <summary>Sine test tone for verifying the host audio path. Not part of the platform API.</summary>

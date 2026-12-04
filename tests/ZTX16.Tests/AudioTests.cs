@@ -65,6 +65,7 @@ public class AudioEngineTests
     public void ChangesTakeEffectAtTheAudioUpdate()
     {
         AudioEngine engine = Engine();
+        engine.SetWaveform(0, 0);
         engine.SetFrequency(0, 440);
         engine.NoteOn(0);
         Assert.All(Render(engine, 0.02), s => Assert.Equal(0f, s));
@@ -75,16 +76,26 @@ public class AudioEngineTests
         Assert.NotEqual(0, engine.GetChannelState(0));
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    public void OscillatorsRunAtTheirFrequency(int waveform)
+    [Fact]
+    public void AChannelWithoutASourceStaysSilent()
     {
         AudioEngine engine = Engine();
-        Tone(engine, 0, waveform, 1000);
+        engine.NoteOn(3);
+        engine.Update();
+        Assert.Equal(0, engine.GetChannelState(3));
+        Assert.True(Rms(Render(engine, 0.02)) < 1e-6);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(2, 5)]
+    [InlineData(3, 6)]
+    [InlineData(4, 7)]
+    public void BuiltInWavesPlayAtTheirFrequencyOnEveryChannel(int waveform, int channel)
+    {
+        AudioEngine engine = Engine();
+        Tone(engine, channel, waveform, 1000);
         float[] output = Render(engine, 0.2);
         Assert.InRange(RisingCrossings(Left(output)), 198, 202);
         Assert.Equal(Left(output), Right(output));     // centered
@@ -94,8 +105,8 @@ public class AudioEngineTests
     public void NoiseIsDeterministic()
     {
         AudioEngine a = Engine(), b = Engine();
-        Tone(a, 3, 5, 8000);
-        Tone(b, 3, 5, 8000);
+        Tone(a, 3, 5, 800);
+        Tone(b, 3, 5, 800);
         float[] x = Render(a, 0.05), y = Render(b, 0.05);
         Assert.Equal(x, y);
         Assert.True(Rms(x) > 0.05);
@@ -126,7 +137,7 @@ public class AudioEngineTests
     public void AdsrStagesAndRelease()
     {
         AudioEngine engine = Engine();
-        engine.SetAdsr(0, 0.01f, 0.01f, 0.5f, 0.02f);
+        engine.SetAdsr(0, 0, 0.01f, 0.01f, 0.5f, 0.02f);
         Tone(engine, 0, 4, 440);
         Render(engine, 0.005);
         Assert.Equal(1, engine.GetChannelState(0));                 // Attack
@@ -134,7 +145,7 @@ public class AudioEngineTests
         Assert.Equal(2, engine.GetChannelState(0));                 // Decay
         Render(engine, 0.02);
         Assert.Equal(3, engine.GetChannelState(0));                 // Sustain
-        Assert.Equal(0.5f, engine.GetAdsrValue(0), 3);
+        Assert.Equal(0.5f, engine.GetAdsrValue(0, 0), 3);
         Assert.Equal(0.25f, engine.GetEffectiveVolume(0), 3);       // 0.5 base × 0.5 envelope
 
         engine.NoteOff(0);
@@ -150,7 +161,7 @@ public class AudioEngineTests
     public void StopSilencesWithoutRelease()
     {
         AudioEngine engine = Engine();
-        engine.SetAdsr(0, 0, 0, 1, 5);
+        engine.SetAdsr(0, 0, 0, 0, 1, 5);
         Tone(engine, 0, 4, 440);
         Render(engine, 0.01);
         engine.Stop(0);
@@ -160,30 +171,44 @@ public class AudioEngineTests
     }
 
     [Fact]
-    public void AdsrCanModulatePitchInstead()
+    public void TheSecondAdsrDrivesPitchWhileTheFirstShapesTheVolume()
     {
         AudioEngine engine = Engine();
-        engine.SetAdsr(0, 0, 0, 1, 0);
-        engine.RouteAdsr(0, 0, 12);
+        engine.SetAdsr(0, 1, 0, 0, 1, 0);
+        engine.RouteAdsr(0, 1, 0, 12);                              // ADSR 2: one octave up
         Tone(engine, 0, 0, 440);
         Render(engine, 0.01);
         Assert.Equal(880f, engine.GetEffectivePitch(0), 1);
-        Assert.Equal(0.5f, engine.GetEffectiveVolume(0), 3);       // no longer an envelope on volume
+        Assert.Equal(1f, engine.GetAdsrValue(0, 1), 3);
+        Assert.Equal(0.5f, engine.GetEffectiveVolume(0), 3);       // ADSR 1 still on the volume (sustain 1)
     }
 
     [Fact]
-    public void LfoModulatesPitchAndRunsContinuously()
+    public void ModulationSwingsAtMostOneOctave()
     {
         AudioEngine engine = Engine();
-        engine.SetLfo(0, 3, 10);            // square, 10 Hz
-        engine.RouteLfo(0, 0, 0, 12);       // ±1 octave
+        engine.SetAdsr(0, 1, 0, 0, 1, 0);
+        engine.RouteAdsr(0, 1, 0, 48);                              // asked for 4 octaves: clamped to 1
         Tone(engine, 0, 0, 440);
+        Render(engine, 0.01);
+        Assert.Equal(880f, engine.GetEffectivePitch(0), 1);
+    }
+
+    [Fact]
+    public void EachChannelHasItsOwnLfos()
+    {
+        AudioEngine engine = Engine();
+        engine.SetLfo(0, 1, 3, 10);         // channel 0, LFO 2: square, 10 Hz
+        engine.RouteLfo(0, 1, 0, 12);       // ±1 octave
+        Tone(engine, 0, 0, 440);
+        Tone(engine, 1, 0, 440);
         var pitches = new HashSet<int>();
         for (int i = 0; i < 20; i++)
         {
             Render(engine, 0.01);
             pitches.Add((int)Math.Round(engine.GetEffectivePitch(0)));
-            Assert.InRange(engine.GetLfoValue(0), -1f, 1f);
+            Assert.InRange(engine.GetLfoValue(0, 1), -1f, 1f);
+            Assert.Equal(440f, engine.GetEffectivePitch(1), 1);    // channel 1's LFOs drive nothing
         }
 
         Assert.Equal(new HashSet<int> { 220, 880 }, pitches);
@@ -194,21 +219,21 @@ public class AudioEngineTests
     {
         AudioEngine engine = Engine();
         sbyte[] pcm = Enumerable.Range(0, 4410).Select(i => (sbyte)(i % 100 < 50 ? 100 : -100)).ToArray(); // 0.1 s
-        engine.UseSample(6, pcm);
-        engine.NoteOn(6);
+        engine.UseSample(2, pcm);
+        engine.NoteOn(2);
         engine.Update();
         Render(engine, 0.05);
-        Assert.NotEqual(0, engine.GetChannelState(6));
+        Assert.NotEqual(0, engine.GetChannelState(2));
         Render(engine, 0.06);
-        Assert.Equal(0, engine.GetChannelState(6));                 // reached the physical end
+        Assert.Equal(0, engine.GetChannelState(2));                 // reached the physical end
 
-        engine.SetSampleLoop(6, true, 1000, 2000);
-        engine.SetPlaybackRate(6, 2);
-        engine.NoteOn(6);
+        engine.SetSampleLoop(2, true, 1000, 2000);
+        engine.SetPlaybackRate(2, 2);
+        engine.NoteOn(2);
         engine.Update();
         Render(engine, 0.5);
-        Assert.NotEqual(0, engine.GetChannelState(6));
-        Assert.Equal(2f, engine.GetEffectivePitch(6));
+        Assert.NotEqual(0, engine.GetChannelState(2));
+        Assert.Equal(2f, engine.GetEffectivePitch(2));
     }
 
     [Fact]
@@ -216,22 +241,21 @@ public class AudioEngineTests
     {
         AudioEngine engine = Engine();
         sbyte[] table = Enumerable.Range(0, 64).Select(i => (sbyte)(i < 32 ? 100 : -100)).ToArray();
-        engine.UseWavetable(7, table);
-        engine.SetFrequency(7, 500);
-        engine.NoteOn(7);
+        engine.UseWavetable(4, table);
+        engine.SetFrequency(4, 500);
+        engine.NoteOn(4);
         engine.Update();
         Assert.InRange(RisingCrossings(Left(Render(engine, 0.2))), 99, 101);
     }
 
     [Fact]
-    public void FiltersShapeTheSpectrum()
+    public void TheChannelFilterShapesTheSpectrumAndAnAdsrMovesItsCutoff()
     {
         AudioEngine engine = Engine();
         Tone(engine, 0, 4, 5000);
         double dry = Rms(Render(engine, 0.1));
 
-        engine.SetFilter(0, 0, 200, 0);
-        engine.AssignProcessor(0, 0);       // insert on channel 0
+        engine.SetFilter(0, 0, 200, 0);     // low-pass
         engine.Update();
         Render(engine, 0.02);
         double lowPassed = Rms(Render(engine, 0.1));
@@ -242,21 +266,31 @@ public class AudioEngineTests
         Render(engine, 0.02);
         Assert.True(Rms(Render(engine, 0.1)) > dry * 0.8);
 
-        engine.AssignProcessor(0, AudioHardware.Unassigned);
+        engine.SetFilter(0, 3, 200, 0);     // off
         engine.Update();
-        Assert.Equal(dry, Rms(Render(engine, 0.1)), 2);
+        Assert.InRange(Rms(Render(engine, 0.1)), dry * 0.95, dry * 1.05);
+
+        engine.SetFilter(0, 0, 1000, 0);
+        engine.Update();
+        Render(engine, 0.02);
+        double closed = Rms(Render(engine, 0.1));
+        engine.SetAdsr(0, 1, 0, 0, 1, 0);
+        engine.RouteAdsr(0, 1, 2, 12);      // ADSR 2 opens the cutoff by an octave
+        engine.NoteOn(0);
+        engine.Update();
+        Render(engine, 0.02);
+        Assert.True(Rms(Render(engine, 0.1)) > closed * 1.5);
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
-    public void EffectsLeaveATailOrColour(int type)
+    public void ChannelEffectsLeaveATailOrColour(int type)
     {
         AudioEngine engine = Engine();
-        engine.SetEffect(0, type, type == 1 ? 100 : 0.8f, type == 1 ? 0.5f : 0.8f, 0.5f);
-        engine.AssignProcessor(2, AudioHardware.Global);
-        engine.SetAdsr(0, 0, 0, 1, 0);
+        engine.SetEffect(0, 1, type, type == 1 ? 100 : 0.8f, type == 1 ? 0.5f : 0.8f, 0.5f);
+        engine.SetAdsr(0, 0, 0, 0, 1, 0);
         Tone(engine, 0, 4, 440);
         float[] during = Render(engine, 0.05);
         Assert.True(Rms(during) > 0.01);
@@ -274,10 +308,40 @@ public class AudioEngineTests
     }
 
     [Fact]
+    public void TheMixerSendsChannelsToTheGlobalFilterAndEffects()
+    {
+        AudioEngine engine = Engine();
+        Tone(engine, 0, 4, 5000);
+        double dry = Rms(Render(engine, 0.1));
+        engine.SetGlobalFilter(0, 200, 0);
+        engine.Update();
+        Assert.InRange(Rms(Render(engine, 0.1)), dry * 0.95, dry * 1.05);     // the channel does not pass through it yet
+        engine.SetFilterSend(0, true);
+        engine.Update();
+        Render(engine, 0.02);
+        Assert.True(Rms(Render(engine, 0.1)) < dry * 0.2);
+
+        // A global delay returns only the echo: after the note stops, the echo is still heard.
+        engine.SetFilterSend(0, false);
+        engine.SetGlobalEffect(1, 1, 100, 0.5f, 1f);
+        engine.SetEffectSend(0, 1, 1f);
+        engine.SetAdsr(0, 0, 0, 0, 1, 0);
+        engine.Update();
+        Render(engine, 0.05);
+        engine.Stop(0);
+        engine.Update();
+        Assert.True(Rms(Render(engine, 0.1)) > 0.005);
+        engine.SetEffectSend(0, 1, 0f);
+        engine.Update();
+        Render(engine, 1.5);
+        Assert.True(Rms(Render(engine, 0.05)) < 1e-4);
+    }
+
+    [Fact]
     public void LimiterKeepsTheOutputInRange()
     {
         AudioEngine engine = Engine();
-        for (int c = 0; c < 6; c++)
+        for (int c = 0; c < 8; c++)
         {
             Tone(engine, c, 4, 100, 1f);
         }
@@ -291,13 +355,15 @@ public class AudioEngineTests
     public void InvalidCallsAreRejected()
     {
         AudioEngine engine = Engine();
-        Assert.Throws<ArgumentException>(() => engine.SetWaveform(6, 0));
-        Assert.Throws<ArgumentException>(() => engine.UseSample(0, [1, 2]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.SetWaveform(0, 6));
         Assert.Throws<ArgumentOutOfRangeException>(() => engine.SetVolume(8, 1));
         Assert.Throws<ArgumentException>(() => engine.SetFrequency(0, float.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() => engine.SetSampleLoop(6, true, 100, 50));
-        Assert.Throws<ArgumentOutOfRangeException>(() => engine.RouteLfoToProcessor(0, 0, 2, 1));     // filters have 2 parameters
-        Assert.Throws<ArgumentOutOfRangeException>(() => engine.AssignProcessor(0, 9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.SetAdsr(0, 2, 0, 0, 1, 0));    // two ADSRs
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.RouteLfo(0, 0, 3, 1));         // three destinations
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.SetEffect(0, 2, 0, 1, 1, 1));  // two FX slots
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.SetGlobalEffect(0, 4, 1, 1, 1));
+        engine.SetWaveform(0, 0);
         engine.SetFrequency(0, 50000);      // out-of-range values are clamped
         engine.NoteOn(0);
         engine.Update();
@@ -417,18 +483,20 @@ public class AudioCartridgeTests
         RuntimeSession session = Start("""
             Audio.SetWaveform(0, Waveform.Square);
             Audio.SetFrequency(0, 330f);
-            Audio.SetAdsr(0, 0f, 0f, 1f, 0.1f);
+            Audio.SetAdsr(0, 0, 0f, 0f, 1f, 0.1f);
             Audio.NoteOn(0);
             Audio.UseSample(6, "beep");
             Audio.SetSampleLoop(6, true, 0, Audio.SampleLength("beep"));
             Audio.NoteOn(6);
             Audio.UseWavetable(7, "soft");
             Audio.SetFrequency(7, 220f);
+            Audio.SetFilter(7, FilterMode.LowPass, 800f, 0.2f);
+            Audio.SetEffect(7, 0, EffectType.Delay, 120f, 0.3f, 0.3f);
             Audio.NoteOn(7);
-            Audio.SetEffect(0, EffectType.Reverb, 0.5f, 0.5f, 0.3f);
-            Audio.AssignProcessor(ProcessorUnit.Fx1, Audio.Global);
-            Audio.SetLfo(0, LfoWaveform.Triangle, 5f);
-            Audio.RouteLfo(0, 7, ModulationDestination.Pitch, 0.5f);
+            Audio.SetGlobalEffect(0, EffectType.Reverb, 0.5f, 0.5f, 0.3f);
+            Audio.SetEffectSend(0, 0, 0.5f);
+            Audio.SetLfo(7, 0, LfoWaveform.Sine, 5f);
+            Audio.RouteLfo(7, 0, ModulationDestination.Pitch, 0.5f);
             """, """
             if (Machine.TickCount == 3) { Audio.NoteOff(0); }
             Graphics.SetPixel(0, 0, 0, (int)Audio.GetChannelState(0));
@@ -459,7 +527,7 @@ public class AudioCartridgeTests
     [Fact]
     public void InvalidAudioCallTrapsTheCartridge()
     {
-        var e = Assert.Throws<VmTrapException>(() => Start("Audio.SetWaveform(7, Waveform.Sine);"));
-        Assert.Contains("Synth channels", e.Message);
+        var e = Assert.Throws<VmTrapException>(() => Start("Audio.SetAdsr(0, 2, 0f, 0f, 1f, 0f);"));
+        Assert.Contains("ADSR", e.Message);
     }
 }

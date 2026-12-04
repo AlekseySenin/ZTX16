@@ -9,7 +9,7 @@ public sealed class UndoStep
     public Pattern? Pattern;
     public readonly List<Note> Notes = new();
     public SongDoc? Song;
-    public readonly List<Clip>[] Lanes = new List<Clip>[SongDoc.LaneCount];
+    public readonly List<Clip>[] Lanes = new List<Clip>[8];
     public int Length;
 }
 
@@ -45,10 +45,7 @@ public sealed partial class App
             return;
         }
 
-        bool playing = _engine.Mode == Engine.PlayLoop && _engine.Playing;
-        if (_ui.Button(120, 222, 25, playing ? "PAUSE" : "PLAY", playing, "PLAY / PAUSE (SPACE)")) PlayPause();
-        if (_ui.Button(146, 222, 21, "STOP", false)) StopPlaying();
-        if (_ui.Button(168, 222, 17, "REC", _recording, "RECORD THE PIANO WHILE PLAYING")) ToggleRecord();
+        Transport(129, 222, _recording, "RECORD THE PIANO WHILE PLAYING");
         if (_ui.Button(186, 222, 25, "METRO", _engine.Metronome, "METRONOME")) _engine.Metronome = !_engine.Metronome;
         if (_ui.Button(212, 222, 42, "REPEAT", p.Loop, "IN A SONG THE LOOP REPEATS UNTIL ITS CLIP ENDS"))
         {
@@ -358,6 +355,14 @@ public sealed partial class App
         if (_recording)
         {
             FinishRecording();
+            _recording = false;
+            return;
+        }
+
+        // On the song screen recording goes into the chosen channel.
+        if (_tab == TabSong && _armed < 0)
+        {
+            Status("Click a channel name first: the piano records into that channel");
             return;
         }
 
@@ -451,7 +456,7 @@ public sealed partial class App
             RecordOff(_recPitch);
         }
 
-        _recording = false;
+        _recording = _armed >= 0 && _tab == TabSong;     // a chosen song channel stays ready for the next take
         Patch? patch = PianoPatch();
         if (_take.Count == 0 || patch == null)
         {
@@ -482,14 +487,10 @@ public sealed partial class App
 
         p.Touch();
         _library.Patterns.Add(p);
-        int channel = _clipLane < 8 ? _clipLane : 0;
-        if (patch.Synth != channel < 6)
-        {
-            channel = patch.Synth ? 0 : 6;
-        }
+        int channel = _armed >= 0 ? _armed : _clipLane;
 
         PushSong();
-        _clip = s.Put(channel, first, p.Length, p.Name, 0);
+        _clip = s.Put(channel, first, p.Length, p.Name);
         _clipLane = channel;
         _pattern = p.Name;
         _take.Clear();
@@ -539,7 +540,7 @@ public sealed partial class App
             }
         }
 
-        for (int l = 0; s != null && l < SongDoc.LaneCount; l++)
+        for (int l = 0; s != null && l < 8; l++)
         {
             step.Length = s.Length;
             step.Lanes[l] = new List<Clip>();
@@ -585,7 +586,7 @@ public sealed partial class App
         {
             SongDoc s = step.Song!;
             s.Length = step.Length;
-            for (int l = 0; l < SongDoc.LaneCount; l++)
+            for (int l = 0; l < 8; l++)
             {
                 s.Lanes[l].Clear();
                 for (int i = 0; i < step.Lanes[l].Count; i++)

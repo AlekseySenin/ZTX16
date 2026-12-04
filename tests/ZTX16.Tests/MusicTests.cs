@@ -24,13 +24,32 @@ public class MusicFormatTests
     public void InstrumentRoundTrips()
     {
         InstrumentDefinition i = InstrumentFormat.ParseJson("""
-            { "sample": "kick", "volume": 0.8, "adsr": [0, 0.1, 0.5, 0.2], "adsrTarget": "pitch", "adsrAmount": -12,
-              "lfo1": { "pitch": 0.5 }, "loop": [100, 2000], "rate": 1.5, "baseNote": 48 }
+            { "sample": "kick", "volume": 0.8, "adsr1": { "adsr": [0, 0.1, 0.5, 0.2] },
+              "adsr2": { "adsr": [0, 0.05, 0, 0], "target": "pitch", "amount": -12 },
+              "lfo1": { "waveform": "sine", "hz": 6, "target": "cutoff", "amount": 3 },
+              "filter": { "mode": "lowpass", "cutoff": 900, "resonance": 0.4 },
+              "fx2": { "type": "delay", "parameters": [250, 0.5], "mix": 0.2 },
+              "loop": [100, 2000], "rate": 1.5, "baseNote": 48 }
             """, "kick.instrument");
         Assert.Equal(InstrumentSourceKind.Sample, i.Source);
-        Assert.Equal((0, -12f, 0.5f, true, 2000, 48), (i.AdsrTarget, i.AdsrAmount, i.Lfo1Pitch, i.Loop, i.LoopEnd, i.BaseNote));
+        Assert.Equal(new EnvelopeSetting(0f, 0.05f, 0f, 0f, 0, -12f), i.Adsr2);
+        Assert.Equal(new LfoSetting(4, 6f, 2, 3f), i.Lfo1);
+        Assert.Equal(new FilterSetting(0, 900f, 0.4f), i.Filter);
+        Assert.Equal((3, 1), (i.Fx1.Type, i.Fx2.Type));
+        Assert.Equal((true, 2000, 48), (i.Loop, i.LoopEnd, i.BaseNote));
         Assert.Equal(i, InstrumentFormat.ParseJson(InstrumentFormat.FormatJson(i), "again.instrument"));
         Assert.Equal(i, InstrumentFormat.Decode(InstrumentFormat.Encode(i), "kick"));
+    }
+
+    [Fact]
+    public void OlderInstrumentKeysAreStillRead()
+    {
+        InstrumentDefinition i = InstrumentFormat.ParseJson("""
+            { "waveform": "saw", "adsr": [0, 0.1, 0.5, 0.2], "adsrTarget": "pitch", "adsrAmount": -24, "lfo1": { "pitch": 0.5 } }
+            """, "old.instrument");
+        Assert.Equal(new EnvelopeSetting(0f, 0.1f, 0.5f, 0.2f, 0, -12f), i.Adsr1);     // one octave at most
+        Assert.Equal(new LfoSetting(0, 5f, 0, 0.5f), i.Lfo1);
+        Assert.Equal(InstrumentFormat.NoFilter, i.Filter);
     }
 
     [Fact]
@@ -55,16 +74,18 @@ public class MusicFormatTests
             { "ticksPerBeat": 4, "bpm": 100, "length": 64, "loop": true, "events": [
                 { "at": 16, "channel": 0, "sequence": null },
                 { "at": 0, "channel": 0, "sequence": "bass" },
-                { "at": 0, "lfo": 0, "waveform": "square", "hz": 4 },
-                { "at": 0, "lfo": 0, "channel": 2, "target": "pitch", "amount": 0.3 },
-                { "at": 0, "lfo": 1, "unit": "filter2", "parameter": 0, "amount": 12 },
-                { "at": 0, "filter": 1, "mode": "bandpass", "cutoff": 900, "resonance": 0.4, "assign": 3 },
-                { "at": 8, "effect": 0, "type": "delay", "parameters": [200, 0.4], "mix": 0.25, "assign": "global" } ] }
+                { "at": 8, "channel": 7, "sequence": "drums" } ],
+              "mixer": { "master": 0.7, "channels": [ { "volume": 0.5, "fx1": 0.3 }, { "mute": true, "filter": true } ],
+                "filter": { "mode": "bandpass", "cutoff": 900, "resonance": 0.4 },
+                "fx2": { "type": "delay", "parameters": [200, 0.4], "mix": 0.25 } } }
             """, "tune.song");
-        Assert.Equal([0, 0, 0, 0, 0, 8, 16], s.Events.Select(e => e.At));
+        Assert.Equal([0, 8, 16], s.Events.Select(e => e.At));
         Assert.Equal("bass", s.Events[0].Name);
-        Assert.Null(s.Events[6].Name);
-        Assert.Equal(8, s.Events[5].Assign);
+        Assert.Null(s.Events[2].Name);
+        Assert.Equal(new MixerChannel(0.5f, false, false, 0.3f, 0f), s.Mixer.Channels[0]);
+        Assert.Equal(new MixerChannel(1f, true, true, 0f, 0f), s.Mixer.Channels[1]);
+        Assert.Equal(new MixerChannel(1f, false, false, 0f, 0f), s.Mixer.Channels[7]);
+        Assert.Equal((2, 1, 3), (s.Mixer.Filter.Mode, s.Mixer.Fx2.Type, s.Mixer.Fx1.Type));
         string json = SongFormat.FormatJson(s);
         Assert.Equal(json, SongFormat.FormatJson(SongFormat.ParseJson(json, "again.song")));
         Assert.Equal(json, SongFormat.FormatJson(SongFormat.Decode(SongFormat.Encode(s), "tune")));
@@ -79,8 +100,9 @@ public class MusicFormatTests
     [InlineData("sequence", """{ "instrument": "x", "events": [ ["C4", 2, 3] ] }""", "gate 1..length")]
     [InlineData("sequence", """{ "instrument": "x", "events": [ ["H4", 2] ] }""", "note name")]
     [InlineData("song", """{ "length": 8, "events": [ { "at": 8, "channel": 0, "sequence": "a" } ] }""", "0..length-1")]
-    [InlineData("song", """{ "length": 8, "events": [ { "at": 0, "filter": 0, "assign": 12 } ] }""", "invalid")]
-    [InlineData("song", """{ "length": 8, "events": [ { "at": 0, "bogus": 1 } ] }""", "expected a sequence")]
+    [InlineData("song", """{ "length": 8, "events": [ { "at": 0, "filter": 0, "cutoff": 900 } ] }""", "belong to instruments")]
+    [InlineData("song", """{ "length": 8, "mixer": { "master": 2 } }""", "mixer values")]
+    [InlineData("instrument", """{ "waveform": "saw", "lfo1": { "target": "pitch", "amount": 20 } }""", "out of range")]
     public void InvalidResourcesAreRejected(string kind, string json, string expected)
     {
         var e = Assert.Throws<ProjectException>(() => kind switch
@@ -114,10 +136,8 @@ public class MusicRuntimeTests
         dir.Write("songs/tune.song", """
             { "ticksPerBeat": 4, "bpm": 900, "length": 16, "events": [
                 { "at": 0, "channel": 0, "sequence": "bass" },
-                { "at": 0, "lfo": 0, "waveform": "square", "hz": 2 },
-                { "at": 0, "filter": 0, "mode": "lowpass", "cutoff": 2000, "assign": 0 },
-                { "at": 0, "effect": 1, "type": "delay", "parameters": [50, 0.3], "mix": 0.2, "assign": "global" },
-                { "at": 12, "channel": 0, "sequence": null } ] }
+                { "at": 12, "channel": 0, "sequence": null } ],
+              "mixer": { "fx2": { "type": "delay", "parameters": [50, 0.3], "mix": 0.2 }, "channels": [ { "fx2": 0.5 } ] } }
             """);
         dir.Write("code/Game.cs", $$"""
             using ZTX16;
@@ -166,16 +186,17 @@ public class MusicRuntimeTests
     {
         RuntimeSession session = Start("""
             Instrument lead = Instrument.Load("lead");
+            ChannelGroup six = new ChannelGroup(new int[] { 0, 1, 2, 3, 4, 5 });
             Voice[] voices = new Voice[6];
             for (int i = 0; i < 6; i++)
             {
-                voices[i] = new Voice(lead);
+                voices[i] = new Voice(lead, six);
                 voices[i].Play(60 + i);
                 Graphics.SetPixel(0, i, 0, voices[i].Channel + 1);
             }
 
             voices[0].StealLock = true;
-            Voice extra = new Voice(lead);
+            Voice extra = new Voice(lead, six);
             Graphics.SetPixel(0, 6, 0, extra.Play(72) ? 1 : 0);
             Graphics.SetPixel(0, 7, 0, extra.Channel + 1);            // ByOrder skips the locked channel 0
             Graphics.SetPixel(0, 8, 0, voices[1].Channel + 1);        // stolen: no channel any more
@@ -183,12 +204,12 @@ public class MusicRuntimeTests
 
             for (int i = 0; i < 6; i++) { voices[i].StealLock = true; }
             extra.StealLock = true;
-            Voice late = new Voice(lead);
+            Voice late = new Voice(lead, six);
             Graphics.SetPixel(0, 10, 0, late.Play(50) ? 1 : 0);       // every candidate locked: refused
             Graphics.SetPixel(0, 11, 0, late.Channel + 1);
 
             Voice pad = new Voice(Instrument.Load("pad"));
-            Graphics.SetPixel(0, 12, 0, pad.Play(57) ? 1 : 0);        // its own channel kind is still free
+            Graphics.SetPixel(0, 12, 0, pad.Play(57) ? 1 : 0);        // channels 6 and 7 are still free
             Graphics.SetPixel(0, 13, 0, pad.Channel + 1);
             Voice drum = new Voice(Instrument.Load("drum"));
             drum.Play(72);
@@ -219,14 +240,14 @@ public class MusicRuntimeTests
             }
             else if (t == 1)
             {
-                Voice quiet = new Voice(Instrument.Load("lead"), ChannelGroup.Synth(StealPolicy.Quietest));
+                Voice quiet = new Voice(Instrument.Load("lead"), new ChannelGroup(new int[] { 0, 1, 2, 3, 4, 5 }, StealPolicy.Quietest));
                 quiet.Play(70);
                 Graphics.SetPixel(0, 0, 0, quiet.Channel + 1);           // channel 2 had volume 0.1
             }
             else if (t == 2)
             {
                 voices[0].Play(61);                                      // channel 0 restarts: no longer oldest
-                Voice old = new Voice(Instrument.Load("lead"), ChannelGroup.Synth(StealPolicy.Oldest));
+                Voice old = new Voice(Instrument.Load("lead"), new ChannelGroup(new int[] { 0, 1, 2, 3, 4, 5 }, StealPolicy.Oldest));
                 old.Play(70);
                 Graphics.SetPixel(0, 1, 0, old.Channel + 1);             // channel 1 started first
             }
@@ -307,7 +328,6 @@ public class MusicRuntimeTests
         Assert.Equal(110f, pitches[8], 0);              // the song plays again with its own instrument
         Assert.Equal(3, states[8]);
         Assert.Equal(1, session.Graphics.Layers[0].GetPixel(15, 1));    // finished at the end (length 16)
-        Assert.Equal(1f, Math.Abs(session.Audio.GetLfoValue(0)));       // the song set LFO 1 to a square
     }
 
     [Fact]
@@ -322,9 +342,9 @@ public class MusicRuntimeTests
 
         using (TempDirectory dir = Project("", ""))
         {
-            dir.Write("songs/wrong.song", """{ "length": 4, "events": [ { "at": 0, "channel": 6, "sequence": "bass" } ] }""");
+            dir.Write("songs/wrong.song", """{ "length": 4, "events": [ { "at": 0, "channel": 6, "sequence": "ghostseq" } ] }""");
             var e = Assert.Throws<ProjectException>(() => ProjectBuilder.Build(dir.Path, ProjectFixtures.CoreDirectory));
-            Assert.Contains("cannot play on channel 6", e.Message);
+            Assert.Contains("'ghostseq'", e.Message);
         }
 
         using (TempDirectory dir = Project("", ""))

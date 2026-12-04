@@ -1,1 +1,1 @@
-{ "waveform": "square", "volume": 0.09, "adsr": [0, 0.12, 0.2, 0.05] }
+{ "waveform": "square", "volume": 0.09, "adsr1": { "adsr": [0, 0.12, 0.2, 0.05] }, "lfo1": { "waveform": "triangle", "hz": 5, "target": "cutoff", "amount": 10 }, "filter": { "mode": "lowpass", "cutoff": 1500, "resonance": 0.35 } }

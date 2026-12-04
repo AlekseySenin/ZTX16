@@ -377,6 +377,40 @@ internal static class AuthoringSyscalls
 
             return 0;
         });
+        bind("sounds.mic_start", (_, _) =>
+        {
+            context!.Recording.Clear();
+            context.MicrophoneOn = Env().Microphone is { } mic && mic.Start();
+            return context.MicrophoneOn ? 1 : 0;
+        });
+        bind("sounds.mic_level", (_, _) =>
+        {
+            // Takes in what was recorded since the last call; the level is its loudest sample.
+            float level = 0f;
+            if (context!.MicrophoneOn && Env().Microphone is { } mic)
+            {
+                float[] samples = mic.Drain();
+                int room = ZTX16.Cartridge.SampleFormat.MaxFrames - context.Recording.Count;
+                context.Recording.AddRange(samples.Take(Math.Max(0, room)));
+                level = samples.Length == 0 ? 0f : samples.Max(Math.Abs);
+            }
+
+            return ZTX16.VM.VmValue.FromF32(level);
+        });
+        bind("sounds.mic_length", (_, _) => context!.Recording.Count);
+        bind("sounds.mic_stop", (c, _) =>
+        {
+            if (context!.MicrophoneOn && Env().Microphone is { } mic)
+            {
+                context.Recording.AddRange(mic.Drain().Take(Math.Max(0, ZTX16.Cartridge.SampleFormat.MaxFrames - context.Recording.Count)));
+                mic.Stop();
+            }
+
+            context.MicrophoneOn = false;
+            byte[] pcm = context.Recording.Select(s => (byte)(Math.Clamp((int)MathF.Round(s * 127f), -127, 127) + 128)).ToArray();
+            context.Recording.Clear();
+            return pcm.Length == 0 ? 0 : c.NewByteArray(pcm);
+        });
         bind("sounds.import", (c, a) =>
         {
             if (context!.DialogState != 1 || context.DialogPath is not { } chosen)

@@ -64,6 +64,7 @@ internal sealed unsafe class SdlHost : IDisposable
         environment.Clipboard = new SdlClipboard();
         environment.CodeAnalysis = new HostCodeAnalysis();
         environment.Dialogs = new SdlFileDialogs(_window);
+        environment.Microphone = new SdlMicrophone();
         environment.AppFailed += (app, message) => Console.Error.WriteLine($"ZTX16: {app.Name} failed: {message}");
         environment.Start();
         // The environment opens in the code editor (it reopens the last file, or the Hello World project);

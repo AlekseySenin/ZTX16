@@ -20,7 +20,9 @@ Instrument is immutable base sound configuration.
 
 A Voice uses the Instrument as its base and may override runtime parameters.
 
-Instrument may express desired modulation Amount/destination, but does not own LFOs, Filters or FX and does not set their global waveform/frequency.
+Instrument is the whole setup of a channel: its source (sample, wavetable or built-in wave), volume, pan, two ADSRs, two LFOs, the filter and two FX slots. Applying an Instrument to a channel sets all of them.
+
+The mixer (channel volumes, sends, the global filter and global FX) is not part of an Instrument.
 
 ## Voice
 
@@ -103,14 +105,14 @@ Song is an immutable resource that explicitly controls the complete physical ZTX
 
 Song is hard-bound to physical channels. It does not use the allocator to find free channels.
 
-Song has conceptual access to all eight physical channels and shared LFO, Filter and FX resources.
+Song has conceptual access to all eight physical channels and the mixer.
 
-A Song can schedule:
+A Song contains:
 
-- Sequence assignment to a specific physical channel;
-- LFO settings/routing;
-- Filter settings/routing/binding;
-- Effect settings/routing/binding.
+- its mixer setup: master volume; per channel mixer volume, mute, global filter send and the two effect sends; the global filter and the two global FX units;
+- scheduled Sequence assignments to specific physical channels.
+
+Song Playback sets the mixer up when it starts. LFOs, filters and FX slots of channels come with the Instruments.
 
 Instrument is not a separate Song event. Instrument changes as a consequence of Sequence assignment because Sequence contains its Instrument.
 
@@ -133,23 +135,18 @@ Song never steals a channel back.
 When stolen:
 
 - the new owner replaces the Instrument configuration on the channel;
-- Filter/FX/LFO bindings remain unchanged;
+- the mixer setup remains unchanged;
 - Song Playback has no control over the stolen channel;
 - Song timeline continues normally;
 - events occurring while stolen are not replayed retroactively.
 
 When the stolen playback ends, the channel returns to Song ownership and Song restores the Instrument required by the Sequence currently assigned to that channel.
 
-Shared processing configuration remains in place.
+The mixer setup remains in place.
 
 ## Song events
 
-Base event categories:
-
-- Sequence Event
-- LFO Event
-- Filter Event
-- Effect Event
+The only Song event is the Sequence Event: at a song tick, a channel starts a Sequence (or stops).
 
 The exact event payload types are implementation details.
 

@@ -99,7 +99,7 @@ Logical viewport chosen per cartridge (256×256 by default, 64..512 per side in 
 
 ### Audio
 
-Eight physical channels: six synth and two Sample/Wavetable. Shared LFO, Filter and FX resources. High-level allocation is separate from the hardware model.
+Eight identical physical channels, each with a sample or wavetable source, two ADSRs, two LFOs, a filter and two FX slots. A mixer with one global filter and two global FX units. High-level allocation is separate from the hardware model.
 
 ### Input
 

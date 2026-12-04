@@ -199,21 +199,9 @@ public static class ProjectBuilder
                 case ResourceType.Song:
                     foreach (SongEvent e in SongFormat.Decode(resources[i].Data, resources[i].Name).Events)
                     {
-                        if (e.Kind != 0 || e.Name is null)
-                        {
-                            continue;
-                        }
-
-                        if (!sequences.TryGetValue(e.Name, out SequenceDefinition? sequence))
+                        if (e.Name is not null && !sequences.ContainsKey(e.Name))
                         {
                             throw new ProjectException($"{file}: Sequence resource '{e.Name}' does not exist.");
-                        }
-
-                        bool synth = instruments[sequence.Instrument].Source == InstrumentSourceKind.Synth;
-                        if (synth != (e.P0 < 6))
-                        {
-                            throw new ProjectException($"{file}: sequence '{e.Name}' cannot play on channel {e.P0} "
-                                + "(Synth instruments use channels 0..5, Sample and Wavetable instruments 6..7).");
                         }
                     }
 

@@ -311,6 +311,22 @@ public static class Sounds
     /// <summary>Copies a workspace file to the file chosen in the last save dialog. Returns an error message or "".</summary>
     [Syscall("sounds.export")]
     public static string Export(string path) => throw new NotInVmException();
+
+    /// <summary>Starts recording from the microphone (44.1 kHz mono). False if there is none.</summary>
+    [Syscall("sounds.mic_start")]
+    public static bool MicStart() => throw new NotInVmException();
+
+    /// <summary>Takes in what the microphone recorded since the last call; returns its loudest level (0..1). Call every tick while recording.</summary>
+    [Syscall("sounds.mic_level")]
+    public static float MicLevel() => throw new NotInVmException();
+
+    /// <summary>Frames recorded so far.</summary>
+    [Syscall("sounds.mic_length")]
+    public static int MicLength() => throw new NotInVmException();
+
+    /// <summary>Stops recording; the recording as PCM bytes (signed value + 128), or null if nothing was recorded.</summary>
+    [Syscall("sounds.mic_stop")]
+    public static byte[]? MicStop() => throw new NotInVmException();
 }
 
 /// <summary>The API reference for the Help app.</summary>
