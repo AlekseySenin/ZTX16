@@ -7,6 +7,9 @@
 # ZTX16.exe works on its own; a system/ folder next to it can hold replacement system apps.
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File tools/publish.ps1 [-Runtime win-x64]
+#
+# Other systems go to their own folder, e.g. -Runtime linux-x64 gives dist/ZTX16-linux-x64/ZTX16 (on Linux, run
+# "chmod +x ZTX16" once after copying). .NET has no 32-bit Linux, so linux-x64 needs a 64-bit Linux.
 param([string]$Runtime = "win-x64")
 
 $ErrorActionPreference = "Stop"
@@ -15,13 +18,13 @@ if (-not $dotnet) { $dotnet = Join-Path $env:ProgramFiles "dotnet/dotnet.exe" }
 if (-not (Test-Path $dotnet)) { throw "The .NET SDK (dotnet) was not found." }
 $env:PATH = (Split-Path $dotnet) + [IO.Path]::PathSeparator + $env:PATH
 $root = Split-Path -Parent $PSScriptRoot
-$out = Join-Path $root "dist/ZTX16"
+$out = Join-Path $root $(if ($Runtime -eq "win-x64") { "dist/ZTX16" } else { "dist/ZTX16-$Runtime" })
 
 # Refuse before touching anything if a previous ZTX16.exe is still running (it would be half deleted).
-$exe = Join-Path $out "ZTX16.exe"
+$exe = Join-Path $out $(if ($Runtime -like "win-*") { "ZTX16.exe" } else { "ZTX16" })
 if (Test-Path $exe) {
     try { [IO.File]::Open($exe, 'Open', 'ReadWrite', 'None').Close() }
-    catch { throw "dist/ZTX16/ZTX16.exe is in use: close ZTX16 and run this script again. Nothing was changed." }
+    catch { throw "$exe is in use: close ZTX16 and run this script again. Nothing was changed." }
 }
 
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }

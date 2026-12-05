@@ -226,7 +226,6 @@ public class SoundEditorTests
     public void ASoundIsEditedAndSaved()
     {
         using EnvironmentDriver env = Start();
-        env.Click(47, 216);                                 // the WAVE page
         env.Click(10, 82);                                  // SINE
         env.Click(16, 216);                                 // the MAIN page: ADSR 1
         env.Drag(60, 160, 97, 160);                         // SUSTAIN to the top
@@ -270,7 +269,7 @@ public class SoundEditorTests
     public void TheFxPageSetsTheSoundsFilterAndEffects()
     {
         using EnvironmentDriver env = Start();
-        env.Click(78, 216);                                 // the FX page
+        env.Click(47, 216);                                 // the FX page
         env.Click(40 + 53 + 10, 204);                       // HIGH PASS
         env.Click(52 + 50 + 10, 108 + 44);                  // effect 1: DELAY
         env.Click(52 + 100 + 10, 56 + 44);                  // effect 2: REVERB
@@ -305,9 +304,8 @@ public class SoundEditorTests
     public void AWavetableIsDrawnHeardAndSaved()
     {
         using EnvironmentDriver env = Start();
-        env.Click(47, 216);                                 // the WAVE page
-        env.Click(190, 204);                                // WAVETABLE: takes hum
-        env.Drag(5, 80, 60, 80);                            // draw near the top
+        env.Click(100, 97);                                 // WAVETABLE: takes hum
+        env.Drag(5, 74, 60, 74);                            // draw near the top
         Key_(env, Key.Q, true);
         Assert.True(Loudness(env) > 1);
         Save(env);
@@ -329,7 +327,7 @@ public class SoundEditorTests
         Key_(env, Key.Z, true);
         Assert.True(Loudness(env) > 1);
         Key_(env, Key.Z, false);
-        env.Click(150, 93);                                 // LOOP
+        env.Click(150, 86);                                 // LOOP
         Save(env);
         Assert.True(env.Workspace.Exists("/Hello/samples/my_kick.wav"));
         InstrumentDefinition kick = Instrument(env, "my_kick");
@@ -493,7 +491,7 @@ public class SoundEditorTests
         Tab(env, TabSong);
         env.Click(Lane(0, 0).X, Lane(0, 0).Y);
         Tab(env, TabSound);
-        env.Click(78, 216);
+        env.Click(47, 216);
         env.Click(40 + 10, 204);
         Save(env);
         string? directory = env.Workspace.Resolve("/Hello", out _);

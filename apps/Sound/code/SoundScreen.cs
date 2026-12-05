@@ -4,19 +4,19 @@ using ZTX16.Collections;
 namespace ZTX16Sound;
 
 /// <summary>
-/// The SOUND screen: everything about one sound, on three pages. MAIN: one ADSR or LFO at a time — its own settings,
+/// The SOUND screen: everything about one sound, on two pages. MAIN: one ADSR or LFO at a time — its own settings,
 /// and a slider per parameter for how much it moves it (pitch, volume, cutoff, pan, resonance, effect mixes; LFO 1 also
-/// LFO 2). WAVE: the source — a built-in wave, a sample with its loop points, or a wavetable. FX: filter and effects.
+/// LFO 2); under them, the source — a built-in wave, a sample with its loop points, or a wavetable. FX: filter and effects.
 /// A right click on any slider lets its number be typed.
 /// </summary>
 public sealed partial class App
 {
-    private const int WaveX = 2, WaveY = 36, WaveHeight = 50;
-    private const int PageMain = 0, PageWave = 1, PageFx = 2;
+    private const int WaveX = 2, WaveY = 34, WaveHeight = 46;
+    private const int PageMain = 0, PageFx = 1;
 
     private static readonly string[] WaveNames = { "SINE", "TRIANGLE", "SAW", "REV SAW", "SQUARE", "NOISE" };
     private static readonly string[] TableShapes = { "SINE", "TRI", "SAW", "SQUARE", "ORGAN", "SMOOTH" };
-    private static readonly string[] Pages = { "MAIN", "WAVE", "FX" };
+    private static readonly string[] Pages = { "MAIN", "FX" };
     private static readonly string[] LfoNames = { "TRI", "SAW", "RSAW", "SQR", "SINE" };
     private static readonly string[] FilterNames = { "LOW PASS", "HIGH PASS", "BAND PASS", "OFF" };
     private static readonly string[] ShortFilterNames = { "LOW", "HIGH", "BAND", "OFF" };
@@ -46,7 +46,7 @@ public sealed partial class App
 
         for (int i = 0; i < Pages.Length; i++)
         {
-            string tip = i == 0 ? "ADSRS, LFOS AND WHAT THEY MOVE" : i == 1 ? "THE SOURCE: A WAVE, A SAMPLE OR A WAVETABLE" : "FILTER AND EFFECTS";
+            string tip = i == 0 ? "THE SOURCE, ADSRS, LFOS AND WHAT THEY MOVE" : "FILTER AND EFFECTS";
             if (_ui.Button(1 + (i * 31), 212, 30, Pages[i], _page == i, tip))
             {
                 _page = i;
@@ -69,10 +69,6 @@ public sealed partial class App
         {
             ModPage(p);
         }
-        else if (_page == PageWave)
-        {
-            WavePage(p);
-        }
         else
         {
             Effects(p);
@@ -81,20 +77,19 @@ public sealed partial class App
         Piano(1, 1, 252, 30);
     }
 
-    // ---- WAVE: the source -----------------------------------------------------------------------------------
+    // ---- the source, under the ADSR and LFO panels --------------------------------------------------------------
 
-    private void WavePage(Patch p)
+    private void WaveStrip(Patch p)
     {
-        _ui.Rect(0, 100, 256, 110, 26);
-        _ui.Label("SOURCE", 3, 201, Ui.Cyan);
-        SourceButton(p, 40, 60, "WAVE", Patch.BuiltIn);
-        SourceButton(p, 102, 60, "SAMPLE", Patch.Sample);
-        SourceButton(p, 164, 60, "WAVETABLE", Patch.Table);
+        SourceButton(p, 2, 36, "WAVE", Patch.BuiltIn);
+        SourceButton(p, 40, 40, "SAMPLE", Patch.Sample);
+        SourceButton(p, 82, 48, "WAVETABLE", Patch.Table);
         if (p.Source == Patch.Sample)
         {
-            float rate = _ui.Slider(3, 186, 250, "SPEED", p.Rate, 0.05f, 4f, 2, false, "PLAYBACK SPEED AT THE BASE NOTE");
-            _ui.Label("BASE NOTE", 3, 175, Ui.Soft);
-            int baseNote = _ui.Stepper(47, 174, 60, Util.NoteName(p.BaseNote), p.BaseNote, 0, 127, "THE NOTE THAT PLAYS THE SAMPLE AT THIS SPEED");
+            _ui.Label("SPEED", 134, 94, Ui.Soft);
+            float rate = _ui.Cell(703, 158, 93, 28, p.Rate, 0.05f, 4f, 2, "PLAYBACK SPEED AT THE BASE NOTE");
+            _ui.Label("NOTE", 190, 94, Ui.Soft);
+            int baseNote = _ui.Stepper(210, 93, 44, Util.NoteName(p.BaseNote), p.BaseNote, 0, 127, "THE NOTE THAT PLAYS THE SAMPLE AT THIS SPEED");
             if (rate != p.Rate || baseNote != p.BaseNote)
             {
                 p.Rate = rate;
@@ -117,7 +112,7 @@ public sealed partial class App
     private void SourceButton(Patch p, int x, int w, string label, int source)
     {
         string tip = source == Patch.BuiltIn ? "A BUILT-IN WAVE" : source == Patch.Sample ? "A RECORDED SOUND (WAV)" : "A 64-STEP WAVE YOU DRAW";
-        if (!_ui.Button(x, 200, w, label, p.Source == source, tip) || p.Source == source)
+        if (!_ui.Button(x, 93, w, label, p.Source == source, tip) || p.Source == source)
         {
             return;
         }
@@ -162,8 +157,8 @@ public sealed partial class App
             }
         }
 
-        _ui.Rect(0, 96, 128, 102, 13);
-        _ui.Rect(128, 96, 128, 102, 16);
+        _ui.Rect(0, 104, 128, 94, 13);
+        _ui.Rect(128, 104, 128, 94, 16);
         if (_source < 2)
         {
             Envelope(p, _source);
@@ -174,10 +169,7 @@ public sealed partial class App
         }
 
         Levels(p, _source);
-        for (int s = 0; s < 4; s++)
-        {
-            _ui.Label(SourceNames[s] + ": " + LevelSummary(p, s), 3, 85 - (s * 9), s == _source ? Ui.Light : Ui.Soft, 250);
-        }
+        WaveStrip(p);
     }
 
     // An ADSR's four times and its shape.
@@ -198,7 +190,7 @@ public sealed partial class App
             p.Touch();
         }
 
-        EnvelopePicture(3, 100, 122, 40, a, d, s, r);
+        EnvelopePicture(3, 107, 122, 34, a, d, s, r);
     }
 
     // An LFO's shape and speed.
@@ -214,12 +206,12 @@ public sealed partial class App
             p.Touch();
         }
 
-        _ui.Rect(3, 100, 122, 60, Ui.Back);
-        _ui.Rect(3, 130, 122, 1, Ui.Panel);
+        _ui.Rect(3, 107, 122, 52, Ui.Back);
+        _ui.Rect(3, 133, 122, 1, Ui.Panel);
         for (int c = 0; c < 122; c++)
         {
             int v = SynthShape(wave == 0 ? 1 : wave == 1 ? 2 : wave == 2 ? 3 : wave == 3 ? 4 : 0, (c * 120 / 122) % 60, 60);
-            _ui.Rect(3 + c, 130 + (v * 2), 1, 1, Ui.Accent);
+            _ui.Rect(3 + c, 133 + (v * 3 / 2), 1, 1, Ui.Accent);
         }
     }
 
@@ -245,23 +237,6 @@ public sealed partial class App
         {
             p.Touch();
         }
-    }
-
-    // "VOL 1, CUT 6": what a source moves (its non-zero levels), short.
-    private static string LevelSummary(Patch p, int source)
-    {
-        string text = "";
-        for (int d = 0; d < Patch.Destinations; d++)
-        {
-            float level = p.Level(source, d);
-            if (level != 0f)
-            {
-                string name = Strings.Sub(ParameterNames[d], 0, 3);
-                text = text + (text.Length > 0 ? " " : "") + name;
-            }
-        }
-
-        return text.Length > 0 ? text : "MOVES NOTHING";
     }
 
     // The envelope's shape: times share the width in proportion, the held part takes a fixed piece.
@@ -373,7 +348,6 @@ public sealed partial class App
 
     private void WaveButtons(Patch p)
     {
-        _ui.Label("WAVE", 3, 90, Ui.Soft);
         for (int i = 0; i < 6; i++)
         {
             int x = 2 + (i * 42);
@@ -425,7 +399,7 @@ public sealed partial class App
     // The chooser of the sample or wavetable: previous, name, next.
     private void WaveRow(Patch p)
     {
-        int y = 89;
+        int y = 82;
         if (_ui.Button(2, y, 8, "<", false, "PREVIOUS")) StepWave(p, -1);
         _ui.Rect(11, y, 76, 9, Ui.Dark);
         _ui.Label(p.Resource.Length == 0 ? "NONE" : p.Resource, 13, y + 1, Ui.Accent, 73);
@@ -471,14 +445,14 @@ public sealed partial class App
             return;
         }
 
-        if (_ui.Button(142, 89, 24, "LOOP", p.Loop, "REPEAT THE PART BETWEEN THE GREEN LINES"))
+        if (_ui.Button(142, 82, 24, "LOOP", p.Loop, "REPEAT THE PART BETWEEN THE GREEN LINES"))
         {
             p.Loop = !p.Loop;
             p.Touch();
         }
 
         int frames = w.Data.Length, end = p.LoopEnd > p.LoopStart ? Util.Min(p.LoopEnd, frames) : frames;
-        _ui.Label(Util.Number(frames / 44100f, 2) + " S", 172, 90, Ui.Soft);
+        _ui.Label(Util.Number(frames / 44100f, 2) + " S", 172, 83, Ui.Soft);
         int start = Util.Min(p.LoopStart, frames - 1);
         int x0 = Column(start, frames), x1 = Column(end, frames);
         if (p.Loop)
@@ -592,7 +566,7 @@ public sealed partial class App
 
         for (int i = 0; i < TableShapes.Length; i++)
         {
-            if (_ui.Button(199 + ((i % 2) * 28), 77 - ((i / 2) * 11), 27, TableShapes[i], false))
+            if (_ui.Button(199 + ((i % 2) * 28), 70 - ((i / 2) * 12), 27, TableShapes[i], false))
             {
                 FillTable(w, i);
             }
