@@ -16,6 +16,8 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
+    <!-- The toolchain is plain .NET code, built once for every system; it runs inside this self-contained host. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ppy.SDL3-CS" Version="2026.1002.1" />
@@ -24,13 +26,13 @@
     <ProjectReference Include="..\ZTX16.Platform\ZTX16.Platform.csproj" />
     <ProjectReference Include="..\ZTX16.Cartridge\ZTX16.Cartridge.csproj" />
     <!-- The environment builds projects in-process (Console BUILD/RUN). -->
-    <ProjectReference Include="..\ZTX16.Toolchain\ZTX16.Toolchain.csproj" />
+    <ProjectReference Include="..\ZTX16.Toolchain\ZTX16.Toolchain.csproj" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
     <!-- System apps: built as cartridges before the host, then copied into system/. -->
-    <ProjectReference Include="..\..\apps\Console\Console.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\..\apps\Code\Code.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\..\apps\Graphics\Graphics.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\..\apps\Sound\Sound.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\..\apps\Help\Help.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\apps\Console\Console.csproj" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
+    <ProjectReference Include="..\..\apps\Code\Code.csproj" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
+    <ProjectReference Include="..\..\apps\Graphics\Graphics.csproj" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
+    <ProjectReference Include="..\..\apps\Sound\Sound.csproj" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
+    <ProjectReference Include="..\..\apps\Help\Help.csproj" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
   </ItemGroup>
   <!-- Everything the environment needs is also embedded, so ZTX16.exe works alone: the system apps, the core
        library sources and the reference assemblies for building cartridges (unpacked on demand). -->

@@ -17,7 +17,8 @@
              Link="ZTX16.Core/%(RecursiveDir)%(Filename)%(Extension)" />
     <ProjectReference Include="$(ZTX16Root)src/ZTX16.Sdk/ZTX16.Sdk.csproj" />
     <!-- Build-order dependency only: the toolchain must exist before translation runs. -->
-    <ProjectReference Include="$(ZTX16Root)src/ZTX16.Toolchain/ZTX16.Toolchain.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="$(ZTX16Root)src/ZTX16.Toolchain/ZTX16.Toolchain.csproj" ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
   </ItemGroup>
 
   <Target Name="ZTX16Translate" AfterTargets="Build">
