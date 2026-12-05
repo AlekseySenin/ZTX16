@@ -4,15 +4,24 @@ using ZTX16.Collections;
 namespace ZTX16Sound;
 
 /// <summary>
-/// The SOUND screen: a sound's source and its two ADSRs, its volume and pan, and below them the sample with its loop
-/// points or the wavetable's cycle, drawn with the mouse.
+/// The SOUND screen: everything about one sound, on three pages. MAIN: the source, the two ADSRs and the two LFOs.
+/// MOD: how much each ADSR and LFO moves each parameter (pitch, volume, cutoff, pan, resonance, effect mixes, LFO 2).
+/// FX: the filter and the two effects. Below MAIN, the sample with its loop points or the wavetable's cycle.
 /// </summary>
 public sealed partial class App
 {
     private const int WaveX = 2, WaveY = 36, WaveHeight = 50;
+    private const int PageMain = 0, PageMod = 1, PageFx = 2;
 
     private static readonly string[] WaveNames = { "SINE", "TRIANGLE", "SAW", "REV SAW", "SQUARE", "NOISE" };
     private static readonly string[] TableShapes = { "SINE", "TRI", "SAW", "SQUARE", "ORGAN", "SMOOTH" };
+    private static readonly string[] Pages = { "MAIN", "MOD", "FX" };
+    private static readonly string[] LfoNames = { "TRI", "SAW", "RSAW", "SQR", "SINE" };
+    private static readonly string[] FilterNames = { "LOW PASS", "HIGH PASS", "BAND PASS", "OFF" };
+    private static readonly string[] ShortFilterNames = { "LOW", "HIGH", "BAND", "OFF" };
+    private static readonly string[] EffectNames = { "CHORUS", "DELAY", "REVERB", "NONE" };
+    private static readonly string[] SourceNames = { "ADSR 1", "ADSR 2", "LFO 1", "LFO 2" };
+    private static readonly string[] ParameterNames = { "PITCH", "VOLUME", "CUTOFF", "PAN", "RESONANCE", "FX1 MIX", "FX2 MIX", "LFO2 RATE", "LFO2 DEPTH" };
 
     // Lowest and highest value per column of the sample being shown.
     private readonly int[] _peakLow = new int[250];
@@ -20,8 +29,7 @@ public sealed partial class App
     private Wave? _peakWave;
     private int _peakVersion;
     private int _tableLast = -1;
-
-    private static readonly string[] TargetNames = { "PITCH", "VOLUME", "CUTOFF" };
+    private int _page;
 
     private void SoundScreen()
     {
@@ -37,13 +45,45 @@ public sealed partial class App
         SourceButton(p, 144, 26, "WAVE", Patch.BuiltIn);
         SourceButton(p, 171, 30, "SAMPLE", Patch.Sample);
         SourceButton(p, 202, 52, "WAVETABLE", Patch.Table);
-        _ui.Rect(0, 134, 256, 86, 13);
-        Envelope(p, 0, 3);
-        Envelope(p, 1, 131);
-        Settings(p);
-        if (p.Source == Patch.Sample) SamplePanel(p);
-        else if (p.Source == Patch.Table) TablePanel(p);
-        else WaveButtons(p);
+        for (int i = 0; i < Pages.Length; i++)
+        {
+            if (_ui.Button(1 + (i * 31), 212, 30, Pages[i], _page == i, i == 0 ? "SOURCE, ADSRS AND LFOS" : i == 1 ? "HOW MUCH EACH ADSR AND LFO MOVES EACH PARAMETER" : "FILTER AND EFFECTS"))
+            {
+                _page = i;
+                _ui.EditId = 0;
+            }
+        }
+
+        _ui.Label("VOL", 98, 213, Ui.Soft);
+        float volume = _ui.Cell(701, 112, 212, 26, p.Volume, 0f, 1f, 2, "VOLUME OF THE SOUND");
+        _ui.Label("PAN", 142, 213, Ui.Soft);
+        float pan = _ui.Cell(702, 156, 212, 26, p.Pan, -1f, 1f, 2, "PAN: LEFT -1, RIGHT 1");
+        if (volume != p.Volume || pan != p.Pan)
+        {
+            p.Volume = volume;
+            p.Pan = pan;
+            p.Touch();
+        }
+
+        if (_page == PageMain)
+        {
+            Envelope(p, 0, 3);
+            Envelope(p, 1, 131);
+            Lfo(p, 0, 3);
+            Lfo(p, 1, 131);
+            if (p.Source == Patch.Sample) SamplePanel(p);
+            else if (p.Source == Patch.Table) TablePanel(p);
+            else WaveButtons(p);
+        }
+        else if (_page == PageMod)
+        {
+            Matrix(p);
+        }
+        else
+        {
+            Effects(p);
+        }
+
         Piano(1, 1, 252, 30);
     }
 
@@ -74,46 +114,46 @@ public sealed partial class App
         p.Touch();
     }
 
-    // ---- envelopes ----------------------------------------------------------------------------------------
+    // ---- MAIN: envelopes and LFOs ---------------------------------------------------------------------------
 
-    // An ADSR: what it drives, its four times and how much it drives.
+    // An ADSR's four times and its shape. What it moves is set on the MOD page.
     private void Envelope(Patch p, int e, int x)
     {
-        int at = e * 5;
-        int number = e + 1;
-        _ui.Label("ADSR " + number.ToString(), x, 211, Ui.Cyan);
-        for (int t = 0; t < 3; t++)
-        {
-            if (_ui.Button(x + 30 + (t * 31), 210, 30, TargetNames[t], p.EnvTarget[e] == t, "WHAT ADSR " + number.ToString() + " DRIVES") && p.EnvTarget[e] != t)
-            {
-                p.EnvTarget[e] = t;
-                p.Env[at + 4] = Util.ClampF(p.Env[at + 4], t == Patch.TargetVolume ? -1f : -12f, t == Patch.TargetVolume ? 1f : 12f);
-                p.Touch();
-            }
-        }
-
-        bool loud = p.EnvTarget[e] == Patch.TargetVolume;
-        float a = _ui.Slider(x, 198, 122, "ATTACK", p.Env[at], 0f, 10f, 3, true, "SECONDS");
-        float d = _ui.Slider(x, 187, 122, "DECAY", p.Env[at + 1], 0f, 10f, 3, true, "SECONDS");
-        float s = _ui.Slider(x, 176, 122, "SUSTAIN", p.Env[at + 2], 0f, 1f, 2, false, "LEVEL WHILE THE KEY IS HELD");
-        float r = _ui.Slider(x, 165, 122, "RELEASE", p.Env[at + 3], 0f, 10f, 3, true, "SECONDS");
-        float amount = _ui.Slider(x, 154, 122, "AMOUNT", p.Env[at + 4], loud ? -1f : -12f, loud ? 1f : 12f, loud ? 2 : 1, false,
-            loud ? "HOW MUCH IT SHAPES THE VOLUME" : "SEMITONES, AT MOST ONE OCTAVE");
-        SetEnv(p, at, a, d, s, r, amount);
-        EnvelopePicture(x, 136, 122, 15, a, d, s, r);
-    }
-
-    private static void SetEnv(Patch p, int at, float a, float d, float s, float r, float amount)
-    {
-        if (a != p.Env[at] || d != p.Env[at + 1] || s != p.Env[at + 2] || r != p.Env[at + 3] || amount != p.Env[at + 4])
+        _ui.Rect(x - 3, 140, 128, 70, e == 0 ? 13 : 16);
+        int number = e + 1, at = e * 4;
+        _ui.Label("ADSR " + number.ToString(), x, 202, Ui.Cyan);
+        _ui.Label(LevelSummary(p, e), x + 30, 202, Ui.Soft, 92);
+        float a = _ui.Slider(x, 191, 122, "ATTACK", p.Env[at], 0f, 10f, 3, true, "SECONDS");
+        float d = _ui.Slider(x, 180, 122, "DECAY", p.Env[at + 1], 0f, 10f, 3, true, "SECONDS");
+        float s = _ui.Slider(x, 169, 122, "SUSTAIN", p.Env[at + 2], 0f, 1f, 2, false, "LEVEL WHILE THE KEY IS HELD");
+        float r = _ui.Slider(x, 158, 122, "RELEASE", p.Env[at + 3], 0.005f, 10f, 3, true, "SECONDS AFTER THE KEY IS LET GO (AT LEAST 0.005)");
+        if (a != p.Env[at] || d != p.Env[at + 1] || s != p.Env[at + 2] || r != p.Env[at + 3])
         {
             p.Env[at] = a;
             p.Env[at + 1] = d;
             p.Env[at + 2] = s;
             p.Env[at + 3] = r;
-            p.Env[at + 4] = amount;
             p.Touch();
         }
+
+        EnvelopePicture(x, 142, 122, 14, a, d, s, r);
+    }
+
+    // "VOL 1, CUT 6": what a source moves (its non-zero levels), short.
+    private static string LevelSummary(Patch p, int source)
+    {
+        string text = "";
+        for (int d = 0; d < Patch.Destinations; d++)
+        {
+            float level = p.Level(source, d);
+            if (level != 0f)
+            {
+                string name = Strings.Sub(ParameterNames[d], 0, 3);
+                text = text + (text.Length > 0 ? " " : "") + name;
+            }
+        }
+
+        return text.Length > 0 ? text : "MOVES NOTHING";
     }
 
     // The envelope's shape: times share the width in proportion, the held part takes a fixed piece.
@@ -130,34 +170,216 @@ public sealed partial class App
         _ui.Line(x3, sustain, x4, y + 1, Ui.Accent);
     }
 
-    // ---- level and pan ------------------------------------------------------------------------------------
-
-    private void Settings(Patch p)
+    // An LFO's shape and speed. What it moves is set on the MOD page.
+    private void Lfo(Patch p, int l, int x)
     {
-        _ui.Rect(0, 100, 256, 33, 26);
-        float volume = _ui.Slider(3, 121, 122, "VOLUME", p.Volume, 0f, 1f, 2);
-        float pan = _ui.Slider(3, 110, 122, "PAN", p.Pan, -1f, 1f, 2, false, "LEFT -1, RIGHT 1, RIGHT CLICK: 0");
-        bool changed = volume != p.Volume || pan != p.Pan;
-        p.Volume = volume;
-        p.Pan = pan;
-        if (p.Source == Patch.Sample)
+        _ui.Rect(x - 3, 100, 128, 39, l == 0 ? 26 : 18);
+        int number = l + 1;
+        _ui.Label("LFO " + number.ToString(), x, 130, Ui.Cyan);
+        int wave = Choices(LfoNames, x + 26, 129, 96, p.LfoWave[l], "THE SHAPE OF ITS SWING");
+        float hz = _ui.Slider(x, 118, 122, "SPEED", p.LfoHz[l], 0.01f, 60f, 2, true, "SWINGS A SECOND");
+        if (wave != p.LfoWave[l] || hz != p.LfoHz[l])
         {
-            float rate = _ui.Slider(131, 121, 122, "SPEED", p.Rate, 0.05f, 4f, 2, false, "PLAYBACK SPEED AT THE BASE NOTE");
-            int baseNote = _ui.Stepper(175, 109, 60, Util.NoteName(p.BaseNote), p.BaseNote, 0, 127, "THE NOTE THAT PLAYS THE SAMPLE AT THIS SPEED");
-            _ui.Label("BASE", 131, 110, Ui.Soft);
-            changed |= rate != p.Rate || baseNote != p.BaseNote;
-            p.Rate = rate;
-            p.BaseNote = baseNote;
+            p.LfoWave[l] = wave;
+            p.LfoHz[l] = hz;
+            p.Touch();
         }
-        else
+
+        _ui.Label(LevelSummary(p, Patch.Lfo1 + l), x, 104, Ui.Soft, 60);
+        _ui.Rect(x + 62, 102, 60, 13, Ui.Back);
+        for (int c = 0; c < 60; c++)
         {
-            _ui.Label("LFO AND FX: ON THEIR SCREENS", 131, 116, Ui.Soft);
+            int v = SynthShape(wave == 0 ? 1 : wave == 1 ? 2 : wave == 2 ? 3 : wave == 3 ? 4 : 0, (c * 2) % 60, 60);
+            _ui.Rect(x + 62 + c, 108 + (v / 3), 1, 1, Ui.Accent);
+        }
+    }
+
+    // A row of choice buttons; returns the choice.
+    private int Choices(string[] names, int x, int y, int w, int value, string tip)
+    {
+        int width = w / names.Length;
+        for (int i = 0; i < names.Length; i++)
+        {
+            if (_ui.Button(x + (i * width), y, width - 1, names[i], value == i, tip))
+            {
+                value = i;
+            }
+        }
+
+        return value;
+    }
+
+    // ---- MOD: the levels ------------------------------------------------------------------------------------
+
+    // A row per parameter: its base value, then the level from ADSR 1, ADSR 2, LFO 1 and LFO 2.
+    private void Matrix(Patch p)
+    {
+        _ui.Rect(0, 88, 256, 122, 26);
+        _ui.Label("PARAMETER", 3, 201, Ui.Cyan);
+        _ui.Label("BASE", 70, 201, Ui.Cyan);
+        for (int s = 0; s < 4; s++)
+        {
+            _ui.Label(SourceNames[s], 108 + (s * 37), 201, Ui.Cyan);
+        }
+
+        bool changed = false;
+        for (int d = 0; d < Patch.Destinations; d++)
+        {
+            int y = 189 - (d * 10);
+            _ui.Label(ParameterNames[d], 3, y + 1, Ui.Light);
+            changed |= BaseCell(p, d, y);
+            for (int s = 0; s < 4; s++)
+            {
+                // Only LFO 1 can move LFO 2.
+                if (d >= Patch.Lfo2Rate && s != Patch.Lfo1)
+                {
+                    continue;
+                }
+
+                float limit = Patch.Limit(d);
+                float level = p.Level(s, d);
+                float value = _ui.Cell(800 + (s * 10) + d, 106 + (s * 37), y, 35, level, -limit, limit, limit > 1f ? 1 : 2,
+                    SourceNames[s] + " ON " + ParameterNames[d] + (limit > 1f ? ": SEMITONES, AT MOST AN OCTAVE" : ": -1..1"));
+                if (value != level)
+                {
+                    p.SetLevel(s, d, value);
+                    changed = true;
+                }
+            }
         }
 
         if (changed)
         {
             p.Touch();
         }
+
+        _ui.Label("WHEEL, A CLICK (TYPE) OR A RIGHT CLICK (0) CHANGES A LEVEL", 3, 92, Ui.Soft);
+    }
+
+    // The value a parameter has before the ADSRs and LFOs move it.
+    private bool BaseCell(Patch p, int d, int y)
+    {
+        float before = 0f, after = 0f;
+        if (d == Patch.Pitch && p.Source == Patch.Sample)
+        {
+            before = p.Rate;
+            after = p.Rate = _ui.Cell(780, 64, y, 38, p.Rate, 0.05f, 4f, 2, "PLAYBACK SPEED OF THE SAMPLE AT ITS BASE NOTE");
+        }
+        else if (d == Patch.Loud)
+        {
+            before = p.Volume;
+            after = p.Volume = _ui.Cell(781, 64, y, 38, p.Volume, 0f, 1f, 2, "VOLUME");
+        }
+        else if (d == Patch.CutoffTarget)
+        {
+            before = p.Cutoff;
+            after = p.Cutoff = _ui.Cell(782, 64, y, 38, p.Cutoff, 20f, 20000f, 0, "CUTOFF IN HERTZ (THE FILTER IS ON THE FX PAGE)");
+        }
+        else if (d == Patch.PanTarget)
+        {
+            before = p.Pan;
+            after = p.Pan = _ui.Cell(783, 64, y, 38, p.Pan, -1f, 1f, 2, "PAN");
+        }
+        else if (d == Patch.ResonanceTarget)
+        {
+            before = p.Resonance;
+            after = p.Resonance = _ui.Cell(784, 64, y, 38, p.Resonance, 0f, 1f, 2, "RESONANCE");
+        }
+        else if (d == Patch.Mix1 || d == Patch.Mix2)
+        {
+            int at = d == Patch.Mix1 ? 2 : 5;
+            before = p.Fx[at];
+            after = p.Fx[at] = _ui.Cell(785 + d, 64, y, 38, p.Fx[at], 0f, 1f, 2, "MIX OF THE EFFECT (THE EFFECT IS ON THE FX PAGE)");
+        }
+        else if (d == Patch.Lfo2Rate)
+        {
+            before = p.LfoHz[1];
+            after = p.LfoHz[1] = _ui.Cell(790, 64, y, 38, p.LfoHz[1], 0.01f, 60f, 2, "LFO 2 SPEED IN HERTZ");
+        }
+        else
+        {
+            _ui.Label("-", 96, y + 1, Ui.Mid);
+        }
+
+        return before != after;
+    }
+
+    // ---- FX: filter and effects ----------------------------------------------------------------------------
+
+    private void Effects(Patch p)
+    {
+        _ui.Rect(0, 160, 256, 50, 13);
+        _ui.Label("FILTER", 4, 201, Ui.Cyan);
+        int mode = Choices(FilterNames, 40, 200, 212, p.FilterMode, "WHICH PART OF THE SOUND IT LETS THROUGH");
+        float cutoff = _ui.Slider(4, 187, 248, "CUTOFF", p.Cutoff, 20f, 20000f, 0, true, "HERTZ. THE MOD PAGE SETS WHAT MOVES IT");
+        float resonance = _ui.Slider(4, 176, 248, "RESONANCE", p.Resonance, 0f, 1f, 2, false, "A PEAK AT THE CUTOFF");
+        if (mode != p.FilterMode || cutoff != p.Cutoff || resonance != p.Resonance)
+        {
+            p.FilterMode = mode;
+            p.Cutoff = cutoff;
+            p.Resonance = resonance;
+            p.Touch();
+        }
+
+        Effect(p, 0, 108);
+        Effect(p, 1, 56);
+    }
+
+    private void Effect(Patch p, int slot, int y)
+    {
+        _ui.Rect(0, y, 256, 50, slot == 0 ? 26 : 13);
+        int number = slot + 1;
+        _ui.Label("EFFECT " + number.ToString(), 4, y + 41, Ui.Cyan);
+        int at = slot * 3;
+        float v1 = p.Fx[at], v2 = p.Fx[at + 1], mix = p.Fx[at + 2];
+        int type = Choices(EffectNames, 52, y + 40, 200, p.FxType[slot], "WHAT IT DOES TO THE SOUND");
+        if (type != p.FxType[slot] && type != 3)
+        {
+            // A new kind of effect starts from its usual values.
+            v1 = type == 0 ? 15f : type == 1 ? 300f : 0.6f;
+            v2 = type == 0 ? 3f : type == 1 ? 0.4f : 0.5f;
+            mix = mix == 0f ? 0.3f : mix;
+        }
+
+        if (type != 3)
+        {
+            EffectValues(type, 4, y + 28, 248, ref v1, ref v2, ref mix);
+        }
+        else
+        {
+            _ui.Label("NO EFFECT IN THIS SLOT", 4, y + 18, Ui.Soft);
+        }
+
+        if (type != p.FxType[slot] || v1 != p.Fx[at] || v2 != p.Fx[at + 1] || mix != p.Fx[at + 2])
+        {
+            p.FxType[slot] = type;
+            p.Fx[at] = v1;
+            p.Fx[at + 1] = v2;
+            p.Fx[at + 2] = mix;
+            p.Touch();
+        }
+    }
+
+    // The two values of an effect type and its mix (or level): three sliders from y downwards.
+    private void EffectValues(int type, int x, int y, int w, ref float v1, ref float v2, ref float mix)
+    {
+        if (type == 0)
+        {
+            v1 = _ui.Slider(x, y, w, "DELAY", v1, 1f, 40f, 1, false, "MILLISECONDS");
+            v2 = _ui.Slider(x, y - 11, w, "DEPTH", v2, 0f, 20f, 1, false, "HOW FAR THE DELAY SWINGS, MILLISECONDS");
+        }
+        else if (type == 1)
+        {
+            v1 = _ui.Slider(x, y, w, "TIME", v1, 1f, 1000f, 0, false, "MILLISECONDS BETWEEN ECHOES");
+            v2 = _ui.Slider(x, y - 11, w, "FEEDBACK", v2, 0f, 0.95f, 2, false, "HOW LONG THE ECHOES LAST");
+        }
+        else
+        {
+            v1 = _ui.Slider(x, y, w, "SIZE", v1, 0f, 1f, 2, false, "HOW BIG THE ROOM IS");
+            v2 = _ui.Slider(x, y - 11, w, "DECAY", v2, 0f, 1f, 2, false, "HOW LONG IT RINGS");
+        }
+
+        mix = _ui.Slider(x, y - 22, w, "MIX", mix, 0f, 1f, 2, false, "0: ONLY THE DRY SOUND, 1: ONLY THE EFFECT");
     }
 
     private void WaveButtons(Patch p)

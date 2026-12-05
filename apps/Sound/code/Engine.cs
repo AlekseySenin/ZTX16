@@ -43,6 +43,13 @@ public sealed class Engine
     public bool Paused;
     public bool Metronome;
 
+    /// <summary>A stretch of the song (ticks) that playing repeats while <see cref="LoopOn"/>.</summary>
+    public int LoopStart, LoopEnd;
+    public bool LoopOn;
+
+    /// <summary>True for one tick after playing jumped back to the start of the repeated stretch.</summary>
+    public bool Wrapped;
+
     public Engine(Library library)
     {
         _library = library;
@@ -100,13 +107,19 @@ public sealed class Engine
         Audio.SetPan(channel, p.Pan);
         for (int e = 0; e < 2; e++)
         {
-            Audio.SetAdsr(channel, e, p.Env[e * 5], p.Env[(e * 5) + 1], p.Env[(e * 5) + 2], p.Env[(e * 5) + 3]);
-            Audio.RouteAdsr(channel, e, (ModulationDestination)p.EnvTarget[e], p.Env[(e * 5) + 4]);
+            Audio.SetAdsr(channel, e, p.Env[e * 4], p.Env[(e * 4) + 1], p.Env[(e * 4) + 2], p.Env[(e * 4) + 3]);
             Audio.SetLfo(channel, e, (LfoWaveform)p.LfoWave[e], p.LfoHz[e]);
-            Audio.RouteLfo(channel, e, (ModulationDestination)p.LfoTarget[e], p.LfoAmount[e]);
+            for (int d = 0; d < Patch.Lfo2Rate; d++)
+            {
+                Audio.RouteAdsr(channel, e, (ModulationDestination)d, p.Level(Patch.Adsr1 + e, d));
+                Audio.RouteLfo(channel, e, (ModulationDestination)d, p.Level(Patch.Lfo1 + e, d));
+            }
+
             Audio.SetEffect(channel, e, (EffectType)p.FxType[e], p.Fx[e * 3], p.Fx[(e * 3) + 1], p.Fx[(e * 3) + 2]);
         }
 
+        Audio.RouteLfo(channel, 0, ModulationDestination.Lfo2Rate, p.Level(Patch.Lfo1, Patch.Lfo2Rate));
+        Audio.RouteLfo(channel, 0, ModulationDestination.Lfo2Depth, p.Level(Patch.Lfo1, Patch.Lfo2Depth));
         Audio.SetFilter(channel, (FilterMode)p.FilterMode, p.Cutoff, p.Resonance);
     }
 
@@ -180,7 +193,7 @@ public sealed class Engine
     /// Plays a piano note, on <paramref name="channel"/> if one is given (recording into a song channel), else on the
     /// channel that is least in use. False if the sound cannot play (no wave chosen).
     /// </summary>
-    public bool PianoOn(Patch p, int note, int channel)
+    public bool PianoOn(Patch p, int note, int channel, float factor = 1f)
     {
         if (!CanPlay(p))
         {
@@ -210,7 +223,7 @@ public sealed class Engine
         }
 
         _pianoNote[best] = note;
-        Start(best, p, note, 1f);
+        Start(best, p, note, factor);
         return true;
     }
 
@@ -405,6 +418,14 @@ public sealed class Engine
         }
 
         Time += step;
+        Wrapped = false;
+        if (LoopOn && LoopEnd > LoopStart && Time >= LoopEnd)
+        {
+            Chase(LoopStart + (Time - LoopEnd));
+            Wrapped = true;
+            return;
+        }
+
         if (Time >= s.Length)
         {
             if (s.Loop)
@@ -440,15 +461,15 @@ public sealed class Engine
     {
         Track t = _tracks[c];
         Pattern p = t.Pattern!;
-        Patch? patch = _library.FindPatch(p.Patch);
-        if (patch == null || !CanPlay(patch))
-        {
-            return;
-        }
-
         for (int i = 0; i < p.Notes.Count; i++)
         {
             Note n = p.Notes[i];
+            Patch? patch = _library.FindPatch(p.PatchOf(n));
+            if (patch == null || !CanPlay(patch))
+            {
+                continue;
+            }
+
             if (n.Start < from && n.End > from && n.End <= to)
             {
                 Release(c);

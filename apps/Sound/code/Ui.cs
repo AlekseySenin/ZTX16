@@ -254,6 +254,78 @@ public sealed class Ui
         return value;
     }
 
+    /// <summary>
+    /// A number cell: the wheel changes it by one step (Shift: ten), a right click sets 0, a click lets it be typed.
+    /// Zero shows dimmed.
+    /// </summary>
+    public float Cell(int id, int x, int y, int w, float value, float min, float max, int decimals, string tip)
+    {
+        float before = value;
+        bool over = Over(x, y, w, 9);
+        if (EditId == id)
+        {
+            Rect(x, y, w, 9, Back);
+            Frame(x, y, w, 9, Accent);
+            Label(EditText + ((_blink / 15) % 2 == 0 ? "_" : ""), x + 2, y + 1, Accent, w - 2);
+            if (_commit)
+            {
+                _commit = false;
+                EditId = 0;
+                float typed;
+                if (ParseNumber(EditText, out typed))
+                {
+                    value = Util.ClampF(typed, min, max);
+                }
+            }
+
+            return value;
+        }
+
+        if (over)
+        {
+            Tip = tip;
+            float unit = 1f;
+            for (int i = 0; i < decimals; i++)
+            {
+                unit /= 10f;
+            }
+
+            if (Wheel != 0)
+            {
+                value = Util.ClampF(value + (Wheel * unit * (Shift ? 10f : 1f)), min, max);
+            }
+
+            if (RightHit && min <= 0f)
+            {
+                value = 0f;
+            }
+
+            if (LeftHit)
+            {
+                EditId = id;
+                EditText = "";
+                _commit = false;
+                Input.GetText();
+            }
+        }
+
+        Rect(x, y, w, 9, over ? Mid : Dark);
+        string text = Util.Number(value, decimals);
+        Label(text, x + w - 2 - (text.Length * 4), y + 1, value == 0f ? Mid : Light);
+        if (value != before)
+        {
+            float scale = 1f;
+            for (int i = 0; i < decimals; i++)
+            {
+                scale *= 10f;
+            }
+
+            value = Util.ClampF(Util.Round(value * scale) / scale, min, max);
+        }
+
+        return value;
+    }
+
     /// <summary>Reads a typed number: digits, one point, a leading minus.</summary>
     public static bool ParseNumber(string text, out float value)
     {

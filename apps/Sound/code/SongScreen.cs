@@ -12,7 +12,7 @@ public sealed partial class App
     private const int LaneX = 29, LaneWidth = 221, ChannelTop = 211, ChannelRow = 18;
     private const int HierarchyHeight = 58;
 
-    private static readonly string[] Categories = { "LOOPS", "SOUNDS" };
+    private static readonly string[] Categories = { "LOOPS", "SOUNDS", "KITS" };
 
     private int _barWidth = 16;
     private int _songBar;                   // first bar shown
@@ -22,6 +22,7 @@ public sealed partial class App
     private Clip? _clip;                    // the selected clip and its lane
     private int _clipLane;
     private int _armed = -1;                // the channel the piano records into
+    private int _rulerAnchor;
 
     // The clip drag: the lane as it was, without the dragged clip.
     private readonly List<Clip> _dragRest = new();
@@ -36,6 +37,8 @@ public sealed partial class App
         _songBar = 0;
         _songCursor = 0;
         _armed = -1;
+        _engine.LoopOn = false;
+        _engine.LoopEnd = _engine.LoopStart;
         ClearUndo();
     }
 
@@ -85,7 +88,7 @@ public sealed partial class App
             _recording = _armed >= 0;
             if (_armed >= 0)
             {
-                Status("Channel " + c.ToString() + ": choose a sound below, then play");
+                Status("Channel " + c.ToString() + ": choose a sound or a kit below, then play");
                 _category = 1;
             }
         }
@@ -138,7 +141,7 @@ public sealed partial class App
             s.Touch();
         }
 
-        int newBars = _ui.Stepper(164, Y, 54, bars.ToString() + " BARS", bars, 1, 999, "LENGTH OF THE SONG");
+        int newBars = _ui.Stepper(164, Y, 44, bars.ToString() + " BARS", bars, 1, 999, "LENGTH OF THE SONG");
         if (newBars != bars)
         {
             PushSong();
@@ -147,7 +150,12 @@ public sealed partial class App
             s.Touch();
         }
 
-        if (_ui.Button(220, Y, 34, "REPEAT", s.Loop, "THE SONG STARTS AGAIN AT ITS END"))
+        if (_ui.Button(210, Y, 22, "PART", _engine.LoopOn, "REPEAT THE PART MARKED ON THE BAR NUMBERS (DRAG THERE TO MARK ONE)") && _engine.LoopEnd > _engine.LoopStart)
+        {
+            _engine.LoopOn = !_engine.LoopOn;
+        }
+
+        if (_ui.Button(234, Y, 20, "LOOP", s.Loop, "THE SONG STARTS AGAIN AT ITS END"))
         {
             s.Loop = !s.Loop;
             s.Touch();
@@ -192,19 +200,44 @@ public sealed partial class App
         }
 
         _ui.Label("CHAN", 2, ChannelTop + 2, Ui.Soft);
-        if (_ui.Over(LaneX, ChannelTop + 1, LaneWidth, 8))
+        // The repeated part: a band over its bars.
+        if (_engine.LoopEnd > _engine.LoopStart)
         {
-            _ui.Tip = "CLICK: PLAY FROM HERE";
+            int x0 = Util.Max(LaneX, SongX(s, _engine.LoopStart)), x1 = Util.Min(LaneX + LaneWidth, SongX(s, _engine.LoopEnd));
+            if (x1 > x0)
+            {
+                _ui.Rect(x0, ChannelTop + 1, x1 - x0, 2, _engine.LoopOn ? Ui.Accent : Ui.Mid);
+            }
         }
 
+        if (_ui.Over(LaneX, ChannelTop + 1, LaneWidth, 8))
+        {
+            _ui.Tip = "CLICK: PLAY FROM HERE. DRAG: A PART TO REPEAT. RIGHT CLICK: NO PART";
+            if (_ui.RightHit)
+            {
+                _engine.LoopOn = false;
+                _engine.LoopEnd = _engine.LoopStart;
+            }
+        }
+
+        int atBar = Util.Max(0, SongTick(s, _ui.X)) / s.BarTicks;
         if (_ui.Press(904, LaneX, ChannelTop + 1, LaneWidth, 8))
         {
-            int tick = Util.Max(0, SongTick(s, _ui.X));
-            _songCursor = Util.Min(tick - (tick % s.BarTicks), Util.Max(0, s.Length - s.BarTicks));
+            _rulerAnchor = atBar;
+            _songCursor = Util.Min(atBar * s.BarTicks, Util.Max(0, s.Length - s.BarTicks));
             if (_engine.Mode == Engine.PlaySong)
             {
                 _engine.StartSong(_songCursor);
             }
+        }
+
+        if (_ui.Held(904) && _ui.Left && atBar != _rulerAnchor)
+        {
+            // Dragging over bars marks a part; playing repeats it, and recording into it replaces the last take.
+            _engine.LoopStart = Util.Min(atBar, _rulerAnchor) * s.BarTicks;
+            _engine.LoopEnd = Util.Min(s.Length, (Util.Max(atBar, _rulerAnchor) + 1) * s.BarTicks);
+            _engine.LoopOn = true;
+            _songCursor = _engine.LoopStart;
         }
     }
 
@@ -427,8 +460,9 @@ public sealed partial class App
             }
         }
 
-        bool loops = _category == 0;
-        int total = loops ? _library.Patterns.Count : _library.Patches.Count, shown = 0;
+        bool loops = _category == 0, kits = _category == 2;
+        int builtIn = Presets.Kits.Length;
+        int total = loops ? _library.Patterns.Count : kits ? builtIn + _library.Kits.Count : _library.Patches.Count, shown = 0;
         for (int i = 0; i < total; i++)
         {
             int slot = i - (_chipScroll * 4);
@@ -438,10 +472,10 @@ public sealed partial class App
             }
 
             shown++;
-            string name = loops ? _library.Patterns[i].Name : _library.Patches[i].Name;
+            string name = loops ? _library.Patterns[i].Name : kits ? (i < builtIn ? Presets.Kits[i] : _library.Kits[i - builtIn].Name) : _library.Patches[i].Name;
             int x = 46 + ((slot % 4) * 51), y = HierarchyHeight - 10 - ((slot / 4) * 11);
-            bool selected = loops ? name == _pattern : name == _patch;
-            _ui.Rect(x, y, 50, 9, loops ? _library.Patterns[i].Color : 27);
+            bool selected = loops ? name == _pattern : kits ? name == _kit : name == _patch && _kit.Length == 0;
+            _ui.Rect(x, y, 50, 9, loops ? _library.Patterns[i].Color : kits ? 8 : 27);
             _ui.Label(name, x + 2, y + 1, Ui.Back, 47);
             if (selected)
             {
@@ -450,10 +484,19 @@ public sealed partial class App
 
             if (_ui.Over(x, y, 50, 9))
             {
-                _ui.Tip = name + ": CLICK CHOOSES, DOUBLE CLICK EDITS";
-                if (_ui.LeftHit)
+                _ui.Tip = kits ? name + ": THE WHITE KEYS PLAY ITS TRACKS INTO THE CHOSEN CHANNEL" : name + ": CLICK CHOOSES, DOUBLE CLICK EDITS";
+                if (_ui.LeftHit && kits)
+                {
+                    _kit = name;
+                }
+                else if (_ui.LeftHit)
                 {
                     int kind = loops ? KindLoop : KindSound;
+                    if (!loops)
+                    {
+                        _kit = "";
+                    }
+
                     Select(kind, name);
                     if (DoubleClick("chip" + name)) OpenItem(kind, name);
                 }

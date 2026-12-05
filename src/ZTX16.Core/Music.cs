@@ -28,14 +28,15 @@ public sealed class Instrument
         1.7817974f, 1.8877486f,
     ];
 
-    // Per ADSR: attack, decay, sustain, release, amount; and its target.
-    private readonly float[] _adsr = new float[10];
-    private readonly int[] _adsrTarget = new int[2];
+    private const int Destinations = 9;
 
-    // Per LFO: hz, amount; and its waveform and target.
-    private readonly float[] _lfo = new float[4];
+    // Per ADSR: attack, decay, sustain, release. Per LFO: waveform and hz.
+    private readonly float[] _times = new float[8];
     private readonly int[] _lfoWave = new int[2];
-    private readonly int[] _lfoTarget = new int[2];
+    private readonly float[] _lfoHz = new float[2];
+
+    // How much each source drives each destination: ADSR 1, ADSR 2, LFO 1, LFO 2, nine destinations each.
+    private readonly float[] _amounts = new float[4 * Destinations];
 
     // Filter: mode; cutoff, resonance. Effects per slot: type; value 1, value 2, mix.
     private int _filterMode;
@@ -85,7 +86,7 @@ public sealed class Instrument
     public static Instrument Load(string name)
     {
         var r = new ResourceReader(ResourceType.Instrument, name);
-        if (r.Int() != 2)
+        if (r.Int() != 3)
         {
             Intrinsics.Fail("Instrument: unsupported data version");
         }
@@ -100,19 +101,17 @@ public sealed class Instrument
         {
             for (int k = 0; k < 4; k++)
             {
-                i._adsr[(e * 5) + k] = r.Float();
+                i._times[(e * 4) + k] = r.Float();
             }
 
-            i._adsrTarget[e] = r.Int();
-            i._adsr[(e * 5) + 4] = r.Float();
+            i.ReadAmounts(r, e);
         }
 
         for (int l = 0; l < 2; l++)
         {
             i._lfoWave[l] = r.Int();
-            i._lfo[l * 2] = r.Float();
-            i._lfoTarget[l] = r.Int();
-            i._lfo[(l * 2) + 1] = r.Float();
+            i._lfoHz[l] = r.Float();
+            i.ReadAmounts(r, 2 + l);
         }
 
         i._filterMode = r.Int();
@@ -132,6 +131,14 @@ public sealed class Instrument
         i.PlaybackRate = r.Float();
         i.BaseNote = r.Int();
         return i;
+    }
+
+    private void ReadAmounts(ResourceReader r, int source)
+    {
+        for (int d = 0; d < Destinations; d++)
+        {
+            _amounts[(source * Destinations) + d] = r.Float();
+        }
     }
 
     /// <summary>Frequency of a MIDI note in Hz (A4 = 69 = 440 Hz, equal temperament).</summary>
@@ -177,14 +184,20 @@ public sealed class Instrument
         Audio.SetPan(channel, Pan);
         for (int e = 0; e < 2; e++)
         {
-            Audio.SetAdsr(channel, e, _adsr[e * 5], _adsr[(e * 5) + 1], _adsr[(e * 5) + 2], _adsr[(e * 5) + 3]);
-            Audio.RouteAdsr(channel, e, (ModulationDestination)_adsrTarget[e], _adsr[(e * 5) + 4]);
+            Audio.SetAdsr(channel, e, _times[e * 4], _times[(e * 4) + 1], _times[(e * 4) + 2], _times[(e * 4) + 3]);
+            for (int d = 0; d < 7; d++)
+            {
+                Audio.RouteAdsr(channel, e, (ModulationDestination)d, _amounts[(e * Destinations) + d]);
+            }
         }
 
         for (int l = 0; l < 2; l++)
         {
-            Audio.SetLfo(channel, l, (LfoWaveform)_lfoWave[l], _lfo[l * 2]);
-            Audio.RouteLfo(channel, l, (ModulationDestination)_lfoTarget[l], _lfo[(l * 2) + 1]);
+            Audio.SetLfo(channel, l, (LfoWaveform)_lfoWave[l], _lfoHz[l]);
+            for (int d = 0; d < (l == 0 ? Destinations : 7); d++)
+            {
+                Audio.RouteLfo(channel, l, (ModulationDestination)d, _amounts[((2 + l) * Destinations) + d]);
+            }
         }
 
         Audio.SetFilter(channel, (FilterMode)_filterMode, _cutoff, _resonance);
@@ -308,8 +321,8 @@ public sealed class Voice
         Group = group ?? ChannelGroup.All();
     }
 
-    /// <summary>The instrument.</summary>
-    public Instrument Instrument { get; }
+    /// <summary>The instrument (a sequence may switch it between notes).</summary>
+    public Instrument Instrument { get; private set; }
 
     /// <summary>The eligible channels.</summary>
     public ChannelGroup Group { get; }
@@ -411,6 +424,21 @@ public sealed class Voice
         }
     }
 
+    /// <summary>Switches to another instrument; a channel the voice owns is reconfigured at once.</summary>
+    internal void SwitchInstrument(Instrument instrument)
+    {
+        if (instrument == Instrument)
+        {
+            return;
+        }
+
+        Instrument = instrument;
+        if (OwnsChannel)
+        {
+            Configure(_channel);
+        }
+    }
+
     private bool Acquire()
     {
         if (OwnsChannel)
@@ -427,6 +455,13 @@ public sealed class Voice
 
         // A reused channel is fully reconfigured; the old owner's sound does not carry over.
         _channel = channel;
+        Configure(channel);
+
+        return true;
+    }
+
+    private void Configure(int channel)
+    {
         Instrument.Configure(channel);
         if (_hasVolume)
         {
@@ -437,8 +472,6 @@ public sealed class Voice
         {
             Audio.SetPan(channel, _pan);
         }
-
-        return true;
     }
 
     private void Trigger()
@@ -631,17 +664,20 @@ public sealed class Sequence
 
     internal float[] Volumes { get; private set; } = null!;
 
+    internal Instrument?[] Instruments { get; private set; } = null!;
+
     /// <summary>Loads the Sequence resource <paramref name="name"/> (and its instrument).</summary>
     public static Sequence Load(string name)
     {
         var r = new ResourceReader(ResourceType.Sequence, name);
-        if (r.Int() != 1)
+        if (r.Int() != 2)
         {
             Intrinsics.Fail("Sequence: unsupported data version");
         }
 
         var s = new Sequence(name);
-        s.Instrument = Instrument.Load(r.String());
+        string first = r.String();
+        s.Instrument = Instrument.Load(first);
         s.TicksPerBeat = r.Int();
         s.Bpm = r.Float();
         s.Loop = r.Int() != 0;
@@ -651,6 +687,9 @@ public sealed class Sequence
         s.Lengths = new int[count];
         s.Gates = new int[count];
         s.Volumes = new float[count];
+        s.Instruments = new Instrument?[count];
+        var loaded = new Dictionary<string, Instrument>();
+        loaded[first] = s.Instrument;
         for (int i = 0; i < count; i++)
         {
             s.Kinds[i] = r.Int();
@@ -658,6 +697,17 @@ public sealed class Sequence
             s.Lengths[i] = r.Int();
             s.Gates[i] = r.Int();
             s.Volumes[i] = r.Float();
+            string? instrument = r.StringOrNull();
+            if (instrument is not null)
+            {
+                if (!loaded.TryGetValue(instrument, out Instrument other))
+                {
+                    other = Instrument.Load(instrument);
+                    loaded[instrument] = other;
+                }
+
+                s.Instruments[i] = other;
+            }
         }
 
         return s;
@@ -672,6 +722,8 @@ internal interface ISequenceTarget
     void ReleaseNote();
 
     void SetVolumeFactor(float factor);
+
+    void SetInstrument(Instrument instrument);
 }
 
 /// <summary>Position and timing in a sequence, in Sequence Ticks.</summary>
@@ -751,9 +803,13 @@ internal sealed class SequenceCursor
                 {
                     _nextAt += s.Lengths[_index];
                 }
-                else
+                else if (kind == 2)
                 {
                     target.SetVolumeFactor(s.Volumes[_index]);
+                }
+                else
+                {
+                    target.SetInstrument(s.Instruments[_index]!);
                 }
 
                 _index++;
@@ -832,6 +888,7 @@ public sealed class SequencePlayback
     {
         _cursor.Reset();
         Voice.ClearOverrides();
+        Voice.SwitchInstrument(Sequence.Instrument);
         IsPlaying = true;
         Finished = false;
     }
@@ -880,6 +937,8 @@ public sealed class SequencePlayback
         public void ReleaseNote() => _voice.ReleaseNote();
 
         public void SetVolumeFactor(float factor) => _voice.SetVolume(_voice.Instrument.Volume * factor);
+
+        public void SetInstrument(Instrument instrument) => _voice.SwitchInstrument(instrument);
     }
 }
 
@@ -1197,12 +1256,14 @@ public sealed class SongPlayback
         private readonly int _channel;
         private readonly SequenceCursor _cursor;
         private float _volumeFactor = 1f;
+        private Instrument _instrument;
 
         public Track(SongPlayback song, int channel, Sequence sequence)
         {
             _song = song;
             _channel = channel;
             Sequence = sequence;
+            _instrument = sequence.Instrument;
             _cursor = new SequenceCursor(sequence);
         }
 
@@ -1210,8 +1271,8 @@ public sealed class SongPlayback
 
         public void Configure()
         {
-            Sequence.Instrument.Configure(_channel);
-            Audio.SetVolume(_channel, Sequence.Instrument.Volume * _volumeFactor);
+            _instrument.Configure(_channel);
+            Audio.SetVolume(_channel, _instrument.Volume * _volumeFactor);
         }
 
         public void Advance(double ticks) => _cursor.Advance(ticks, this);
@@ -1222,7 +1283,7 @@ public sealed class SongPlayback
         {
             if (_song.Controls(_channel))
             {
-                Sequence.Instrument.SetNote(_channel, note);
+                _instrument.SetNote(_channel, note);
                 Audio.NoteOn(_channel);
                 AudioChannels.Started(_channel);
             }
@@ -1241,7 +1302,16 @@ public sealed class SongPlayback
             _volumeFactor = factor;
             if (_song.Controls(_channel))
             {
-                Audio.SetVolume(_channel, Sequence.Instrument.Volume * factor);
+                Audio.SetVolume(_channel, _instrument.Volume * factor);
+            }
+        }
+
+        public void SetInstrument(Instrument instrument)
+        {
+            _instrument = instrument;
+            if (_song.Controls(_channel))
+            {
+                Configure();
             }
         }
     }

@@ -4,7 +4,7 @@ namespace ZTX16.Tests;
 
 public class SoundEditorTests
 {
-    private const int TabSong = 0, TabLoop = 1, TabSound = 2, TabLfo = 3, TabFx = 4, TabMixer = 5, TabMic = 6;
+    private const int TabSong = 0, TabLoop = 1, TabSeq = 2, TabSound = 3, TabMixer = 4, TabSample = 5;
 
     private static EnvironmentDriver Start()
     {
@@ -27,7 +27,7 @@ public class SoundEditorTests
         return env;
     }
 
-    private static void Tab(EnvironmentDriver env, int tab) => env.Click((tab * 256 / 7) + 5, 238);
+    private static void Tab(EnvironmentDriver env, int tab) => env.Click((tab * 256 / 6) + 5, 238);
 
     private static void Save(EnvironmentDriver env) => env.Press(Key.S, ctrl: true);
 
@@ -62,10 +62,9 @@ public class SoundEditorTests
     [InlineData(TabSong)]
     [InlineData(TabLoop)]
     [InlineData(TabSound)]
-    [InlineData(TabLfo)]
-    [InlineData(TabFx)]
+    [InlineData(TabSeq)]
     [InlineData(TabMixer)]
-    [InlineData(TabMic)]
+    [InlineData(TabSample)]
     public void TheKeyboardIsAPianoOnEveryScreen(int tab)
     {
         using EnvironmentDriver env = Start();
@@ -228,43 +227,51 @@ public class SoundEditorTests
     {
         using EnvironmentDriver env = Start();
         env.Click(10, 82);                                  // SINE
-        env.Drag(60, 180, 97, 180);                         // ADSR 1 SUSTAIN to the top
-        env.Click(131 + 30 + 62 + 10, 214);                 // ADSR 2 drives the cutoff
+        env.Drag(60, 173, 97, 173);                         // ADSR 1 SUSTAIN to the top
+        env.Click(47, 216);                                 // the MOD page
+        env.Click(155, 173);                                // ADSR 2 on CUTOFF
+        env.Text("6");
+        env.Press(Key.Enter);
         Save(env);
         InstrumentDefinition arp = Instrument(env, "arp");
         Assert.Equal(0, arp.Waveform);
         Assert.Equal(1f, arp.Adsr1.Sustain);
         Assert.Equal(0.12f, arp.Adsr1.Decay);
-        Assert.Equal(2, arp.Adsr2.Target);
+        Assert.Equal(ModAmounts.None with { Cutoff = 6f }, arp.Adsr2.Amounts);
         Assert.Equal(0.09f, arp.Volume);
         Assert.Equal(new FilterSetting(0, 1500f, 0.35f), arp.Filter);     // what the sound had stays
+        Assert.Equal(10f, arp.Lfo1.Amounts.Cutoff);
     }
 
     [Fact]
     public void ANumberIsTypedIntoAField()
     {
         using EnvironmentDriver env = Start();
-        env.Click(110, 202);                                // ADSR 1 ATTACK's number
+        env.Click(110, 195);                                // ADSR 1 ATTACK's number
         env.Text("0.25");
         env.Press(Key.Enter);
-        Tab(env, TabLfo);
-        env.Click(240, 129 + 47);                           // LFO 1 AMOUNT's number
+        env.Click(47, 216);                                 // the MOD page
+        env.Click(195, 193);                                // LFO 1 on PITCH
         env.Text("30");                                     // more than an octave: kept at 12
+        env.Press(Key.Enter);
+        env.Click(195, 193 - 70);                           // LFO 1 on LFO 2's rate
+        env.Text("0.5");
         env.Press(Key.Enter);
         Save(env);
         InstrumentDefinition arp = Instrument(env, "arp");
         Assert.Equal(0.25f, arp.Adsr1.Attack);
-        Assert.Equal(12f, arp.Lfo1.Amount);
+        Assert.Equal(12f, arp.Lfo1.Amounts.Pitch);
+        Assert.Equal(0.5f, arp.Lfo1.Amounts.Lfo2Rate);
     }
 
     [Fact]
-    public void TheFxScreenSetsTheSoundsFilterAndEffects()
+    public void TheFxPageSetsTheSoundsFilterAndEffects()
     {
         using EnvironmentDriver env = Start();
-        Tab(env, TabFx);
-        env.Click(40 + 53 + 10, 214);                       // HIGH PASS
-        env.Click(52 + 50 + 10, 120 + 44);                  // effect 1: DELAY
-        env.Click(52 + 100 + 10, 68 + 44);                  // effect 2: REVERB
+        env.Click(78, 216);                                 // the FX page
+        env.Click(40 + 53 + 10, 204);                       // HIGH PASS
+        env.Click(52 + 50 + 10, 108 + 44);                  // effect 1: DELAY
+        env.Click(52 + 100 + 10, 56 + 44);                  // effect 2: REVERB
         Save(env);
         InstrumentDefinition arp = Instrument(env, "arp");
         Assert.Equal(1, arp.Filter.Mode);
@@ -331,8 +338,8 @@ public class SoundEditorTests
     {
         using EnvironmentDriver env = Start();
         env.Click(9, 250);                                  // NEW
-        env.Click(30, 208);                                 // PRESET LOOP
-        env.Click(100, 192 - 40 + 4);                       // the fifth: arpeggio (with the sound pluck)
+        env.Click(30, 198);                                 // PRESET LOOP
+        env.Click(100, 192 - 50 + 4);                       // the sixth: arpeggio (with the sound pluck)
         Save(env);
         SequenceDefinition loop = SequenceFormat.ParseJson(Text(env, "sequences/arpeggio.sequence"), "arpeggio");
         Assert.Equal("pluck", loop.Instrument);
@@ -342,23 +349,138 @@ public class SoundEditorTests
     }
 
     [Fact]
+    public void APresetDrumBeatBringsItsSamples()
+    {
+        using EnvironmentDriver env = Start();
+        env.Click(9, 250);                                  // NEW
+        env.Click(30, 198);                                 // PRESET LOOP
+        env.Click(100, 196);                                // the first: drum beat
+        Save(env);
+        SequenceDefinition beat = SequenceFormat.ParseJson(Text(env, "sequences/drum_beat.sequence"), "drum_beat");
+        Assert.Equal("kick", beat.Instrument);
+        Assert.Contains(beat.Events, e => e.Kind == 3 && e.Instrument == "hihat");
+        Assert.Contains("\"tracks\"", Text(env, "sequences/drum_beat.sequence"));
+        foreach (string drum in new[] { "kick", "snare", "hihat", "openhat", "clap", "tom", "crash", "rim" })
+        {
+            Assert.True(SampleFormat.FromWav(env.Workspace.ReadBytes("/Hello/samples/" + drum + ".wav")!, drum).Length > 1000);
+            Assert.Equal(drum, Instrument(env, drum).Resource);
+        }
+
+        string? directory = env.Workspace.Resolve("/Hello", out _);
+        ZTX16.Toolchain.ProjectBuilder.Build(directory!, ProjectFixtures.CoreDirectory);
+    }
+
+    [Fact]
+    public void TheSequencerPutsHitsThatCutEachOther()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabSeq);
+        env.Click(70, 226);                                 // NEW: a pattern with the drum kit
+        env.Press(Key.Enter);                               // beat00
+        env.Click(91, 186);                                 // kick, step 1
+        env.Click(131, 166);                                // snare, step 5
+        env.Click(131, 146);                                // hihat, step 5: replaces the snare
+        Key_(env, Key.X, true);                             // the snare track sounds
+        Assert.True(Loudness(env, 6) > 1);
+        Key_(env, Key.X, false);
+        Save(env);
+        SequenceDefinition beat = SequenceFormat.ParseJson(Text(env, "sequences/beat00.sequence"), "beat00");
+        Assert.Equal("kick", beat.Instrument);
+        SequenceEvent[] notes = beat.Events.Where(e => e.Kind == 0).ToArray();
+        Assert.Equal(2, notes.Length);
+        Assert.Equal((4, 4), (notes[0].Length, notes[0].Gate));           // the kick rings until the next hit
+        Assert.Equal((12, 12), (notes[1].Length, notes[1].Gate));
+        Assert.Contains(beat.Events, e => e.Kind == 3 && e.Instrument == "hihat");
+        Assert.DoesNotContain(beat.Events, e => e.Kind == 3 && e.Instrument == "snare");
+        string? directory = env.Workspace.Resolve("/Hello", out _);
+        ZTX16.Toolchain.ProjectBuilder.Build(directory!, ProjectFixtures.CoreDirectory);
+    }
+
+    [Fact]
+    public void AKitRecordsIntoASongChannel()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabSong);
+        env.Click(14, 211 - (4 * 18) + 13);                 // channel 3's name: record into it
+        env.Click(20, 30);                                  // KITS
+        env.Click(60, 52);                                  // the drum kit
+        env.Click(10, 226);                                 // play
+        Key_(env, Key.X, true);                             // track 2: snare
+        env.Tick(3);
+        Key_(env, Key.X, false);
+        env.Tick(10);
+        env.Click(29, 226);                                 // stop
+        Save(env);
+        SongEvent take = Assert.Single(Song(env).Events, e => e.Channel == 3 && e.Name is not null && e.Name.StartsWith("take"));
+        SequenceDefinition loop = SequenceFormat.ParseJson(Text(env, "sequences/" + take.Name + ".sequence"), "take");
+        Assert.Equal("kick", loop.Instrument);
+        Assert.Contains(loop.Events, e => e.Kind == 3 && e.Instrument == "snare");
+        Assert.Contains("\"tracks\"", Text(env, "sequences/" + take.Name + ".sequence"));
+    }
+
+    [Fact]
+    public void RecordingIntoARepeatedPartReplacesTheLastTake()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabSong);
+        env.Drag(29 + 8, 215, 29 + 24, 215);                // the bar numbers 1-2: a part to repeat
+        env.Click(14, 211 - (6 * 18) + 13);                 // record into channel 5
+        env.Click(46 + 51 + 10, 48 - 11 + 4);               // the sound lead
+        env.Click(10, 226);                                 // play from the part's start
+        Key_(env, Key.Q, true);                             // C5 in the first pass
+        env.Tick(4);
+        Key_(env, Key.Q, false);
+        env.Tick(270);                                      // 32 ticks at 110 bpm: back at the start
+        Key_(env, Key.W, true);                             // D5 in the second pass
+        env.Tick(4);
+        Key_(env, Key.W, false);
+        env.Tick(4);
+        env.Click(29, 226);                                 // stop
+        Save(env);
+        SongEvent take = Assert.Single(Song(env).Events, e => e.Channel == 5 && e.Name is not null);
+        Assert.Equal(0, take.At);
+        SequenceDefinition loop = SequenceFormat.ParseJson(Text(env, "sequences/" + take.Name + ".sequence"), "take");
+        Assert.Equal(32, loop.Events.Sum(e => e.Length));
+        Assert.Equal(new[] { 74 }, loop.Events.Where(e => e.Kind == 0).Select(e => e.Note));
+    }
+
+    [Fact]
     public void TheMicrophoneRecordsASampleThatThePianoPlays()
     {
         using EnvironmentDriver env = Start();
-        Tab(env, TabMic);
-        env.Click(16, 214);                                 // record
+        Tab(env, TabSample);
+        env.Click(107, 226);                                // record
         env.Tick(20);
         Assert.True(env.Microphone.On);
-        env.Click(16, 214);                                 // stop
+        env.Click(107, 226);                                // stop
         Assert.False(env.Microphone.On);
         Key_(env, Key.Q, true);                             // C5: the recording, an octave up
         Assert.True(Loudness(env) > 1);
         Key_(env, Key.Q, false);
-        env.Click(34, 76);                                  // SAVE
-        env.Press(Key.Enter);                               // as mic00
+        env.Click(60, 74);                                  // SAVE AS
+        env.Press(Key.Enter);                               // as sample00
         Save(env);
-        Assert.True(SampleFormat.FromWav(env.Workspace.ReadBytes("/Hello/samples/mic00.wav")!, "mic00").Length > 10000);
-        Assert.Equal("mic00", Instrument(env, "mic00").Resource);
+        Assert.True(SampleFormat.FromWav(env.Workspace.ReadBytes("/Hello/samples/sample00.wav")!, "sample00").Length > 10000);
+        Assert.Equal("sample00", Instrument(env, "sample00").Resource);
+    }
+
+    [Fact]
+    public void SampleToolsChangeTheSample()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabSample);
+        env.Click(130, 226);                                // READY
+        env.Click(100, 196);                                // kick
+        env.Click(120, 102);                                // REVERSE
+        env.Drag(3 + 125, 160, 3 + 249, 160);               // select the second half
+        env.Click(84, 102);                                 // DELETE it
+        env.Click(60, 74);                                  // SAVE AS
+        env.Press(Key.Enter);
+        Save(env);
+        sbyte[] pcm = SampleFormat.FromWav(env.Workspace.ReadBytes("/Hello/samples/sample00.wav")!, "sample00");
+        int full = (int)(0.5 * SampleFormat.SampleRate);
+        Assert.InRange(pcm.Length, (full / 2) - 300, (full / 2) + 300);
+        Assert.True(pcm.Take(500).Average(s => Math.Abs((int)s)) < 5);      // the quiet tail of the kick comes first now
     }
 
     [Fact]
@@ -368,7 +490,8 @@ public class SoundEditorTests
         Tab(env, TabSong);
         env.Click(Lane(0, 0).X, Lane(0, 0).Y);
         Tab(env, TabSound);
-        env.Click(160, 214);
+        env.Click(78, 216);
+        env.Click(40 + 10, 204);
         Save(env);
         string? directory = env.Workspace.Resolve("/Hello", out _);
         ZTX16.Toolchain.ProjectBuilder.Build(directory!, ProjectFixtures.CoreDirectory);
@@ -379,7 +502,7 @@ public class SoundEditorTests
     {
         using EnvironmentDriver env = Start();
         env.Click(9, 250);                                  // NEW
-        env.Click(30, 218);                                 // SOUND: asks for a name
+        env.Click(30, 208);                                 // SOUND: asks for a name
         Key_(env, Key.Z, true);
         Assert.Equal(0, Loudness(env));
     }

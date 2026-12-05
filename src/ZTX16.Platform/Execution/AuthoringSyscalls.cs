@@ -411,6 +411,8 @@ internal static class AuthoringSyscalls
             context.Recording.Clear();
             return pcm.Length == 0 ? 0 : c.NewByteArray(pcm);
         });
+        bind("sounds.process", (c, a) => c.NewByteArray(SampleTools.Process(c.ReadByteArray(a[0]) ?? [], ToI32(a[1]), ToI32(a[2]), ToI32(a[3]), ZTX16.VM.VmValue.ToF32(a[4]))));
+        bind("sounds.make_sample", (c, a) => SampleTools.Make(Text(c, a[0])) is { } pcm ? c.NewByteArray(pcm) : 0);
         bind("sounds.import", (c, a) =>
         {
             if (context!.DialogState != 1 || context.DialogPath is not { } chosen)

@@ -157,6 +157,50 @@ public class AudioEngineTests
         Assert.True(Rms(Render(engine, 0.01)) < 1e-6);
     }
 
+
+    [Fact]
+    public void AReleaseIsNeverInstant()
+    {
+        AudioEngine engine = Engine();
+        engine.SetAdsr(0, 0, 0, 0, 1, 0);                   // release 0: still at least 5 ms
+        Tone(engine, 0, 4, 440);
+        Render(engine, 0.01);
+        engine.NoteOff(0);
+        engine.Update();
+        float[] fade = Render(engine, 0.002);
+        Assert.Equal(4, engine.GetChannelState(0));         // still releasing after 2 ms
+        Assert.True(Rms(fade) > 0.01);
+        Render(engine, 0.01);
+        Assert.Equal(0, engine.GetChannelState(0));
+    }
+
+    [Fact]
+    public void OneSourceDrivesSeveralParametersAndLfo1DrivesLfo2()
+    {
+        AudioEngine engine = Engine();
+        engine.RouteAdsr(0, 0, 3, -1f);                     // ADSR 1 also pans hard left while held
+        Tone(engine, 0, 4, 440);
+        float[] output = Render(engine, 0.05);
+        Assert.True(Rms(Right(output)) < Rms(Left(output)) * 0.1);
+        Assert.Equal(0.5f, engine.GetEffectiveVolume(0), 3);     // and still shapes the volume
+
+        // LFO 2 at 1 Hz; LFO 1 (square, 2 Hz) doubles or stops its speed.
+        engine.SetLfo(1, 0, 3, 2f);
+        engine.SetLfo(1, 1, 1, 1f);
+        engine.RouteLfo(1, 0, 7, 1f);
+        engine.RouteLfo(1, 1, 0, 12f);
+        Tone(engine, 1, 0, 440);
+        var seen = new HashSet<int>();
+        for (int i = 0; i < 50; i++)
+        {
+            Render(engine, 0.01);
+            seen.Add((int)MathF.Round(engine.GetLfoValue(1, 1) * 10));
+        }
+
+        Assert.True(seen.Count > 5);
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.RouteLfo(1, 1, 7, 1f));    // only LFO 1 drives LFO 2
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.RouteAdsr(1, 0, 8, 1f));
+    }
     [Fact]
     public void StopSilencesWithoutRelease()
     {
@@ -360,7 +404,7 @@ public class AudioEngineTests
         Assert.Throws<ArgumentException>(() => engine.SetFrequency(0, float.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() => engine.SetSampleLoop(6, true, 100, 50));
         Assert.Throws<ArgumentOutOfRangeException>(() => engine.SetAdsr(0, 2, 0, 0, 1, 0));    // two ADSRs
-        Assert.Throws<ArgumentOutOfRangeException>(() => engine.RouteLfo(0, 0, 3, 1));         // three destinations
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.RouteLfo(0, 0, 9, 1));         // nine destinations
         Assert.Throws<ArgumentOutOfRangeException>(() => engine.SetEffect(0, 2, 0, 1, 1, 1));  // two FX slots
         Assert.Throws<ArgumentOutOfRangeException>(() => engine.SetGlobalEffect(0, 4, 1, 1, 1));
         engine.SetWaveform(0, 0);

@@ -449,11 +449,12 @@ structs, which the VM does not support; C# 12 uses arrays.
 - **Samples** play at 44.1 kHz × Playback Rate (0..64) with linear interpolation; one-shot by default
   (`UseSample` resets looping); reaching the physical end → Idle. `SetSampleLoop(loop, start, end)` (end −1 =
   sample end). **Wavetables**: 64 samples, linear interpolation, cyclic.
-- **Modulation**, per channel, fixed order Base → LFO 1 → LFO 2 → ADSR 1 → ADSR 2. Each ADSR and LFO drives one
-  destination: Pitch or Cutoff (semitones, summed, clamped to **±12**) or Volume (a factor −1..1: LFO
-  `v·(1 + a·lfo)`, ADSR `v·(1 − a + a·env)` for a ≥ 0, `v·(1 + a·env)` for a < 0). Defaults: ADSR 1 5 ms / 0 / 1 /
-  50 ms on Volume with amount 1; ADSR 2 and both LFOs amount 0. LFOs: Triangle, Saw, Reverse Saw, Square, Sine,
-  0.01..60 Hz, always running.
+- **Modulation**, per channel: four sources (LFO 1, LFO 2, ADSR 1, ADSR 2, applied in that order) and a matrix of
+  amounts — each source has an amount for each destination: Pitch and Cutoff (semitones, summed, each amount
+  clamped to **±12**), Volume (a factor −1..1: LFO `v·(1 + a·lfo)`, ADSR `v·(1 − a + a·env)` for a ≥ 0,
+  `v·(1 + a·env)` for a < 0), Pan, Resonance, FX 1 mix, FX 2 mix (−1..1, added). LFO 1 can also drive LFO 2's
+  rate and depth (each multiplied by `1 + a·lfo1`). Defaults: ADSR 1 5 ms / 0 / 1 / 50 ms with Volume 1; the rest 0.
+  A release lasts at least 5 ms. LFOs: Triangle, Saw, Reverse Saw, Square, Sine, 0.01..60 Hz, always running.
 - **Channel filter**: stereo TPT state-variable, LP/HP/BP/Off (default Off), cutoff 20..20000 Hz (≤ 0.45 × output
   rate), resonance 0..1; ADSRs and LFOs move its cutoff. **FX slots** (2 per channel, default None): Chorus (Delay
   1..40 ms, Depth 0..20 ms, swings at 0.8 Hz, Mix), Delay (Time 1..1000 ms, Feedback 0..0.95, Mix), Reverb
@@ -478,7 +479,7 @@ structs, which the VM does not support; C# 12 uses arrays.
   resources reach it as flat value streams through `data.value_count/value/float_value/string(type, name, …)`
   (`ValueStream`, layouts in `InstrumentFormat`, `SequenceFormat`, `SongFormat`).
 - **Instrument** (`.instrument`): exactly one source (`waveform`, `sample` or `wavetable`), volume, pan,
-  `adsr1`/`adsr2`, `lfo1`/`lfo2` (waveform, hz, target, amount), `filter`, `fx1`/`fx2`, and for samples loop, rate
+  `adsr1`/`adsr2` (times and `amounts`), `lfo1`/`lfo2` (waveform, hz, `amounts`), `filter`, `fx1`/`fx2`, and for samples loop, rate
   and `baseNote`. The older keys `adsr`, `adsrTarget`, `adsrAmount` and `lfo1: { "pitch" }` still load. Applying
   an instrument configures the whole channel. Any instrument plays on any channel. Notes: MIDI numbers (C4 = 60,
   A4 = 69 = 440 Hz, equal temperament); a sample plays at `rate` on `baseNote` and is transposed by semitone ratios.
@@ -493,7 +494,8 @@ structs, which the VM does not support; C# 12 uses arrays.
   the instrument. A sound started during the current tick counts as sounding although the hardware applies it
   at the Audio Update.
 - **Sequence** (`.sequence`): instrument, `ticksPerBeat`, default `bpm`, `loop`, events `[note, length]`,
-  `[note, length, gate]` (gate 1..length, default length), `["rest", length]`, `{ "volume": factor }`.
+  `[note, length, gate]` (gate 1..length, default length), `["rest", length]`, `{ "volume": factor }`,
+  `{ "instrument": name }` (the notes after it play that instrument; the voice or song channel is reconfigured).
   Strictly monophonic. **SequencePlayback** drives one Voice: `TimeScale` = Sequence Ticks per runtime tick,
   `SetBpm(bpm)` = `bpm × ticksPerBeat / 3600`. Each `Update` first runs the events due at the current position,
   then advances; NoteOff at `start + gate` comes before a note starting at the same time. `Finished` is true
@@ -822,28 +824,45 @@ structs, which the VM does not support; C# 12 uses arrays.
 
 ## Sound editor (F5, `apps/Sound`)
 
-- One app works on one project's audio resources: instruments ("sounds"), sequences ("loops"), songs, samples and
-  wavetables. Screens: SONG (eight channel lanes), LOOP (piano roll), SOUND (source, ADSR 1 and 2, volume, pan),
-  LFO (LFO 1 and 2), FX (the sound's filter and two effects), MIXER (channel strips, global filter, two global
-  effects, master) and MIC (recording a sample). Files: `Model.cs`, `ModelSong.cs` (data, load, save, lanes to song
-  events), `Engine.cs` (plays unsaved data by the runtime's rules, applies the song's mixer at once), `Ui.cs`
-  (immediate controls), `App.cs` (toolbar, windows, piano), `Presets.cs` and one file per screen.
+- One app works on one project's audio resources: instruments ("sounds"), sequences ("loops" and sequencer
+  "patterns"), songs, samples and wavetables. Screens:
+  - SONG: eight channel lanes; below them loops, sounds and kits.
+  - LOOP: a piano roll.
+  - SEQ: a step sequencer (patterns and kits).
+  - SOUND: everything about one sound, on three pages — MAIN (source, ADSR 1 and 2 times, LFO 1 and 2 shape and
+    speed), MOD (the levels: a row per parameter with its base value and the level from each of ADSR 1, ADSR 2,
+    LFO 1, LFO 2) and FX (filter and two effects).
+  - MIXER: channel strips, global filter, two global effects, master.
+  - SAMPLE: record, make and edit samples.
+- Files: `Model.cs`, `ModelSong.cs` (data, load, save, lanes to song events), `Engine.cs` (plays unsaved data by the
+  runtime's rules, applies the song's mixer at once), `Ui.cs` (immediate controls), `App.cs` (toolbar, windows,
+  piano), `Presets.cs` and one file per screen.
 - Platform: `SoundCodec` and the authoring syscalls `sounds.*` (SDK `Sounds`): resources as flat integer arrays,
   fractions × 10000; live samples and wavetables from memory; import and export through the host's file dialogs;
   the microphone (`mic_start`, `mic_level` each tick, `mic_stop`) through the host's `IMicrophone` (SDL3 recording
-  device, 44.1 kHz mono, at most 60 s).
+  device, 44.1 kHz mono, at most 60 s); `process` (crop, delete, reverse, normalize, pitch, fades of a part) and
+  `make_sample` (the ready-made samples, made by `SampleTools`) — sample work runs on the platform because the VM is
+  too slow for loops over whole samples.
 - **Piano** on every screen: Z S X D C V G B H N J M from C of the octave, Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P an octave
-  higher. The toolbar's − OCT + buttons (or Up/Down) move it by an octave; Space plays, Esc stops (then leaves).
-- **Numbers can be typed**: a click on a slider's number opens a field; Enter (or a click elsewhere) keeps it, Esc
-  drops it. Values are clamped to the slider's range (for example ±12 semitones for pitch and cutoff amounts).
-- **Transport** buttons are pictures: play/pause (green), stop and back to the start (blue), record (red).
-- **Recording into a song**: click a channel's name (it lights up and the red dot shows), choose a sound below, press
-  play and play the piano. Stopping makes a new loop (`take00`, …) with that sound and puts it on that channel at the
-  bar where the first note was played. The piano plays through that channel meanwhile.
-- **Built-in presets** (NEW → PRESET SOUND / PRESET LOOP): sounds built from built-in waves (bass, lead, pad, pluck,
-  bell, organ, wobble, kick, snare, hihat) and loops that use them (drums, bass line, arpeggio, pad chords, melody,
-  bells, wobble bass); a loop brings its sound if the project has none of that name.
-- **MIC**: record, see the level and the waveform, play the recording on the keyboard (C4 = as recorded), SAVE makes
-  a sample and a sound that plays it.
-- Editor keys `color` and `beats` in `.sequence` / `.song` are ignored by the build.
-- Not yet: trimming samples, undo of sound and mixer settings, rendering a song to WAV, resources in subfolders.
+  higher. The toolbar's − OCT + buttons (or Up/Down) move it by an octave; Space plays, Esc stops (then leaves). On SEQ,
+  and on SONG with a kit chosen, the white keys play the tracks (Z X C V B N M Q = tracks 1..8).
+- **Numbers can be typed**: a click on a slider's number or a cell opens a field; Enter (or a click elsewhere) keeps
+  it, Esc drops it. Values are clamped (pitch and cutoff levels ±12 semitones, the others ±1).
+- **Sequencer patterns** are loops with tracks (editor key `tracks` in the `.sequence`: sound, note, volume). Their
+  notes may each have their own sound: saved as instrument change events. A pattern is one choke group: a step holds
+  one hit and every hit lasts until the next one. LOAD KIT / SAVE KIT use kits (built-in `drums`, or the project's
+  own in `<project>/sound.kits`).
+- **Recording into a song**: click a channel's name, choose a sound — or a kit — below, press play and play the keys.
+  Stopping makes a loop (`take00`, …) on that channel. **A part to repeat**: drag over the bar numbers (PART turns it
+  on and off, a right click clears it). While a part repeats, each new pass that you play into replaces the last take,
+  and the take fills exactly that part.
+- **Built-in presets** (NEW → PRESET SOUND / PRESET LOOP): sample sounds (kick, snare, clap, hihat, openhat, tom,
+  crash, rim, piano, guitar, bass, strings — their samples are made and added to the project) and wave sounds
+  (synbass, lead, pad, pluck, bell, organ, wobble); loops (drum beat, four on the floor, bass line, piano chords,
+  guitar riff, arpeggio, pad, melody, synth bass, wobble bass) bring the sounds they use.
+- **SAMPLE**: choose a project sample, record from the microphone, or take a READY one; IMPORT puts another sample in
+  at the selection (or at the end). Drag selects a part; SLICE (part → new sample), CROP, DELETE, REVERSE, NORMAL,
+  FADE IN, FADE OUT, PITCH ± semitones; UNDO goes back one step; SAVE writes into the project sample, SAVE AS makes a
+  new sample with a sound. The keyboard plays what is on the screen (C4 = as recorded).
+- Editor keys `color`, `beats` and `tracks` in `.sequence` / `.song` are ignored by the build.
+- Not yet: undo of sound and mixer settings, rendering a song to WAV, resources in subfolders.

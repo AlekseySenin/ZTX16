@@ -79,7 +79,7 @@ internal sealed class AudioHardware
                 fx1R += right * channel.EffectSends[1];
             }
 
-            GlobalFilter.Process(ref filterL, ref filterR, SampleRate, 0f);
+            GlobalFilter.Process(ref filterL, ref filterR, SampleRate, 0f, 0f);
             GlobalEffects[0].Process(ref fx0L, ref fx0R);
             GlobalEffects[1].Process(ref fx1L, ref fx1R);
             float l = (dryL + filterL + fx0L + fx1L) * MasterVolume;
@@ -113,12 +113,19 @@ internal enum SourceKind
 /// <summary>Modulation destinations of ADSRs and LFOs.</summary>
 internal static class Destination
 {
-    public const int Pitch = 0, Volume = 1, Cutoff = 2, Count = 3;
+    public const int Pitch = 0, Volume = 1, Cutoff = 2, Pan = 3, Resonance = 4, Fx1Mix = 5, Fx2Mix = 6, Lfo2Rate = 7, Lfo2Depth = 8;
+    public const int Count = 9;
+
+    /// <summary>The largest amount for a destination: semitones for pitch and cutoff, factors for the rest.</summary>
+    public static float Limit(int destination) => destination is Pitch or Cutoff ? AudioHardware.MaxSemitones : 1f;
 }
 
-/// <summary>An ADSR envelope with its destination and amount.</summary>
+/// <summary>An ADSR envelope and how much it drives each destination.</summary>
 internal sealed class Envelope
 {
+    /// <summary>The shortest release, in seconds.</summary>
+    public const float MinRelease = 0.005f;
+
     private double _releaseStep;
 
     public float AttackTime { get; set; } = 0.005f;
@@ -129,9 +136,8 @@ internal sealed class Envelope
 
     public float ReleaseTime { get; set; } = 0.05f;
 
-    public int Target { get; set; } = Destination.Volume;
-
-    public float Amount { get; set; }
+    /// <summary>How much it drives each destination (see <see cref="Destination"/>).</summary>
+    public float[] Amounts { get; } = new float[Destination.Count];
 
     /// <summary>0 idle, 1 attack, 2 decay, 3 sustain, 4 release.</summary>
     public int State { get; private set; }
@@ -183,7 +189,8 @@ internal sealed class Envelope
             case 4:
                 if (_releaseStep < 0)
                 {
-                    _releaseStep = ReleaseTime <= 0 ? double.PositiveInfinity : Value / (ReleaseTime * rate);
+                    // A release is never instant: a sound cut to silence in one sample clicks.
+                    _releaseStep = Value / (Math.Max(MinRelease, ReleaseTime) * rate);
                 }
 
                 Value = (float)(Value - _releaseStep);
@@ -199,7 +206,7 @@ internal sealed class Envelope
     }
 }
 
-/// <summary>A channel's LFO: it runs continuously, notes do not restart it.</summary>
+/// <summary>A channel's LFO: it runs continuously, notes do not restart it. It drives each destination by its own amount.</summary>
 internal sealed class Lfo
 {
     private double _phase;
@@ -209,13 +216,12 @@ internal sealed class Lfo
 
     public double Frequency { get; set; } = 5;
 
-    public int Target { get; set; } = Destination.Pitch;
-
-    public float Amount { get; set; }
+    public float[] Amounts { get; } = new float[Destination.Count];
 
     public float Value { get; private set; }
 
-    public float Advance(double rate)
+    /// <summary>The next value; <paramref name="speed"/> scales the frequency (LFO 1 can speed LFO 2 up).</summary>
+    public float Advance(double rate, double speed)
     {
         double p = _phase;
         Value = Waveform switch
@@ -226,7 +232,7 @@ internal sealed class Lfo
             3 => p < 0.5 ? 1f : -1f,
             _ => (float)Math.Sin(2 * Math.PI * p),
         };
-        _phase += Frequency / rate;
+        _phase += Frequency * speed / rate;
         _phase -= Math.Floor(_phase);
         return Value;
     }
@@ -236,6 +242,7 @@ internal sealed class Lfo
 internal sealed class Channel
 {
     private uint _lfsr;
+    private readonly float[] _values = new float[4];
     private readonly sbyte[] _noise = new sbyte[64];
     private double _phase;
     private double _position;
@@ -245,7 +252,8 @@ internal sealed class Channel
     {
         _lfsr = seed;
         Pan = 0f;
-        Envelopes[0] = new Envelope { Amount = 1f };
+        Envelopes[0] = new Envelope();
+        Envelopes[0].Amounts[Destination.Volume] = 1f;
         Envelopes[1] = new Envelope { AttackTime = 0f, ReleaseTime = 0f };
         Lfos[0] = new Lfo();
         Lfos[1] = new Lfo();
@@ -368,29 +376,35 @@ internal sealed class Channel
     /// <summary>Next stereo frame after modulation, filter, FX slots and pan; before the mixer volume.</summary>
     public void Next(double rate, out float left, out float right)
     {
-        // Base → LFO 1 → LFO 2 → ADSR 1 → ADSR 2. Pitch and cutoff add semitones, volume multiplies.
-        double semitones = 0, cutoff = 0;
-        float volume = Volume;
-        for (int i = 0; i < AudioHardware.LfoCount; i++)
-        {
-            Lfo lfo = Lfos[i];
-            float value = lfo.Advance(rate);
-            Modulate(lfo.Target, lfo.Amount * value, ref semitones, ref cutoff);
-            if (lfo.Target == Destination.Volume)
-            {
-                volume = MathF.Max(0f, volume * (1f + (lfo.Amount * value)));
-            }
-        }
+        // Sources in the fixed order LFO 1 → LFO 2 → ADSR 1 → ADSR 2. LFO 1 may speed up, slow down and
+        // deepen LFO 2. Pitch and cutoff add semitones, volume multiplies, the others add.
+        float lfo1 = Lfos[0].Advance(rate, 1.0);
+        float[] l1 = Lfos[0].Amounts;
+        double speed = Math.Max(0.0, 1.0 + (l1[Destination.Lfo2Rate] * lfo1));
+        float lfo2 = Lfos[1].Advance(rate, speed) * Math.Max(0f, 1f + (l1[Destination.Lfo2Depth] * lfo1));
+        float env1 = Envelopes[0].Advance(rate), env2 = Envelopes[1].Advance(rate);
+        _values[0] = lfo1;
+        _values[1] = lfo2;
+        _values[2] = env1;
+        _values[3] = env2;
 
-        for (int i = 0; i < AudioHardware.EnvelopeCount; i++)
+        double semitones = 0, cutoff = 0;
+        float volume = Volume, pan = Pan, resonance = 0f, mix1 = 0f, mix2 = 0f;
+        for (int s = 0; s < 4; s++)
         {
-            Envelope envelope = Envelopes[i];
-            float env = envelope.Advance(rate);
-            Modulate(envelope.Target, envelope.Amount * env, ref semitones, ref cutoff);
-            if (envelope.Target == Destination.Volume)
+            float[] a = s < 2 ? Lfos[s].Amounts : Envelopes[s - 2].Amounts;
+            float v = _values[s];
+            semitones += a[Destination.Pitch] * v;
+            cutoff += a[Destination.Cutoff] * v;
+            pan += a[Destination.Pan] * v;
+            resonance += a[Destination.Resonance] * v;
+            mix1 += a[Destination.Fx1Mix] * v;
+            mix2 += a[Destination.Fx2Mix] * v;
+            float amount = a[Destination.Volume];
+            if (amount != 0f)
             {
-                float amount = envelope.Amount;
-                volume *= amount >= 0 ? 1f - amount + (amount * env) : 1f + (amount * env);
+                volume = s < 2 ? MathF.Max(0f, volume * (1f + (amount * v)))
+                    : volume * (amount >= 0 ? 1f - amount + (amount * v) : 1f + (amount * v));
             }
         }
 
@@ -413,23 +427,19 @@ internal sealed class Channel
             };
         }
 
-        left = mono * volume * PanLeft;
-        right = mono * volume * PanRight;
-        Filter.Process(ref left, ref right, (int)rate, (float)cutoff);
-        Effects[0].Process(ref left, ref right);
-        Effects[1].Process(ref left, ref right);
-    }
+        float panLeft = PanLeft, panRight = PanRight;
+        if (pan != Pan)
+        {
+            double angle = (Math.Clamp(pan, -1f, 1f) + 1) * Math.PI / 4;
+            panLeft = (float)Math.Cos(angle);
+            panRight = (float)Math.Sin(angle);
+        }
 
-    private static void Modulate(int target, float amount, ref double semitones, ref double cutoff)
-    {
-        if (target == Destination.Pitch)
-        {
-            semitones += amount;
-        }
-        else if (target == Destination.Cutoff)
-        {
-            cutoff += amount;
-        }
+        left = mono * volume * panLeft;
+        right = mono * volume * panRight;
+        Filter.Process(ref left, ref right, (int)rate, (float)cutoff, resonance);
+        Effects[0].Process(ref left, ref right, mix1);
+        Effects[1].Process(ref left, ref right, mix2);
     }
 
     private float WavetableValue(double step)
@@ -546,8 +556,8 @@ internal sealed class Filter
 
     public void Reset() => _l1 = _l2 = _r1 = _r2 = 0;
 
-    // cutoffSemitones: modulation of the cutoff by the channel's ADSRs and LFOs.
-    public void Process(ref float left, ref float right, int sampleRate, float cutoffSemitones)
+    // cutoffSemitones and resonanceOffset: modulation by the channel's ADSRs and LFOs.
+    public void Process(ref float left, ref float right, int sampleRate, float cutoffSemitones, float resonanceOffset)
     {
         if (Mode == Off)
         {
@@ -557,7 +567,7 @@ internal sealed class Filter
         double cutoff = cutoffSemitones == 0 ? Cutoff : Cutoff * Math.Pow(2.0, cutoffSemitones / 12.0);
         cutoff = Math.Clamp(cutoff, 20.0, Math.Min(20000.0, sampleRate * 0.45));
         double g = Math.Tan(Math.PI * cutoff / sampleRate);
-        double k = 2.0 - (1.96 * Resonance);
+        double k = 2.0 - (1.96 * Math.Clamp(Resonance + resonanceOffset, 0f, 1f));
         double a1 = 1.0 / (1.0 + (g * (g + k)));
         double a2 = g * a1;
         double a3 = g * a2;
@@ -665,7 +675,7 @@ internal sealed class Effect
         }
     }
 
-    public void Process(ref float left, ref float right)
+    public void Process(ref float left, ref float right, float mixOffset = 0f)
     {
         if (Type == None)
         {
@@ -678,7 +688,7 @@ internal sealed class Effect
         }
 
         Prepare();
-        float mix = Math.Clamp(Mix, 0f, 1f);
+        float mix = Math.Clamp(Mix + mixOffset, 0f, 1f);
         float wetL, wetR;
         switch (Type)
         {

@@ -444,13 +444,14 @@ public static class Audio
     [Syscall("audio.stop")]
     public static void Stop(int channel) => throw new NotInVmException();
 
-    /// <summary>ADSR 0 or 1: attack, decay and release in seconds (0..10), sustain level 0..1.</summary>
+    /// <summary>ADSR 0 or 1: attack, decay and release in seconds (0..10; a release lasts at least 5 ms), sustain level 0..1.</summary>
     [Syscall("audio.set_adsr")]
     public static void SetAdsr(int channel, int adsr, float attack, float decay, float sustain, float release) => throw new NotInVmException();
 
     /// <summary>
-    /// What ADSR 0 or 1 drives, and how much. By default ADSR 0 drives the volume (amount 1) and ADSR 1 nothing.
-    /// ADSR 0 also decides when the channel falls silent.
+    /// How much ADSR 0 or 1 drives one destination; every destination has its own amount (0: none). By default ADSR 0
+    /// drives the volume (amount 1) and nothing else. ADSR 0 also decides when the channel falls silent. ADSRs cannot
+    /// drive <see cref="ModulationDestination.Lfo2Rate"/> or <see cref="ModulationDestination.Lfo2Depth"/>.
     /// </summary>
     [Syscall("audio.route_adsr")]
     public static void RouteAdsr(int channel, int adsr, ModulationDestination destination, float amount) => throw new NotInVmException();
@@ -459,7 +460,7 @@ public static class Audio
     [Syscall("audio.set_lfo")]
     public static void SetLfo(int channel, int lfo, LfoWaveform waveform, float hz) => throw new NotInVmException();
 
-    /// <summary>What LFO 0 or 1 of a channel drives, and how much (0: nothing).</summary>
+    /// <summary>How much LFO 0 or 1 of a channel drives one destination (0: none). Only LFO 0 can drive LFO 1's rate and depth.</summary>
     [Syscall("audio.route_lfo")]
     public static void RouteLfo(int channel, int lfo, ModulationDestination destination, float amount) => throw new NotInVmException();
 

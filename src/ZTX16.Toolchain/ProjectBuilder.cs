@@ -196,6 +196,8 @@ public static class ProjectBuilder
 
                 case ResourceType.Sequence when !instruments.ContainsKey(sequences[resources[i].Name].Instrument):
                     throw new ProjectException($"{file}: Instrument resource '{sequences[resources[i].Name].Instrument}' does not exist.");
+                case ResourceType.Sequence when sequences[resources[i].Name].Events.FirstOrDefault(e => e.Kind == 3 && !instruments.ContainsKey(e.Instrument!)) is { } missing:
+                    throw new ProjectException($"{file}: Instrument resource '{missing.Instrument}' does not exist.");
                 case ResourceType.Song:
                     foreach (SongEvent e in SongFormat.Decode(resources[i].Data, resources[i].Name).Events)
                     {

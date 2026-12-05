@@ -69,9 +69,11 @@ ADSR stages:
 - Sustain
 - Release
 
-An ADSR is a modulation source, not only a volume envelope. Each ADSR drives one destination with its own amount.
+An ADSR is a modulation source, not only a volume envelope. It has its own amount (level) for every destination.
 
-Defaults: ADSR 1 drives Volume with amount 1; ADSR 2 drives nothing (amount 0).
+Defaults: ADSR 1 drives Volume with amount 1; ADSR 2 drives nothing.
+
+A release is never instant: it lasts at least 5 ms, so a note does not click when it ends.
 
 NoteOn starts both ADSRs. NoteOff releases both. ADSR 1 decides the voice state: the channel becomes Idle when
 ADSR 1 finishes its release.
@@ -92,17 +94,21 @@ Frequency range: 0.01–60 Hz.
 
 LFOs run continuously. NoteOn and NoteOff do not restart them.
 
-Each LFO drives one destination with its own amount.
+Each LFO has its own amount for every destination. LFO 1 can also drive LFO 2: its speed and its depth.
 
 ## Modulation destinations and limits
 
-ADSRs and LFOs can drive:
+Every channel has a modulation matrix: four sources (ADSR 1, ADSR 2, LFO 1, LFO 2) and an amount for each destination:
 
-- Pitch — amount in semitones, at most ±12 (one octave);
-- Volume — amount as a factor, −1..1;
-- Cutoff of the channel's filter — amount in semitones, at most ±12 (one octave).
+- Pitch — semitones, at most ±12 (one octave);
+- Volume — a factor, −1..1;
+- Cutoff of the channel's filter — semitones, at most ±12;
+- Pan — −1..1, added;
+- Resonance of the channel's filter — −1..1, added;
+- Mix of FX slot 1 and of FX slot 2 — −1..1, added;
+- LFO 2 speed and LFO 2 depth — only from LFO 1; −1..1, the speed or depth is multiplied by 1 + amount × LFO 1.
 
-Larger amounts are clamped to these limits.
+An amount of 0 means the source does not move that destination. Larger amounts are clamped to these limits.
 
 ## Modulation order
 

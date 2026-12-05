@@ -159,12 +159,13 @@ public static partial class NoteNames
 }
 
 /// <summary>One sequence event.</summary>
-/// <param name="Kind">0 = note, 1 = rest, 2 = volume change.</param>
+/// <param name="Kind">0 = note, 1 = rest, 2 = volume change, 3 = instrument change.</param>
 /// <param name="Note">MIDI note for a note event.</param>
 /// <param name="Length">Sequence ticks until the next event (note, rest); 0 for a volume change.</param>
 /// <param name="Gate">Sequence ticks the note is held before NoteOff (1..Length).</param>
 /// <param name="Volume">Volume factor for a volume change (0..1, multiplies the instrument volume).</param>
-public sealed record SequenceEvent(int Kind, int Note, int Length, int Gate, float Volume);
+/// <param name="Instrument">The instrument an instrument change switches to (null for the other kinds).</param>
+public sealed record SequenceEvent(int Kind, int Note, int Length, int Gate, float Volume, string? Instrument = null);
 
 /// <summary>An immutable monophonic sequence with its instrument.</summary>
 public sealed record SequenceDefinition(string Instrument, int TicksPerBeat, float Bpm, bool Loop, SequenceEvent[] Events);
@@ -174,11 +175,12 @@ public sealed record SequenceDefinition(string Instrument, int TicksPerBeat, flo
 /// <c>{ "instrument": "lead", "ticksPerBeat": 4, "bpm": 120, "loop": false, "events": [ ["C4", 2], ["E4", 2, 1],
 /// ["rest", 4], { "volume": 0.5 }, { "note": "G4", "length": 4, "gate": 3 } ] }</c>. A note is
 /// <c>[note, length]</c> or <c>[note, length, gate]</c> (gate defaults to the length), a rest
-/// <c>["rest", length]</c>; lengths are in Sequence Ticks.
+/// <c>["rest", length]</c>; lengths are in Sequence Ticks. <c>{ "instrument": "snare" }</c> switches the instrument for
+/// the notes after it (a drum pattern plays several instruments on one channel, each new note cutting the last).
 /// </summary>
 public static class SequenceFormat
 {
-    private const int Version = 1;
+    private const int Version = 2;
 
     /// <summary>Parses the project JSON.</summary>
     public static SequenceDefinition ParseJson(string json, string file)
@@ -206,9 +208,10 @@ public static class SequenceFormat
                     Note(NoteNames.Parse(a[0], where), Int(a[1], where), a.Count == 3 ? Int(a[2], where) : -1),
                 JsonObject e when e["rest"] is not null => new SequenceEvent(1, 0, SpriteFormat.RequiredInt(e, "rest", where), 0, 0f),
                 JsonObject e when e["volume"] is not null => new SequenceEvent(2, 0, 0, 0, MusicJson.Float(e, "volume", 1f, where)),
+                JsonObject e when e["instrument"] is not null => new SequenceEvent(3, 0, 0, 0, 0f, SpriteFormat.RequiredString(e, "instrument", where)),
                 JsonObject e when e["note"] is not null =>
                     Note(NoteNames.Parse(e["note"], where), SpriteFormat.RequiredInt(e, "length", where), SpriteFormat.OptionalInt(e, "gate", -1, where)),
-                _ => throw new ProjectException($"{where}: expected [note, length(, gate)], [\"rest\", length] or an object with note, rest or volume."),
+                _ => throw new ProjectException($"{where}: expected [note, length(, gate)], [\"rest\", length] or an object with note, rest, volume or instrument."),
             });
         }
 
@@ -233,6 +236,7 @@ public static class SequenceFormat
                 0 when e.Gate == e.Length => new JsonArray(NoteNames.Format(e.Note), e.Length),
                 0 => new JsonArray(NoteNames.Format(e.Note), e.Length, e.Gate),
                 1 => new JsonArray("rest", e.Length),
+                3 => new JsonObject { ["instrument"] = e.Instrument },
                 _ => (JsonNode)new JsonObject { ["volume"] = e.Volume },
             });
         }
@@ -243,14 +247,14 @@ public static class SequenceFormat
 
     /// <summary>
     /// The runtime stream: version, instrument, ticksPerBeat, bpm, loop, event count, then per event kind,
-    /// note, length, gate, volume.
+    /// note, length, gate, volume, instrument name.
     /// </summary>
     public static ValueStream ToStream(SequenceDefinition s)
     {
         var w = new ValueStreamWriter().Int(Version).String(s.Instrument).Int(s.TicksPerBeat).Float(s.Bpm).Int(s.Loop ? 1 : 0).Int(s.Events.Length);
         foreach (SequenceEvent e in s.Events)
         {
-            w.Int(e.Kind).Int(e.Note).Int(e.Length).Int(e.Gate).Float(e.Volume);
+            w.Int(e.Kind).Int(e.Note).Int(e.Length).Int(e.Gate).Float(e.Volume).String(e.Instrument);
         }
 
         return w.ToStream();
@@ -278,7 +282,7 @@ public static class SequenceFormat
         var events = new SequenceEvent[count];
         for (int i = 0; i < count; i++)
         {
-            events[i] = new SequenceEvent(r.Int(), r.Int(), r.Int(), r.Int(), r.Float());
+            events[i] = new SequenceEvent(r.Int(), r.Int(), r.Int(), r.Int(), r.Float(), r.String());
         }
 
         r.End();
@@ -309,6 +313,7 @@ public static class SequenceFormat
                 0 => e.Note is >= 0 and <= 127 && e.Length >= 1 && e.Gate >= 1 && e.Gate <= e.Length,
                 1 => e.Length >= 1,
                 2 => e.Volume is >= 0 and <= 1,
+                3 => !string.IsNullOrEmpty(e.Instrument),
                 _ => false,
             };
             if (!ok)

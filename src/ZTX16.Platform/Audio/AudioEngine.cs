@@ -138,7 +138,7 @@ public sealed class AudioEngine
 
     // ---- Modulation ----
 
-    /// <summary>ADSR 0 or 1: times (0..10 s) and sustain level (0..1).</summary>
+    /// <summary>ADSR 0 or 1: times (0..10 s; a release is at least 5 ms) and sustain level (0..1).</summary>
     public void SetAdsr(int channel, int adsr, float attack, float decay, float sustain, float release)
     {
         Channel(channel);
@@ -152,14 +152,17 @@ public sealed class AudioEngine
         });
     }
 
-    /// <summary>What ADSR 0 or 1 drives: pitch or cutoff (semitones, ±12) or volume (factor, ±1).</summary>
+    /// <summary>
+    /// How much ADSR 0 or 1 drives one destination (0..6): pitch or cutoff in semitones (±12), the others as factors
+    /// (±1). Each destination has its own amount; 0 disconnects it.
+    /// </summary>
     public void RouteAdsr(int channel, int adsr, int destination, float amount)
     {
         Channel(channel);
         Range(adsr, 0, AudioHardware.EnvelopeCount - 1, "ADSR");
-        Range(destination, 0, Destination.Count - 1, "modulation destination");
+        Range(destination, 0, Destination.Lfo2Rate - 1, "ADSR destination");
         float value = ClampAmount(destination, amount);
-        Queue(h => (h.Channels[channel].Envelopes[adsr].Target, h.Channels[channel].Envelopes[adsr].Amount) = (destination, value));
+        Queue(h => h.Channels[channel].Envelopes[adsr].Amounts[destination] = value);
     }
 
     /// <summary>LFO 0 or 1 of a channel: waveform (0..4) and frequency (0.01..60 Hz).</summary>
@@ -172,14 +175,17 @@ public sealed class AudioEngine
         Queue(h => (h.Channels[channel].Lfos[lfo].Waveform, h.Channels[channel].Lfos[lfo].Frequency) = (waveform, value));
     }
 
-    /// <summary>What LFO 0 or 1 drives: pitch or cutoff (semitones, ±12) or volume (factor, ±1).</summary>
+    /// <summary>
+    /// How much LFO 0 or 1 drives one destination, as <see cref="RouteAdsr"/>; LFO 0 may also drive LFO 1's rate (7)
+    /// and depth (8).
+    /// </summary>
     public void RouteLfo(int channel, int lfo, int destination, float amount)
     {
         Channel(channel);
         Range(lfo, 0, AudioHardware.LfoCount - 1, "LFO");
-        Range(destination, 0, Destination.Count - 1, "modulation destination");
+        Range(destination, 0, lfo == 0 ? Destination.Count - 1 : Destination.Lfo2Rate - 1, "LFO destination");
         float value = ClampAmount(destination, amount);
-        Queue(h => (h.Channels[channel].Lfos[lfo].Target, h.Channels[channel].Lfos[lfo].Amount) = (destination, value));
+        Queue(h => h.Channels[channel].Lfos[lfo].Amounts[destination] = value);
     }
 
     // ---- Processing ----
@@ -395,10 +401,7 @@ public sealed class AudioEngine
     private static float Finite(float value) =>
         float.IsFinite(value) ? value : throw new ArgumentException("Audio values must be finite numbers.");
 
-    private static float ClampAmount(int destination, float amount) =>
-        destination == Destination.Volume
-            ? Math.Clamp(Finite(amount), -1f, 1f)
-            : Math.Clamp(Finite(amount), -AudioHardware.MaxSemitones, AudioHardware.MaxSemitones);
+    private static float ClampAmount(int destination, float amount) => Math.Clamp(Finite(amount), -Destination.Limit(destination), Destination.Limit(destination));
 }
 
 /// <summary>Sine test tone for verifying the host audio path. Not part of the platform API.</summary>

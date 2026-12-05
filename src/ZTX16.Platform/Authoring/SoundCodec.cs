@@ -7,11 +7,12 @@ namespace ZTX16.Platform.Authoring;
 /// Audio resources for the sound editor, exchanged as flat integer arrays (the VM has no JSON) plus one text.
 /// Fractional values are multiplied by <see cref="Scale"/>. Layouts by file extension:
 /// <list type="bullet">
-/// <item><c>.instrument</c> (40 values): source, waveform, volume, pan; ADSR 1 and ADSR 2 (attack, decay, sustain,
-/// release, target, amount); LFO 1 and LFO 2 (waveform, hz, target, amount); filter (mode, cutoff, resonance); FX 1
+/// <item><c>.instrument</c> (68 values): source, waveform, volume, pan; ADSR 1 and ADSR 2 (attack, decay, sustain,
+/// release, nine amounts); LFO 1 and LFO 2 (waveform, hz, nine amounts); filter (mode, cutoff, resonance); FX 1
 /// and FX 2 (type, value 1, value 2, mix); loop, loop start, loop end, rate, base note. Text: the sample or wavetable.</item>
 /// <item><c>.sequence</c>: ticks per beat, bpm, loop, color, beats per bar, event count, then per event kind, note,
-/// length, gate, volume. Text: the instrument name.</item>
+/// length, gate, volume. Text: the instrument, then a line per event (the instrument of an instrument change, else
+/// empty), then a line per sequencer track: T, instrument, note, volume × 10000, separated by tabs.</item>
 /// <item><c>.song</c>: ticks per beat, bpm, length, loop, beats per bar, master; per channel volume, mute, filter,
 /// fx1, fx2; global filter (3 values), FX 1 and FX 2 (4 values each); event count, then per event at and channel.
 /// Text: one line per event, its sequence name or empty.</item>
@@ -46,12 +47,14 @@ internal static class SoundCodec
                     var data = new List<int> { (int)i.Source, i.Waveform, F(i.Volume), F(i.Pan) };
                     foreach (EnvelopeSetting e in new[] { i.Adsr1, i.Adsr2 })
                     {
-                        data.AddRange([F(e.Attack), F(e.Decay), F(e.Sustain), F(e.Release), e.Target, F(e.Amount)]);
+                        data.AddRange([F(e.Attack), F(e.Decay), F(e.Sustain), F(e.Release)]);
+                        data.AddRange(e.Amounts.ToArray().Select(F));
                     }
 
                     foreach (LfoSetting l in new[] { i.Lfo1, i.Lfo2 })
                     {
-                        data.AddRange([l.Waveform, F(l.Hz), l.Target, F(l.Amount)]);
+                        data.AddRange([l.Waveform, F(l.Hz)]);
+                        data.AddRange(l.Amounts.ToArray().Select(F));
                     }
 
                     AddFilter(data, i.Filter);
@@ -64,7 +67,21 @@ internal static class SoundCodec
                 case ".sequence":
                 {
                     SequenceDefinition s = SequenceFormat.ParseJson(json, path);
-                    text = s.Instrument;
+                    // Text: the instrument, the instrument of each event (instrument changes), then the sequencer's tracks.
+                    var lines = new List<string> { s.Instrument };
+                    lines.AddRange(s.Events.Select(e => e.Instrument ?? string.Empty));
+                    if (SpriteObject(json)?["tracks"] is JsonArray tracks)
+                    {
+                        foreach (JsonNode? t in tracks)
+                        {
+                            if (t is JsonObject track)
+                            {
+                                lines.Add(string.Join((char)9, "T", track["instrument"]?.GetValue<string>() ?? "", (track["note"]?.GetValue<int>() ?? 60).ToString(System.Globalization.CultureInfo.InvariantCulture), F(track["volume"]?.GetValue<float>() ?? 1f).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                            }
+                        }
+                    }
+
+                    text = string.Join((char)10, lines);
                     var data = new List<int> { s.TicksPerBeat, F(s.Bpm), s.Loop ? 1 : 0, Extra(json, "color", 14, 1, 31), Extra(json, "beats", 4, 1, 16), s.Events.Length };
                     foreach (SequenceEvent e in s.Events)
                     {
@@ -131,8 +148,8 @@ internal static class SoundCodec
             {
                 var source = (InstrumentSourceKind)d[0];
                 var instrument = new InstrumentDefinition(source, d[1], source == InstrumentSourceKind.BuiltIn ? null : text, U(d[2]), U(d[3]),
-                    Envelope(d, 4), Envelope(d, 10), Lfo(d, 16), Lfo(d, 20), Filter(d, 24), Effect(d, 27), Effect(d, 31),
-                    d[35] != 0, d[36], d[37], U(d[38]), d[39]);
+                    Envelope(d, 4), Envelope(d, 17), Lfo(d, 30), Lfo(d, 41), Filter(d, 52), Effect(d, 55), Effect(d, 59),
+                    d[63] != 0, d[64], d[65], U(d[66]), d[67]);
                 string json = InstrumentFormat.FormatJson(instrument);
                 InstrumentFormat.ParseJson(json, path);
                 return json;
@@ -140,15 +157,33 @@ internal static class SoundCodec
 
             case ".sequence":
             {
+                string[] lines = text.Split((char)10);
                 var events = new SequenceEvent[d[5]];
                 for (int i = 0, p = 6; i < events.Length; i++, p += 5)
                 {
-                    events[i] = new SequenceEvent(d[p], d[p + 1], d[p + 2], d[p + 3], U(d[p + 4]));
+                    string? name = d[p] == 3 && i + 1 < lines.Length ? lines[i + 1] : null;
+                    events[i] = new SequenceEvent(d[p], d[p + 1], d[p + 2], d[p + 3], U(d[p + 4]), name);
                 }
 
-                string json = SequenceFormat.FormatJson(new SequenceDefinition(text, d[0], U(d[1]), d[2] != 0, events));
+                string json = SequenceFormat.FormatJson(new SequenceDefinition(lines[0], d[0], U(d[1]), d[2] != 0, events));
                 SequenceFormat.ParseJson(json, path);
-                return WithExtras(json, ("color", d[3]), ("beats", d[4]));
+                JsonObject root = SpriteObject(WithExtras(json, ("color", d[3]), ("beats", d[4])))!;
+                var tracks = new JsonArray();
+                foreach (string line in lines.Skip(1 + events.Length))
+                {
+                    string[] t = line.Split((char)9);
+                    if (t.Length == 4 && t[0] == "T")
+                    {
+                        tracks.Add(new JsonObject { ["instrument"] = t[1], ["note"] = int.Parse(t[2]), ["volume"] = U(int.Parse(t[3])) });
+                    }
+                }
+
+                if (tracks.Count > 0)
+                {
+                    root["tracks"] = tracks;
+                }
+
+                return root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + (char)10;
             }
 
             case ".song":
@@ -265,9 +300,11 @@ internal static class SoundCodec
 
     private static void AddEffect(List<int> data, EffectSetting e) => data.AddRange([e.Type, F(e.Value1), F(e.Value2), F(e.Mix)]);
 
-    private static EnvelopeSetting Envelope(int[] d, int p) => new(U(d[p]), U(d[p + 1]), U(d[p + 2]), U(d[p + 3]), d[p + 4], U(d[p + 5]));
+    private static EnvelopeSetting Envelope(int[] d, int p) => new(U(d[p]), U(d[p + 1]), U(d[p + 2]), U(d[p + 3]), Amounts(d, p + 4));
 
-    private static LfoSetting Lfo(int[] d, int p) => new(d[p], U(d[p + 1]), d[p + 2], U(d[p + 3]));
+    private static LfoSetting Lfo(int[] d, int p) => new(d[p], U(d[p + 1]), Amounts(d, p + 2));
+
+    private static ModAmounts Amounts(int[] d, int p) => ModAmounts.From(Enumerable.Range(p, ModAmounts.Keys.Length).Select(i => U(d[i])).ToArray());
 
     private static FilterSetting Filter(int[] d, int p) => new(d[p], U(d[p + 1]), U(d[p + 2]));
 

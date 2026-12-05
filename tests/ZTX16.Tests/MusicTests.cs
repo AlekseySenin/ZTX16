@@ -32,8 +32,8 @@ public class MusicFormatTests
               "loop": [100, 2000], "rate": 1.5, "baseNote": 48 }
             """, "kick.instrument");
         Assert.Equal(InstrumentSourceKind.Sample, i.Source);
-        Assert.Equal(new EnvelopeSetting(0f, 0.05f, 0f, 0f, 0, -12f), i.Adsr2);
-        Assert.Equal(new LfoSetting(4, 6f, 2, 3f), i.Lfo1);
+        Assert.Equal(new EnvelopeSetting(0f, 0.05f, 0f, 0f, ModAmounts.None with { Pitch = -12f }), i.Adsr2);
+        Assert.Equal(new LfoSetting(4, 6f, ModAmounts.None with { Cutoff = 3f }), i.Lfo1);
         Assert.Equal(new FilterSetting(0, 900f, 0.4f), i.Filter);
         Assert.Equal((3, 1), (i.Fx1.Type, i.Fx2.Type));
         Assert.Equal((true, 2000, 48), (i.Loop, i.LoopEnd, i.BaseNote));
@@ -47,11 +47,43 @@ public class MusicFormatTests
         InstrumentDefinition i = InstrumentFormat.ParseJson("""
             { "waveform": "saw", "adsr": [0, 0.1, 0.5, 0.2], "adsrTarget": "pitch", "adsrAmount": -24, "lfo1": { "pitch": 0.5 } }
             """, "old.instrument");
-        Assert.Equal(new EnvelopeSetting(0f, 0.1f, 0.5f, 0.2f, 0, -12f), i.Adsr1);     // one octave at most
-        Assert.Equal(new LfoSetting(0, 5f, 0, 0.5f), i.Lfo1);
+        Assert.Equal(new EnvelopeSetting(0f, 0.1f, 0.5f, 0.2f, ModAmounts.None with { Pitch = -12f }), i.Adsr1);     // one octave at most
+        Assert.Equal(new LfoSetting(0, 5f, ModAmounts.None with { Pitch = 0.5f }), i.Lfo1);
         Assert.Equal(InstrumentFormat.NoFilter, i.Filter);
     }
 
+
+    [Fact]
+    public void EverySourceHasALevelForEveryParameter()
+    {
+        InstrumentDefinition i = InstrumentFormat.ParseJson("""
+            { "waveform": "saw",
+              "adsr1": { "adsr": [0, 0.2, 0.5, 0.3], "amounts": { "volume": 1, "cutoff": 6, "pan": -0.5 } },
+              "lfo1": { "waveform": "sine", "hz": 2, "amounts": { "pitch": 0.3, "lfo2Rate": 0.5, "lfo2Depth": -0.25 } },
+              "lfo2": { "hz": 7, "amounts": { "resonance": 0.4, "fx1Mix": 0.2 } } }
+            """, "matrix.instrument");
+        Assert.Equal(ModAmounts.None with { Volume = 1f, Cutoff = 6f, Pan = -0.5f }, i.Adsr1.Amounts);
+        Assert.Equal(ModAmounts.None with { Pitch = 0.3f, Lfo2Rate = 0.5f, Lfo2Depth = -0.25f }, i.Lfo1.Amounts);
+        Assert.Equal(ModAmounts.None with { Resonance = 0.4f, Fx1Mix = 0.2f }, i.Lfo2.Amounts);
+        Assert.Equal(i, InstrumentFormat.ParseJson(InstrumentFormat.FormatJson(i), "again.instrument"));
+        Assert.Equal(i, InstrumentFormat.Decode(InstrumentFormat.Encode(i), "matrix"));
+
+        // Only LFO 1 drives LFO 2; levels stay within an octave.
+        Assert.Throws<ProjectException>(() => InstrumentFormat.ParseJson("""{ "waveform": "saw", "lfo2": { "amounts": { "lfo2Rate": 0.5 } } }""", "x"));
+        Assert.Throws<ProjectException>(() => InstrumentFormat.ParseJson("""{ "waveform": "saw", "adsr2": { "amounts": { "cutoff": 13 } } }""", "x"));
+    }
+
+    [Fact]
+    public void ASequenceSwitchesItsInstrumentBetweenNotes()
+    {
+        SequenceDefinition s = SequenceFormat.ParseJson("""
+            { "instrument": "kick", "events": [ ["C4", 1], { "instrument": "snare" }, ["C4", 1], ["rest", 2] ] }
+            """, "beat.sequence");
+        Assert.Equal(new SequenceEvent(3, 0, 0, 0, 0f, "snare"), s.Events[1]);
+        string json = SequenceFormat.FormatJson(s);
+        Assert.Equal(json, SequenceFormat.FormatJson(SequenceFormat.ParseJson(json, "again.sequence")));
+        Assert.Equal(json, SequenceFormat.FormatJson(SequenceFormat.Decode(SequenceFormat.Encode(s), "beat")));
+    }
     [Fact]
     public void SequenceRoundTrips()
     {

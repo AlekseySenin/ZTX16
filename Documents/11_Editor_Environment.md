@@ -95,7 +95,7 @@ Sequence editor is tracker-like and edits monophonic Sequences.
 
 Song editor works with physical channel assignments, timeline events and the mixer (channel strips, global filter and FX).
 
-The implemented editor (F5) has the screens SONG, LOOP, SOUND, LFO, FX, MIXER and MIC; the computer keyboard is a piano on every screen. See IMPLEMENTATION_NOTES.md.
+The implemented editor (F5) has the screens SONG, LOOP, SEQ, SOUND, MIXER and SAMPLE; the computer keyboard is a piano on every screen. See IMPLEMENTATION_NOTES.md.
 
 Resources remain real runtime resources.
 

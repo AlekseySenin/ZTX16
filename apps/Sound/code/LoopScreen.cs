@@ -408,6 +408,12 @@ public sealed partial class App
             RecordOff(_recPitch);
         }
 
+        if (_overwrite && _engine.Mode == Engine.PlaySong)
+        {
+            _take.Clear();
+            _overwrite = false;
+        }
+
         _recPitch = pitch;
         _recStart = Util.Round(_engine.Time) % Util.Max(1, RecordLength());
     }
@@ -458,7 +464,8 @@ public sealed partial class App
 
         _recording = _armed >= 0 && _tab == TabSong;     // a chosen song channel stays ready for the next take
         Patch? patch = PianoPatch();
-        if (_take.Count == 0 || patch == null)
+        List<KitTrack>? kit = _tab == TabSong && _armed >= 0 && _kit.Length > 0 ? KeyTracks() : null;
+        if (_take.Count == 0 || (patch == null && kit == null))
         {
             return;
         }
@@ -472,17 +479,41 @@ public sealed partial class App
         }
 
         first -= first % s.BarTicks;
+        int length = ((last - first + s.BarTicks - 1) / s.BarTicks) * s.BarTicks;
+
+        // Recorded into a repeated part: the take fills exactly that part and replaces what was there.
+        if (_engine.LoopOn && _engine.LoopEnd > _engine.LoopStart)
+        {
+            first = _engine.LoopStart;
+            length = _engine.LoopEnd - _engine.LoopStart;
+        }
+
         var p = new Pattern();
         p.Name = _library.FreeName(4, "take");
-        p.Patch = patch.Name;
+        p.Patch = kit != null ? kit[0].Patch : patch!.Name;
         p.Bpm = s.Bpm;
         p.TicksPerBeat = s.TicksPerBeat;
         p.Beats = s.Beats;
-        p.Length = ((last - first + s.BarTicks - 1) / s.BarTicks) * s.BarTicks;
-        p.Color = 8;
+        p.Length = Util.Max(s.BarTicks, length);
+        p.Color = kit != null ? 8 : 9;
+        for (int i = 0; kit != null && i < kit.Count; i++)
+        {
+            p.Tracks.Add(kit[i].Copy());
+        }
+
         for (int i = 0; i < _take.Count; i++)
         {
-            p.Place(_take[i].Start - first, _take[i].Length, _take[i].Pitch, 1f);
+            Note n = _take[i];
+            int start = n.Start - first;
+            if (start >= 0 && start < p.Length)
+            {
+                p.PlaceWith(n.Patch.Length > 0 ? n.Patch : p.Patch, start, n.Length, n.Pitch, n.Volume);
+            }
+        }
+
+        if (kit != null)
+        {
+            p.Choke();
         }
 
         p.Touch();
@@ -494,6 +525,7 @@ public sealed partial class App
         _clipLane = channel;
         _pattern = p.Name;
         _take.Clear();
+        _overwrite = false;
         Status("Recorded " + p.Name + " on channel " + channel.ToString());
     }
 

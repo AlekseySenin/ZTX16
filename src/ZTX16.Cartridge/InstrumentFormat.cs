@@ -15,11 +15,30 @@ public enum InstrumentSourceKind
     Wavetable = 2,
 }
 
-/// <summary>An ADSR: times in seconds, sustain level, what it drives (0 pitch, 1 volume, 2 cutoff) and how much.</summary>
-public sealed record EnvelopeSetting(float Attack, float Decay, float Sustain, float Release, int Target, float Amount);
+/// <summary>
+/// How much one ADSR or LFO drives each parameter: pitch and cutoff in semitones (±12), the others −1..1. LFO 1 may
+/// also drive LFO 2's rate and depth.
+/// </summary>
+public sealed record ModAmounts(float Pitch, float Volume, float Cutoff, float Pan, float Resonance, float Fx1Mix, float Fx2Mix, float Lfo2Rate, float Lfo2Depth)
+{
+    /// <summary>Nothing driven.</summary>
+    public static readonly ModAmounts None = new(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f);
 
-/// <summary>An LFO: waveform (0 triangle, 1 saw, 2 reverse saw, 3 square, 4 sine), rate, what it drives and how much.</summary>
-public sealed record LfoSetting(int Waveform, float Hz, int Target, float Amount);
+    /// <summary>JSON keys, in destination order.</summary>
+    public static readonly string[] Keys = ["pitch", "volume", "cutoff", "pan", "resonance", "fx1Mix", "fx2Mix", "lfo2Rate", "lfo2Depth"];
+
+    /// <summary>The amounts in destination order.</summary>
+    public float[] ToArray() => [Pitch, Volume, Cutoff, Pan, Resonance, Fx1Mix, Fx2Mix, Lfo2Rate, Lfo2Depth];
+
+    /// <summary>Amounts from an array in destination order.</summary>
+    public static ModAmounts From(float[] a) => new(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]);
+}
+
+/// <summary>An ADSR: times in seconds, sustain level, and how much it drives each parameter.</summary>
+public sealed record EnvelopeSetting(float Attack, float Decay, float Sustain, float Release, ModAmounts Amounts);
+
+/// <summary>An LFO: waveform (0 triangle, 1 saw, 2 reverse saw, 3 square, 4 sine), rate, and how much it drives each parameter.</summary>
+public sealed record LfoSetting(int Waveform, float Hz, ModAmounts Amounts);
 
 /// <summary>A filter: mode (0 low-pass, 1 high-pass, 2 band-pass, 3 off), cutoff in Hz, resonance.</summary>
 public sealed record FilterSetting(int Mode, float Cutoff, float Resonance);
@@ -56,29 +75,30 @@ public sealed record InstrumentDefinition(
 /// <c>filter</c> <c>{ "mode": "lowpass", "cutoff": 2000, "resonance": 0.2 }</c> (off by default),
 /// <c>fx1</c>/<c>fx2</c> <c>{ "type": "delay", "parameters": [300, 0.4], "mix": 0.3 }</c> (none by default), and
 /// for samples <c>loop</c> <c>[start, end]</c> (end −1 = sample end), <c>rate</c> (1) and <c>baseNote</c> (60).
-/// Targets are "pitch", "volume" and "cutoff"; pitch and cutoff amounts are semitones (±12), volume amounts −1..1.
-/// The older keys <c>adsr</c>, <c>adsrTarget</c>, <c>adsrAmount</c> and <c>lfo1: { "pitch", "volume" }</c> are
-/// still read.
+/// Each ADSR and LFO has <c>amounts</c> — <c>{ "pitch": 0.3, "cutoff": 6 }</c> — for pitch, volume, cutoff, pan,
+/// resonance, fx1Mix and fx2Mix (LFO 1 also lfo2Rate and lfo2Depth); pitch and cutoff in semitones (±12), the others
+/// −1..1. The older keys <c>adsr</c>, <c>adsrTarget</c>, <c>adsrAmount</c>, <c>target</c>/<c>amount</c> and
+/// <c>lfo1: { "pitch", "volume" }</c> are still read.
 /// </summary>
 public static class InstrumentFormat
 {
-    private const int Version = 2;
+    private const int Version = 3;
 
     /// <summary>The largest pitch or cutoff amount of an ADSR or LFO, in semitones.</summary>
     public const float MaxSemitones = 12f;
 
     internal static readonly string[] Waveforms = ["sine", "triangle", "saw", "reverseSaw", "square", "noise"];
     internal static readonly string[] LfoWaveforms = ["triangle", "saw", "reverseSaw", "square", "sine"];
-    internal static readonly string[] Targets = ["pitch", "volume", "cutoff"];
+    internal static readonly string[] Targets = ["pitch", "volume", "cutoff", "pan", "resonance", "fx1Mix", "fx2Mix"];
     internal static readonly string[] FilterModes = ["lowpass", "highpass", "bandpass", "off"];
     internal static readonly string[] EffectTypes = ["chorus", "delay", "reverb", "none"];
 
     /// <summary>ADSR 1 when none is given: drives the volume.</summary>
-    public static readonly EnvelopeSetting DefaultAdsr1 = new(0.005f, 0f, 1f, 0.05f, 1, 1f);
+    public static readonly EnvelopeSetting DefaultAdsr1 = new(0.005f, 0f, 1f, 0.05f, ModAmounts.None with { Volume = 1f });
     /// <summary>ADSR 2 when none is given: drives nothing.</summary>
-    public static readonly EnvelopeSetting DefaultAdsr2 = new(0f, 0f, 1f, 0f, 0, 0f);
+    public static readonly EnvelopeSetting DefaultAdsr2 = new(0f, 0f, 1f, 0f, ModAmounts.None);
     /// <summary>An LFO when none is given: drives nothing.</summary>
-    public static readonly LfoSetting DefaultLfo = new(0, 5f, 0, 0f);
+    public static readonly LfoSetting DefaultLfo = new(0, 5f, ModAmounts.None);
     /// <summary>A filter that is off.</summary>
     public static readonly FilterSetting NoFilter = new(3, 20000f, 0f);
     /// <summary>An empty effect slot.</summary>
@@ -139,7 +159,7 @@ public static class InstrumentFormat
         float[] t = o["adsr"] is null ? [0.005f, 0f, 1f, 0.05f] : MusicJson.Floats(o, "adsr", 4, file);
         int target = o["adsrTarget"] is null ? 1 : Choice(o, "adsrTarget", Targets, 1, file);
         float amount = MusicJson.Float(o, "adsrAmount", target == 1 ? 1f : MaxSemitones, file);
-        return new EnvelopeSetting(t[0], t[1], t[2], t[3], target, Math.Clamp(amount, -MaxSemitones, MaxSemitones));
+        return new EnvelopeSetting(t[0], t[1], t[2], t[3], One(target, Math.Clamp(amount, -MaxSemitones, MaxSemitones)));
     }
 
     private static EnvelopeSetting Envelope(JsonObject o, string key, EnvelopeSetting fallback, string file)
@@ -151,7 +171,7 @@ public static class InstrumentFormat
 
         JsonObject e = o[key] as JsonObject ?? throw new ProjectException($"{file}: '{key}' must be an object.");
         float[] t = e["adsr"] is null ? [fallback.Attack, fallback.Decay, fallback.Sustain, fallback.Release] : MusicJson.Floats(e, "adsr", 4, file);
-        return new EnvelopeSetting(t[0], t[1], t[2], t[3], Choice(e, "target", Targets, fallback.Target, file), MusicJson.Float(e, "amount", fallback.Amount, file));
+        return new EnvelopeSetting(t[0], t[1], t[2], t[3], Amounts(e, fallback.Amounts, file));
     }
 
     // An LFO, also in the older form { "pitch": semitones, "volume": factor } (the global LFO it used ran at 5 Hz).
@@ -166,11 +186,47 @@ public static class InstrumentFormat
         if (e["target"] is null && (e["pitch"] is not null || e["volume"] is not null))
         {
             float pitch = MusicJson.Float(e, "pitch", 0f, file), volume = MusicJson.Float(e, "volume", 0f, file);
-            return pitch != 0f || volume == 0f ? DefaultLfo with { Amount = Math.Clamp(pitch, -MaxSemitones, MaxSemitones) } : DefaultLfo with { Target = 1, Amount = volume };
+            return DefaultLfo with { Amounts = ModAmounts.None with { Pitch = Math.Clamp(pitch, -MaxSemitones, MaxSemitones), Volume = Math.Clamp(volume, -1f, 1f) } };
         }
 
-        return new LfoSetting(Choice(e, "waveform", LfoWaveforms, 0, file), MusicJson.Float(e, "hz", 5f, file),
-            Choice(e, "target", Targets, 0, file), MusicJson.Float(e, "amount", 0f, file));
+        return new LfoSetting(Choice(e, "waveform", LfoWaveforms, 0, file), MusicJson.Float(e, "hz", 5f, file), Amounts(e, ModAmounts.None, file));
+    }
+
+    // "amounts": { "pitch": 1, … }, or the older "target" and "amount".
+    private static ModAmounts Amounts(JsonObject e, ModAmounts fallback, string file)
+    {
+        if (e["amounts"] is JsonObject a)
+        {
+            foreach (KeyValuePair<string, JsonNode?> pair in a)
+            {
+                if (Array.IndexOf(ModAmounts.Keys, pair.Key) < 0)
+                {
+                    throw new ProjectException($"{file}: amounts can be {string.Join(", ", ModAmounts.Keys)}.");
+                }
+            }
+
+            float[] values = new float[ModAmounts.Keys.Length];
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = MusicJson.Float(a, ModAmounts.Keys[i], 0f, file);
+            }
+
+            return ModAmounts.From(values);
+        }
+
+        if (e["target"] is null && e["amount"] is null)
+        {
+            return fallback;
+        }
+
+        return One(Choice(e, "target", Targets, 0, file), MusicJson.Float(e, "amount", 0f, file));
+    }
+
+    private static ModAmounts One(int target, float amount)
+    {
+        float[] values = new float[ModAmounts.Keys.Length];
+        values[target] = amount;
+        return ModAmounts.From(values);
     }
 
     /// <summary>Reads a filter object (missing: the fallback).</summary>
@@ -260,10 +316,26 @@ public static class InstrumentFormat
     }
 
     private static JsonObject EnvelopeJson(EnvelopeSetting e) =>
-        new() { ["adsr"] = new JsonArray(e.Attack, e.Decay, e.Sustain, e.Release), ["target"] = Targets[e.Target], ["amount"] = e.Amount };
+        new() { ["adsr"] = new JsonArray(e.Attack, e.Decay, e.Sustain, e.Release), ["amounts"] = AmountsJson(e.Amounts) };
 
     private static JsonObject LfoJson(LfoSetting l) =>
-        new() { ["waveform"] = LfoWaveforms[l.Waveform], ["hz"] = l.Hz, ["target"] = Targets[l.Target], ["amount"] = l.Amount };
+        new() { ["waveform"] = LfoWaveforms[l.Waveform], ["hz"] = l.Hz, ["amounts"] = AmountsJson(l.Amounts) };
+
+    // Only the amounts that drive something.
+    private static JsonObject AmountsJson(ModAmounts amounts)
+    {
+        var o = new JsonObject();
+        float[] values = amounts.ToArray();
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (values[i] != 0f)
+            {
+                o[ModAmounts.Keys[i]] = values[i];
+            }
+        }
+
+        return o;
+    }
 
     internal static JsonObject FilterJson(FilterSetting f) =>
         new() { ["mode"] = FilterModes[f.Mode], ["cutoff"] = f.Cutoff, ["resonance"] = f.Resonance };
@@ -277,18 +349,39 @@ public static class InstrumentFormat
         var w = new ValueStreamWriter().Int(Version).Int((int)i.Source).Int(i.Waveform).String(i.Resource).Float(i.Volume).Float(i.Pan);
         foreach (EnvelopeSetting e in new[] { i.Adsr1, i.Adsr2 })
         {
-            w.Float(e.Attack).Float(e.Decay).Float(e.Sustain).Float(e.Release).Int(e.Target).Float(e.Amount);
+            w.Float(e.Attack).Float(e.Decay).Float(e.Sustain).Float(e.Release);
+            WriteAmounts(w, e.Amounts);
         }
 
         foreach (LfoSetting l in new[] { i.Lfo1, i.Lfo2 })
         {
-            w.Int(l.Waveform).Float(l.Hz).Int(l.Target).Float(l.Amount);
+            w.Int(l.Waveform).Float(l.Hz);
+            WriteAmounts(w, l.Amounts);
         }
 
         WriteFilter(w, i.Filter);
         WriteEffect(w, i.Fx1);
         WriteEffect(w, i.Fx2);
         return w.Int(i.Loop ? 1 : 0).Int(i.LoopStart).Int(i.LoopEnd).Float(i.PlaybackRate).Int(i.BaseNote).ToStream();
+    }
+
+    private static void WriteAmounts(ValueStreamWriter w, ModAmounts amounts)
+    {
+        foreach (float value in amounts.ToArray())
+        {
+            w.Float(value);
+        }
+    }
+
+    private static ModAmounts ReadAmounts(ValueStreamReader r)
+    {
+        float[] values = new float[ModAmounts.Keys.Length];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = r.Float();
+        }
+
+        return ModAmounts.From(values);
     }
 
     internal static void WriteFilter(ValueStreamWriter w, FilterSetting f) => w.Int(f.Mode).Float(f.Cutoff).Float(f.Resonance);
@@ -312,10 +405,10 @@ public static class InstrumentFormat
         int waveform = r.Int();
         string? resource = r.String();
         float volume = r.Float(), pan = r.Float();
-        var adsr1 = new EnvelopeSetting(r.Float(), r.Float(), r.Float(), r.Float(), r.Int(), r.Float());
-        var adsr2 = new EnvelopeSetting(r.Float(), r.Float(), r.Float(), r.Float(), r.Int(), r.Float());
-        var lfo1 = new LfoSetting(r.Int(), r.Float(), r.Int(), r.Float());
-        var lfo2 = new LfoSetting(r.Int(), r.Float(), r.Int(), r.Float());
+        var adsr1 = new EnvelopeSetting(r.Float(), r.Float(), r.Float(), r.Float(), ReadAmounts(r));
+        var adsr2 = new EnvelopeSetting(r.Float(), r.Float(), r.Float(), r.Float(), ReadAmounts(r));
+        var lfo1 = new LfoSetting(r.Int(), r.Float(), ReadAmounts(r));
+        var lfo2 = new LfoSetting(r.Int(), r.Float(), ReadAmounts(r));
         FilterSetting filter = ReadFilter(r);
         EffectSetting fx1 = ReadEffect(r), fx2 = ReadEffect(r);
         var i = new InstrumentDefinition(source, waveform, resource, volume, pan, adsr1, adsr2, lfo1, lfo2, filter, fx1, fx2,
@@ -336,27 +429,40 @@ public static class InstrumentFormat
 
     internal static bool ValidEffect(EffectSetting e) => e.Type is >= 0 and <= 3 && float.IsFinite(e.Value1) && float.IsFinite(e.Value2) && e.Mix is >= 0 and <= 1;
 
-    private static bool ValidAmount(int target, float amount) =>
-        target is >= 0 and <= 2 && (target == 1 ? amount is >= -1 and <= 1 : amount is >= -MaxSemitones and <= MaxSemitones);
+    // Pitch and cutoff: ±12 semitones; the others ±1. ADSRs and LFO 2 cannot drive LFO 2.
+    private static bool ValidAmounts(ModAmounts amounts, bool lfo1)
+    {
+        float[] values = amounts.ToArray();
+        for (int i = 0; i < values.Length; i++)
+        {
+            float limit = i is 0 or 2 ? MaxSemitones : 1f;
+            if (!(values[i] >= -limit && values[i] <= limit) || (i >= 7 && !lfo1 && values[i] != 0f))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private static bool ValidEnvelope(EnvelopeSetting e) =>
-        e.Attack is >= 0 and <= 10 && e.Decay is >= 0 and <= 10 && e.Sustain is >= 0 and <= 1 && e.Release is >= 0 and <= 10 && ValidAmount(e.Target, e.Amount);
+        e.Attack is >= 0 and <= 10 && e.Decay is >= 0 and <= 10 && e.Sustain is >= 0 and <= 1 && e.Release is >= 0 and <= 10 && ValidAmounts(e.Amounts, false);
 
-    private static bool ValidLfo(LfoSetting l) => l.Waveform is >= 0 and <= 4 && l.Hz is >= 0.01f and <= 60f && ValidAmount(l.Target, l.Amount);
+    private static bool ValidLfo(LfoSetting l, bool first) => l.Waveform is >= 0 and <= 4 && l.Hz is >= 0.01f and <= 60f && ValidAmounts(l.Amounts, first);
 
     private static void Validate(InstrumentDefinition i, string where)
     {
         bool ok = Enum.IsDefined(i.Source) && i.Waveform is >= 0 and <= 5
             && (i.Source == InstrumentSourceKind.BuiltIn) == (i.Resource is null)
             && i.Volume is >= 0 and <= 1 && i.Pan is >= -1 and <= 1
-            && ValidEnvelope(i.Adsr1) && ValidEnvelope(i.Adsr2) && ValidLfo(i.Lfo1) && ValidLfo(i.Lfo2)
+            && ValidEnvelope(i.Adsr1) && ValidEnvelope(i.Adsr2) && ValidLfo(i.Lfo1, true) && ValidLfo(i.Lfo2, false)
             && ValidFilter(i.Filter) && ValidEffect(i.Fx1) && ValidEffect(i.Fx2)
             && i.LoopStart >= 0 && (i.LoopEnd == -1 || i.LoopEnd > i.LoopStart)
             && i.PlaybackRate is > 0 and <= 64 && i.BaseNote is >= 0 and <= 127;
         if (!ok)
         {
             throw new ProjectException($"{where}: instrument values out of range (volume 0..1, pan -1..1, ADSR times 0..10 s, sustain 0..1, "
-                + "pitch and cutoff amounts ±12 semitones, volume amounts ±1, LFO 0.01..60 Hz, cutoff 20..20000 Hz, mix 0..1, loop end > start, "
+                + "pitch and cutoff amounts ±12 semitones, other amounts ±1 (only LFO 1 drives LFO 2), LFO 0.01..60 Hz, cutoff 20..20000 Hz, mix 0..1, loop end > start, "
                 + "rate 0..64, baseNote 0..127).");
         }
     }

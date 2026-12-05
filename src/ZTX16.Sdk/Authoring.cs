@@ -312,6 +312,24 @@ public static class Sounds
     [Syscall("sounds.export")]
     public static string Export(string path) => throw new NotInVmException();
 
+    /// <summary>Edits: crop to the frames from..to, delete them, reverse, normalize, pitch (value = semitones).</summary>
+    public const int Crop = 0, Delete = 1, Reverse = 2, Normalize = 3, Pitch = 4, FadeIn = 5, FadeOut = 6;
+
+    /// <summary>
+    /// Applies an edit to frames [from, to) of a sample (the whole sample if to ≤ from) and returns the result:
+    /// <see cref="Crop"/>, <see cref="Delete"/>, <see cref="Reverse"/>, <see cref="Normalize"/>, <see cref="Pitch"/>
+    /// (by <paramref name="value"/> semitones; the length changes), <see cref="FadeIn"/>, <see cref="FadeOut"/>.
+    /// </summary>
+    [Syscall("sounds.process")]
+    public static byte[] Process(byte[] pcm, int op, int from, int to, float value) => throw new NotInVmException();
+
+    /// <summary>
+    /// A ready-made sample as PCM bytes: kick, snare, clap, hihat, openhat, tom, crash, rim (drums, as recorded at C4),
+    /// piano (C4), guitar (C3), bass (C2), strings (C4). Null for another name.
+    /// </summary>
+    [Syscall("sounds.make_sample")]
+    public static byte[]? MakeSample(string kind) => throw new NotInVmException();
+
     /// <summary>Starts recording from the microphone (44.1 kHz mono). False if there is none.</summary>
     [Syscall("sounds.mic_start")]
     public static bool MicStart() => throw new NotInVmException();

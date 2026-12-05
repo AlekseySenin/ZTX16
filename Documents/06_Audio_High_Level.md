@@ -81,6 +81,8 @@ One Sequence is intended to drive one Voice at a time.
 
 Sequence contains its Instrument plus an ordered timeline of notes, pauses and other sequence events.
 
+A Sequence may switch its Instrument between notes (an instrument change event). A drum pattern uses this: several instruments play on one channel, each new hit cutting the last one (one choke group).
+
 Changing Sequence therefore changes the Instrument used by its playback.
 
 Sequence has no concrete physical channel knowledge.

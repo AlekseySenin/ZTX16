@@ -41,7 +41,7 @@ public enum LfoWaveform
     Sine = 4,
 }
 
-/// <summary>What an ADSR or LFO drives.</summary>
+/// <summary>What an ADSR or LFO drives. Each source has its own amount for every destination.</summary>
 public enum ModulationDestination
 {
     /// <summary>Frequency (wavetable) or Playback Rate (sample). Amount in semitones, ±12.</summary>
@@ -52,6 +52,24 @@ public enum ModulationDestination
 
     /// <summary>The cutoff of the channel's filter. Amount in semitones, ±12.</summary>
     Cutoff = 2,
+
+    /// <summary>Pan. Amount −1..1, added.</summary>
+    Pan = 3,
+
+    /// <summary>The resonance of the channel's filter. Amount −1..1, added.</summary>
+    Resonance = 4,
+
+    /// <summary>The mix of FX slot 0. Amount −1..1, added.</summary>
+    Effect1Mix = 5,
+
+    /// <summary>The mix of FX slot 1. Amount −1..1, added.</summary>
+    Effect2Mix = 6,
+
+    /// <summary>The speed of LFO 1 (only LFO 0 can drive it). Amount −1..1: the rate is multiplied by 1 + amount × LFO 0.</summary>
+    Lfo2Rate = 7,
+
+    /// <summary>The depth of LFO 1 (only LFO 0 can drive it). Amount −1..1: LFO 1 is multiplied by 1 + amount × LFO 0.</summary>
+    Lfo2Depth = 8,
 }
 
 /// <summary>What a channel plays.</summary>

@@ -1,27 +1,39 @@
 using ZTX16;
+using ZTX16.Authoring;
 using ZTX16.Collections;
 
 namespace ZTX16Sound;
 
 /// <summary>
-/// Built-in presets: ready sounds (built-in waves, so they need no samples) and loops that use them. Adding a preset
-/// copies it into the project under a free name; a loop brings its sound along if the project lacks it.
+/// Built-in presets: ready sounds, a drum kit and loops. Sounds on built-in waves need nothing else; sounds on samples
+/// (drums, piano, guitar, bass, strings) bring their sample, made by the platform, into the project. Adding a preset
+/// copies it into the project under a free name; a loop brings its sounds along if the project lacks them.
 /// </summary>
 public static class Presets
 {
-    private static readonly string[] Sounds = { "bass", "lead", "pad", "pluck", "bell", "organ", "wobble", "kick", "snare", "hihat" };
+    private static readonly string[] Sounds =
+    {
+        "kick", "snare", "clap", "hihat", "openhat", "tom", "crash", "rim", "piano", "guitar", "bass", "strings",
+        "synbass", "lead", "pad", "pluck", "bell", "organ", "wobble",
+    };
 
-    // Loops: name, sound, bars, then notes as "pitch start length" (ticks of a 4/4 bar of 16).
+    // The drum kit: its sounds in track order.
+    private static readonly string[] Drums = { "kick", "snare", "hihat", "openhat", "clap", "tom", "crash", "rim" };
+    private static readonly float[] DrumVolumes = { 1f, 0.8f, 0.5f, 0.5f, 0.7f, 0.8f, 0.6f, 0.6f };
+
+    // Loops: name, sound, bars, then notes as "pitch start length" (ticks of a 4/4 bar of 16). A sound "drums" makes a
+    // sequencer pattern of the drum kit, the pitch being the track number.
     private static readonly string[] Loops =
     {
-        "drums kick|kick|1|36 0 2 36 4 2 36 8 2 36 12 2",
-        "drums snare|snare|1|50 4 2 50 12 2",
-        "drums hihat|hihat|1|78 0 1 78 2 1 78 4 1 78 6 1 78 8 1 78 10 1 78 12 1 78 14 1",
-        "bass line|bass|2|33 0 3 33 4 2 45 6 2 33 8 3 31 12 2 31 14 2 29 16 3 29 20 2 41 22 2 29 24 3 31 28 2 35 30 2",
+        "drum beat|drums|1|0 0 1 2 2 1 1 4 1 2 6 1 0 8 1 0 10 1 1 12 1 3 14 1",
+        "four on the floor|drums|1|0 0 1 3 2 1 0 4 1 3 6 1 0 8 1 3 10 1 0 12 1 3 14 1",
+        "bass line|bass|2|36 0 3 36 4 2 48 6 2 36 8 3 34 12 2 34 14 2 32 16 3 32 20 2 44 22 2 32 24 3 34 28 2 38 30 2",
+        "piano chords|piano|2|57 0 8 60 8 8 53 16 8 55 24 8",
+        "guitar riff|guitar|1|52 0 2 55 2 2 57 4 4 55 8 2 52 10 2 50 12 4",
         "arpeggio|pluck|1|57 0 2 60 2 2 64 4 2 69 6 2 64 8 2 60 10 2 57 12 2 52 14 2",
-        "pad chords|pad|2|57 0 16 53 16 16",
+        "pad|strings|2|57 0 16 53 16 16",
         "melody|lead|2|76 0 4 74 4 2 72 6 2 74 8 6 69 16 4 72 20 4 71 24 8",
-        "bells|bell|2|84 0 4 79 6 2 76 8 4 79 16 4 72 24 8",
+        "synth bass|synbass|2|33 0 3 33 4 2 45 6 2 33 8 3 31 12 2 31 14 2 29 16 3 29 20 2 41 22 2 29 24 3 31 28 2 35 30 2",
         "wobble bass|wobble|2|33 0 8 31 8 8 29 16 8 28 24 8",
     };
 
@@ -33,40 +45,121 @@ public static class Presets
 
     public static string LoopName(int i) => Strings.Split(Loops[i], '|')[0];
 
-    /// <summary>Adds sound preset <paramref name="index"/> to the project.</summary>
+    /// <summary>The names of the built-in kits.</summary>
+    public static readonly string[] Kits = { "drums" };
+
+    /// <summary>The ready-made samples the platform makes.</summary>
+    public static readonly string[] Samples = { "kick", "snare", "clap", "hihat", "openhat", "tom", "crash", "rim", "piano", "guitar", "bass", "strings" };
+
+    private static bool IsSample(string name)
+    {
+        for (int i = 0; i < Samples.Length; i++)
+        {
+            if (Samples[i] == name)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Adds sound preset <paramref name="index"/> to the project (and its sample, if it has none of that name).</summary>
     public static Patch AddSound(Library library, int index)
     {
-        Patch p = Sound(index);
-        p.Name = library.Taken(3, Sounds[index]) ? library.FreeName(3, Sounds[index]) : Sounds[index];
+        string name = Sounds[index];
+        Patch p = Sound(name);
+        if (p.Source == Patch.Sample)
+        {
+            p.Resource = EnsureSample(library, name);
+        }
+
+        p.Name = library.Taken(3, name) ? library.FreeName(3, name) : name;
         p.Touch();
         library.Patches.Add(p);
         return p;
     }
 
-    /// <summary>Adds loop preset <paramref name="index"/> to the project, and its sound if the project has none of that name.</summary>
+    /// <summary>The project's sound of that name; a preset of that name is added if there is none.</summary>
+    public static Patch? EnsureSound(Library library, string name)
+    {
+        Patch? found = library.FindPatch(name);
+        for (int i = 0; i < Sounds.Length && found == null; i++)
+        {
+            if (Sounds[i] == name)
+            {
+                found = AddSound(library, i);
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>A ready-made sample in the project; made if the project has none of that name. Returns its name.</summary>
+    public static string EnsureSample(Library library, string name)
+    {
+        if (library.FindWave(false, name) != null)
+        {
+            return name;
+        }
+
+        var w = new Wave();
+        w.Name = name;
+        w.Data = ZTX16.Authoring.Sounds.MakeSample(name) ?? new byte[0];
+        w.Loaded = true;
+        w.Touch();
+        library.Waves.Add(w);
+        return name;
+    }
+
+    /// <summary>A built-in kit (its sounds are added to the project if missing), or null.</summary>
+    public static Kit? BuiltInKit(Library library, string name)
+    {
+        if (name != "drums")
+        {
+            return null;
+        }
+
+        var kit = new Kit();
+        kit.Name = name;
+        for (int i = 0; i < Drums.Length; i++)
+        {
+            EnsureSound(library, Drums[i]);
+            var t = new KitTrack();
+            t.Patch = Drums[i];
+            t.Pitch = 60;
+            t.Volume = DrumVolumes[i];
+            kit.Tracks.Add(t);
+        }
+
+        return kit;
+    }
+
+    /// <summary>Adds loop preset <paramref name="index"/> to the project, with the sounds it needs.</summary>
     public static Pattern AddLoop(Library library, int index)
     {
         List<string> parts = Strings.Split(Loops[index], '|');
         string sound = parts[1];
-        if (library.FindPatch(sound) == null)
+        bool drums = sound == "drums";
+        Kit? kit = drums ? BuiltInKit(library, "drums") : null;
+        if (!drums)
         {
-            for (int i = 0; i < Sounds.Length; i++)
-            {
-                if (Sounds[i] == sound)
-                {
-                    AddSound(library, i);
-                }
-            }
+            EnsureSound(library, sound);
         }
 
         var p = new Pattern();
         string stem = Strings.Replace(parts[0], " ", "_");
         p.Name = library.Taken(4, stem) ? library.FreeName(4, stem) : stem;
-        p.Patch = sound;
+        p.Patch = kit != null ? kit.Tracks[0].Patch : sound;
         int bars;
         Strings.TryParseInt(parts[2], out bars);
         p.Length = bars * p.BarTicks;
-        p.Color = 11 + ((library.Patterns.Count * 3) % 13);
+        p.Color = drums ? 8 : 11 + ((library.Patterns.Count * 3) % 13);
+        for (int i = 0; kit != null && i < kit.Tracks.Count; i++)
+        {
+            p.Tracks.Add(kit.Tracks[i].Copy());
+        }
+
         List<string> numbers = Strings.Words(parts[3]);
         for (int i = 0; i + 2 < numbers.Count; i += 3)
         {
@@ -74,7 +167,20 @@ public static class Presets
             Strings.TryParseInt(numbers[i], out pitch);
             Strings.TryParseInt(numbers[i + 1], out start);
             Strings.TryParseInt(numbers[i + 2], out length);
-            p.Place(start, length, pitch, 1f);
+            if (kit != null)
+            {
+                KitTrack t = kit.Tracks[pitch];
+                p.PlaceWith(t.Patch, start, length, t.Pitch, t.Volume);
+            }
+            else
+            {
+                p.Place(start, length, pitch, 1f);
+            }
+        }
+
+        if (kit != null)
+        {
+            p.Choke();
         }
 
         p.Touch();
@@ -82,86 +188,96 @@ public static class Presets
         return p;
     }
 
-    private static Patch Sound(int index)
+    private static Patch Sound(string name)
     {
         var p = new Patch();
-        if (index == 0)
+        if (IsSample(name))
         {
-            // Bass: a saw through a low-pass that ADSR 2 opens at each note.
+            // Sample sounds: the sample plays at its base note; ADSR 1 lets it ring out.
+            p.Source = Patch.Sample;
+            p.BaseNote = name == "guitar" ? 48 : name == "bass" ? 36 : 60;
+            p.Volume = name == "hihat" || name == "openhat" ? 0.5f : 0.8f;
+            Env(p, 0, 0f, 0f, 1f, name == "piano" || name == "guitar" || name == "strings" ? 0.4f : 0.1f);
+            if (name == "strings")
+            {
+                Env(p, 0, 0.2f, 0f, 1f, 0.6f);
+                p.Loop = true;
+                p.LoopStart = 30000;
+                p.LoopEnd = 80000;
+                Fx(p, 0, 2, 0.7f, 0.6f, 0.3f);
+            }
+            else if (name == "piano")
+            {
+                Fx(p, 0, 2, 0.5f, 0.4f, 0.15f);
+            }
+
+            return p;
+        }
+
+        if (name == "synbass")
+        {
+            // A saw through a low-pass that ADSR 2 opens at each note.
             Wave(p, 2, 0.45f);
-            Env(p, 0, 0f, 0.3f, 0.6f, 0.08f, Patch.TargetVolume, 1f);
-            Env(p, 1, 0f, 0.18f, 0f, 0f, Patch.TargetCutoff, 12f);
+            Env(p, 0, 0f, 0.3f, 0.6f, 0.08f);
+            Env(p, 1, 0f, 0.18f, 0f, 0.05f);
+            p.SetLevel(Patch.Adsr2, Patch.CutoffTarget, 12f);
             Filter(p, 0, 400f, 0.3f);
         }
-        else if (index == 1)
+        else if (name == "lead")
         {
-            // Lead: a square with vibrato and an echo.
+            // A square with vibrato from LFO 1 and an echo.
             Wave(p, 4, 0.3f);
-            Env(p, 0, 0.01f, 0.1f, 0.8f, 0.15f, Patch.TargetVolume, 1f);
-            Lfo(p, 0, 4, 5.5f, Patch.TargetPitch, 0.25f);
+            Env(p, 0, 0.01f, 0.1f, 0.8f, 0.15f);
+            Lfo(p, 0, 4, 5.5f);
+            p.SetLevel(Patch.Lfo1, Patch.Pitch, 0.25f);
             Fx(p, 0, 1, 280f, 0.35f, 0.25f);
         }
-        else if (index == 2)
+        else if (name == "pad")
         {
-            // Pad: a slow triangle, a moving filter, chorus and reverb.
+            // A slow triangle; LFO 1 moves the filter and, slowly, the speed of LFO 2, which pans it.
             Wave(p, 1, 0.35f);
-            Env(p, 0, 0.6f, 0.5f, 0.8f, 1.2f, Patch.TargetVolume, 1f);
-            Lfo(p, 0, 0, 0.3f, Patch.TargetCutoff, 4f);
+            Env(p, 0, 0.6f, 0.5f, 0.8f, 1.2f);
+            Lfo(p, 0, 0, 0.3f);
+            Lfo(p, 1, 4, 1f);
+            p.SetLevel(Patch.Lfo1, Patch.CutoffTarget, 4f);
+            p.SetLevel(Patch.Lfo1, Patch.Lfo2Rate, 0.5f);
+            p.SetLevel(Patch.Lfo2, Patch.PanTarget, 0.4f);
             Filter(p, 0, 1800f, 0.2f);
             Fx(p, 0, 0, 15f, 4f, 0.5f);
             Fx(p, 1, 2, 0.8f, 0.6f, 0.4f);
         }
-        else if (index == 3)
+        else if (name == "pluck")
         {
-            // Pluck: a short saw whose filter closes quickly.
+            // A short saw whose filter closes quickly.
             Wave(p, 2, 0.35f);
-            Env(p, 0, 0f, 0.25f, 0f, 0.2f, Patch.TargetVolume, 1f);
-            Env(p, 1, 0f, 0.12f, 0f, 0f, Patch.TargetCutoff, 12f);
+            Env(p, 0, 0f, 0.25f, 0f, 0.2f);
+            Env(p, 1, 0f, 0.12f, 0f, 0.05f);
+            p.SetLevel(Patch.Adsr2, Patch.CutoffTarget, 12f);
             Filter(p, 0, 900f, 0.4f);
         }
-        else if (index == 4)
+        else if (name == "bell")
         {
-            // Bell: a sine that rings out in a reverb.
+            // A sine that rings out in a reverb.
             Wave(p, 0, 0.4f);
-            Env(p, 0, 0f, 1.2f, 0f, 1.2f, Patch.TargetVolume, 1f);
+            Env(p, 0, 0f, 1.2f, 0f, 1.2f);
             Fx(p, 0, 2, 0.7f, 0.7f, 0.35f);
         }
-        else if (index == 5)
+        else if (name == "organ")
         {
-            // Organ: a softened square with chorus.
+            // A softened square with chorus.
             Wave(p, 4, 0.25f);
-            Env(p, 0, 0.01f, 0f, 1f, 0.08f, Patch.TargetVolume, 1f);
+            Env(p, 0, 0.01f, 0f, 1f, 0.08f);
             Filter(p, 0, 2500f, 0f);
             Fx(p, 0, 0, 12f, 3f, 0.4f);
         }
-        else if (index == 6)
-        {
-            // Wobble: an LFO swings the filter of a saw.
-            Wave(p, 2, 0.35f);
-            Env(p, 0, 0f, 0f, 1f, 0.1f, Patch.TargetVolume, 1f);
-            Lfo(p, 0, 4, 4f, Patch.TargetCutoff, 12f);
-            Filter(p, 0, 600f, 0.6f);
-        }
-        else if (index == 7)
-        {
-            // Kick: a sine that drops an octave fast.
-            Wave(p, 0, 0.8f);
-            Env(p, 0, 0f, 0.25f, 0f, 0.05f, Patch.TargetVolume, 1f);
-            Env(p, 1, 0f, 0.08f, 0f, 0f, Patch.TargetPitch, 12f);
-        }
-        else if (index == 8)
-        {
-            // Snare: a short burst of noise without the lows.
-            Wave(p, 5, 0.45f);
-            Env(p, 0, 0f, 0.15f, 0f, 0.05f, Patch.TargetVolume, 1f);
-            Filter(p, 1, 1200f, 0.2f);
-        }
         else
         {
-            // Hi-hat: a very short, high noise.
-            Wave(p, 5, 0.25f);
-            Env(p, 0, 0f, 0.05f, 0f, 0.02f, Patch.TargetVolume, 1f);
-            Filter(p, 1, 6000f, 0.1f);
+            // Wobble: LFO 1 swings the filter of a saw.
+            Wave(p, 2, 0.35f);
+            Env(p, 0, 0f, 0f, 1f, 0.1f);
+            Lfo(p, 0, 4, 4f);
+            p.SetLevel(Patch.Lfo1, Patch.CutoffTarget, 12f);
+            Filter(p, 0, 600f, 0.6f);
         }
 
         return p;
@@ -174,22 +290,18 @@ public static class Presets
         p.Volume = volume;
     }
 
-    private static void Env(Patch p, int e, float a, float d, float s, float r, int target, float amount)
+    private static void Env(Patch p, int e, float a, float d, float s, float r)
     {
-        p.Env[e * 5] = a;
-        p.Env[(e * 5) + 1] = d;
-        p.Env[(e * 5) + 2] = s;
-        p.Env[(e * 5) + 3] = r;
-        p.Env[(e * 5) + 4] = amount;
-        p.EnvTarget[e] = target;
+        p.Env[e * 4] = a;
+        p.Env[(e * 4) + 1] = d;
+        p.Env[(e * 4) + 2] = s;
+        p.Env[(e * 4) + 3] = r;
     }
 
-    private static void Lfo(Patch p, int l, int wave, float hz, int target, float amount)
+    private static void Lfo(Patch p, int l, int wave, float hz)
     {
         p.LfoWave[l] = wave;
         p.LfoHz[l] = hz;
-        p.LfoTarget[l] = target;
-        p.LfoAmount[l] = amount;
     }
 
     private static void Filter(Patch p, int mode, float cutoff, float resonance)
