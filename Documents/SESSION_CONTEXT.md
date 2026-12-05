@@ -1,0 +1,120 @@
+# Session context (for continuing on another machine)
+
+Last updated: 2026-12-05. Branch: `editors`. Main branch: `main`.
+
+## What ZTX16 is
+
+A fantasy computer: a 256×256 screen, 8 audio channels, a typed-stack VM that runs cartridges compiled from C# with
+Roslyn. .NET 10, SDL3 (only in `src/ZTX16.Host`). The environment has system apps, each one a cartridge in `apps/`:
+Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F5). Design documents are in
+`Documents/` (00…19); `Documents/IMPLEMENTATION_NOTES.md` says how things are actually built.
+
+## Done in the latest sessions
+
+Graphics editor (F4):
+- tilemap and work area with a swap button (Tab); tile copy/paste;
+- TRANSFORM tool (move, scale);
+- animation timeline: a selected range can be stretched or squeezed, SEL button, playback speed 1–1000 %;
+- flip and rotate work only on a selection.
+
+Audio hardware (`src/ZTX16.Platform/Audio`):
+- 8 identical channels; a channel plays a sample, a wavetable or a built-in wave (Noise gets new random values every
+  cycle);
+- per channel: 2 ADSRs, 2 LFOs (5 shapes), a filter, 2 FX slots, mixer volume, mute, filter send, 2 effect sends;
+- global: 1 filter, 2 send effects, master volume, limiter;
+- modulation matrix: ADSR 1, ADSR 2, LFO 1, LFO 2 → pitch, volume, cutoff, pan, resonance, FX1 mix, FX2 mix,
+  and (only from LFO 1) LFO 2 speed and depth. Pitch and cutoff at most ±12 semitones, the rest ±1;
+- release is at least 5 ms;
+- a note lasts until ADSR 1 ends, and also ADSR 2 if ADSR 2 moves anything (fixed on 2026-12-05).
+
+Sound editor (F5, `apps/Sound/code`), tabs SONG, LOOP, SEQ, SOUND, MIXER, SAMPLE:
+- the computer keyboard is a piano on every screen (QWERT… and ZXCV… white keys, 12345… and ASDFG… black keys);
+  octave − / + on the toolbar;
+- SONG: 8 channel lanes, loops/sounds/kits below; drag on the ruler picks a part to repeat; record on an armed channel;
+- LOOP: piano roll; SEQ: step sequencer with kits and one choke group;
+- SOUND has two pages:
+  - MAIN: buttons ADSR 1 / ADSR 2 / LFO 1 / LFO 2 (a `*` means it moves something). Left: its settings. Right: a
+    slider per parameter it moves. Below: the source (WAVE / SAMPLE / WAVETABLE) with its settings.
+  - FX: filter and two effects.
+- a right click on any slider or fader opens a box to type the number;
+- MIXER: channel strips, global filter and effects, master;
+- SAMPLE: microphone recording, ready-made samples, import, tools (crop, delete, reverse, normalize, pitch, fades);
+- presets of sounds, loops and a drum kit (`Presets.cs`).
+
+Host:
+- Ctrl+F1 shows or hides a ticks-per-second counter in the top left corner (`SdlHost.cs`).
+- Linux build: `tools/publish.ps1 -Runtime linux-x64`. It also copies `tools/linux/README.txt` (install steps for
+  Raspberry Pi Desktop, in Ukrainian) and packs `dist/ZTX16-linux-x64.tar.gz`. Not tested on real Linux yet.
+  The user's netbook is a Samsung N143 Plus with Raspberry Pi Desktop; that system is probably 32-bit, and .NET has
+  no 32-bit Linux, so the user must check `uname -m` (needs `x86_64`).
+
+## Open points
+
+- The Linux build has not been run on a real machine yet; wait for the user's report.
+- One code editor test (`SwitchingFilesAsksToSaveUnsavedChanges`) failed once and passed on every rerun: possibly
+  flaky.
+
+## How to look at a screen in a test
+
+Put a temporary test in `tests/ZTX16.Tests` (delete it afterwards). It copies the HelloSquare sample into the test
+workspace, opens an app, clicks, and saves PNG frames:
+
+```csharp
+using System.IO.Compression;
+using ZTX16.Cartridge;
+namespace ZTX16.Tests;
+public class TmpShotTests
+{
+    [Fact]
+    public void Shot()
+    {
+        using var env = new EnvironmentDriver();
+        string src = Path.Combine(CartridgeCompiler.RepositoryRoot, "samples", "HelloSquare");
+        foreach (string f in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
+        {
+            string rel = Path.GetRelativePath(src, f).Replace((char)92, '/');
+            if (rel.StartsWith("bin") || rel.StartsWith("obj")) continue;
+            env.Workspace.CreateDirectory("/Hello/" + (Path.GetDirectoryName(rel) ?? "").Replace((char)92, '/'));
+            env.Workspace.WriteBytes("/Hello/" + rel, File.ReadAllBytes(f));
+        }
+        env.Environment.SwitchTo("sound"); env.Environment.AfterTick();
+        env.Tick(3);
+        env.Click(150, 204);                          // coordinates: x right, y up (0,0 = bottom left)
+        Save(env, "C:/path/to/scratch/shot.png");
+    }
+
+    static void Save(EnvironmentDriver env, string path)
+    {
+        env.Tick(1);
+        var g = env.Active.Session.Graphics;
+        var frame = new byte[g.ScreenWidth * g.ScreenHeight];
+        g.Compose(frame);
+        var argb = new uint[frame.Length];
+        g.ConvertToArgb(frame, argb);
+        int w = g.ScreenWidth, h = g.ScreenHeight, s = 3;
+        using var raw = new MemoryStream();
+        for (int y = 0; y < h * s; y++) { raw.WriteByte(0); for (int x = 0; x < w * s; x++) { uint c = argb[(y / s) * w + x / s]; raw.WriteByte((byte)(c >> 16)); raw.WriteByte((byte)(c >> 8)); raw.WriteByte((byte)c); } }
+        using var z = new MemoryStream();
+        using (var zl = new ZLibStream(z, CompressionLevel.Fastest, true)) zl.Write(raw.ToArray());
+        using var png = new MemoryStream();
+        png.Write([137, 80, 78, 71, 13, 10, 26, 10]);
+        int W = w * s, H = h * s;
+        var ihdr = new byte[13]; ihdr[2] = (byte)(W >> 8); ihdr[3] = (byte)W; ihdr[6] = (byte)(H >> 8); ihdr[7] = (byte)H; ihdr[8] = 8; ihdr[9] = 2;
+        Chunk(png, "IHDR", ihdr); Chunk(png, "IDAT", z.ToArray()); Chunk(png, "IEND", []);
+        File.WriteAllBytes(path, png.ToArray());
+    }
+
+    static void Chunk(Stream s, string type, byte[] data)
+    {
+        var t = System.Text.Encoding.ASCII.GetBytes(type);
+        s.Write([(byte)(data.Length >> 24), (byte)(data.Length >> 16), (byte)(data.Length >> 8), (byte)data.Length]);
+        s.Write(t); s.Write(data);
+        uint crc = 0xFFFFFFFF;
+        foreach (byte b in t.Concat(data)) { crc ^= b; for (int k = 0; k < 8; k++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1; }
+        crc ^= 0xFFFFFFFF;
+        s.Write([(byte)(crc >> 24), (byte)(crc >> 16), (byte)(crc >> 8), (byte)crc]);
+    }
+}
+```
+
+Run it with `dotnet test tests/ZTX16.Tests --filter "FullyQualifiedName~TmpShot"`.

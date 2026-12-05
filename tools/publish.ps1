@@ -56,6 +56,16 @@ Get-ChildItem (Join-Path $root "samples") -Directory | ForEach-Object {
 $core = Join-Path $out "core"
 if (Test-Path $core) { Remove-Item -Recurse -Force $core }
 
+# Linux: a README with install steps, and one .tar.gz of the folder to copy over.
+if ($Runtime -like "linux-*") {
+    Copy-Item (Join-Path $PSScriptRoot "linux/README.txt") $out
+    $archive = "$out.tar.gz"
+    if (Test-Path $archive) { Remove-Item -Force $archive }
+    & tar -czf $archive -C (Split-Path $out) (Split-Path $out -Leaf)
+    if ($LASTEXITCODE -ne 0) { throw "packing $archive failed" }
+    Write-Host "Packed $archive"
+}
+
 Write-Host ""
 Write-Host "Published to $out"
 Get-ChildItem $out -Recurse -File |

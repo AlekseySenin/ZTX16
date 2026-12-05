@@ -19,6 +19,10 @@
     <!-- The toolchain is plain .NET code, built once for every system; it runs inside this self-contained host. -->
     <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
   </PropertyGroup>
+  <!-- Off Windows, no dependence on the system's ICU library (not every Linux has it installed). -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true' and !$(RuntimeIdentifier.StartsWith('win'))">
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ppy.SDL3-CS" Version="2026.1002.1" />
   </ItemGroup>

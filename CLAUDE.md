@@ -1,0 +1,37 @@
+# Working on ZTX16 with Claude Code
+
+Read `Documents/SESSION_CONTEXT.md` first: it has the state of the work and what happened in earlier sessions.
+
+## How the user wants to work
+
+- Reply in Ukrainian. Keep it plain and short.
+- Just act ("роби", "дій"): do the work without asking for confirmation on ordinary steps.
+- After every finished piece of work:
+  1. run the tests (`dotnet test tests/ZTX16.Tests`);
+  2. commit and push (branch `editors`; end commit messages with the Co-Authored-By line);
+  3. rebuild the exe: `powershell -ExecutionPolicy Bypass -File tools/publish.ps1`
+     (gives `dist/ZTX16/ZTX16.exe`; it fails if the exe is running, then ask the user to close it);
+  4. also rebuild for Linux: `... tools/publish.ps1 -Runtime linux-x64`
+     (gives `dist/ZTX16-linux-x64/` and `dist/ZTX16-linux-x64.tar.gz`);
+  5. say in the reply that the builds were made and at what time ("exe зібрано о HH:MM").
+- The user tests only through the built exe.
+
+## Safety
+
+- Never drive the running exe with SendKeys or any OS keystroke injection: it once typed into the user's browser.
+- To see what a screen looks like, capture a frame inside a temporary test (see `Documents/SESSION_CONTEXT.md`),
+  save it as PNG in a scratch folder, look at it, then delete the test.
+
+## Things that bite
+
+- Cartridges (including the system apps in `apps/`) run on the ZTX16 VM, which does not support: lambdas,
+  exceptions, the BCL `Math`, `switch` on strings, `string.Empty`, `ToString()` on anything but a local variable.
+  Partial classes and ref/out on locals are fine.
+- Perl/sed replacements turn `\n`, `\t` inside C# literals into real characters; use `(char)10` / `(char)9` or the
+  Edit tool for such lines.
+- There is no Python on the Windows machine.
+
+## Plans the user decided
+
+- No code signing of the exe for now. The future way to ship ZTX16 is a browser host installable as a PWA (.NET
+  WebAssembly: canvas, Web Audio, browser input). Do not start it until the user asks.

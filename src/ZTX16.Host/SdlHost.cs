@@ -28,6 +28,12 @@ internal sealed unsafe class SdlHost : IDisposable
     private uint[] _argb = new uint[GraphicsSystem.DefaultScreenSize * GraphicsSystem.DefaultScreenSize];
 
     private SDL_Window* _window;
+
+    // The ticks-per-second counter (Ctrl+F1).
+    private bool _showTps;
+    private int _ticksCounted;
+    private int _tps;
+    private long _countStart = Stopwatch.GetTimestamp();
     private SDL_Renderer* _renderer;
     private SDL_Texture* _texture;
     private SdlAudioOutput? _audio;
@@ -335,7 +341,33 @@ internal sealed unsafe class SdlHost : IDisposable
         SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255);
         SDL_RenderClear(_renderer);
         SDL_RenderTexture(_renderer, _texture, null, null);
+        CountTicks();
         SDL_RenderPresent(_renderer);
+    }
+
+    // Counts the ticks shown each second; with Ctrl+F1 the count is drawn in the top left corner, over the screen.
+    private void CountTicks()
+    {
+        _ticksCounted++;
+        long now = Stopwatch.GetTimestamp();
+        if (now - _countStart >= Stopwatch.Frequency)
+        {
+            _tps = (int)Math.Round(_ticksCounted * (double)Stopwatch.Frequency / (now - _countStart));
+            _ticksCounted = 0;
+            _countStart = now;
+        }
+
+        if (!_showTps)
+        {
+            return;
+        }
+
+        string text = _tps + " TPS";
+        var back = new SDL_FRect { x = 0, y = 0, w = (text.Length * 8) + 4, h = 12 };
+        SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255);
+        SDL_RenderFillRect(_renderer, &back);
+        SDL_SetRenderDrawColor(_renderer, 255, 230, 0, 255);
+        SDL_RenderDebugText(_renderer, 2, 2, text);
     }
 
     /// <summary>Drains host events. Returns false when the host should shut down.</summary>
@@ -419,6 +451,10 @@ internal sealed unsafe class SdlHost : IDisposable
 
             // Function keys switch between the environment's apps (also out of a running cartridge):
             // F1 help, F2 Console, F3 code editor, F4 graphics editor, F5 sound editor, F6 font editor.
+            // Ctrl+F1 shows or hides the ticks-per-second counter.
+            case SDL_Scancode.SDL_SCANCODE_F1 when (SDL_GetModState() & SDL_Keymod.SDL_KMOD_CTRL) != 0:
+                _showTps = !_showTps;
+                return true;
             case SDL_Scancode.SDL_SCANCODE_F1 when _environment is not null:
                 return SwitchApp("help", "help (API reference)");
             case SDL_Scancode.SDL_SCANCODE_F2 when _environment is not null:

@@ -65,6 +65,7 @@ Without a cartridge the host boots into the ZTX16 Console (system apps in `syste
 |---|---|
 | F11 | toggle fullscreen (host) |
 | F10 | cycle window scale 1–4× (host) |
+| Ctrl+F1 | show or hide the ticks-per-second counter (host) |
 
 Diagnostic program: arrows / WASD / D-pad / left stick move the square (its height sets the tone pitch), Space toggles the test tone, 1–8 toggle Display Layers, Escape exits. Red marker = lower-left (0,0), blue marker = upper-right.
 
