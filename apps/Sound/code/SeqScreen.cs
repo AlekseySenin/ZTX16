@@ -126,7 +126,7 @@ public sealed partial class App
         _ui.Label(t.Patch, 19, y + 11, _library.FindPatch(t.Patch) == null ? 7 : Ui.Light, 56);
         if (_ui.Button(76, y + 10, 8, ">", false, "NEXT SOUND")) StepTrackSound(p, t, 1);
         int pitch = _ui.Stepper(0, y + 1, 40, Util.NoteName(t.Pitch), t.Pitch, 0, 127, "THE NOTE OF THIS TRACK");
-        float volume = MiniSlider(940 + index, 42, y + 1, 42, "V", t.Volume, "VOLUME OF THIS TRACK (RIGHT CLICK: 0)");
+        float volume = MiniSlider(940 + index, 42, y + 1, 42, "V", t.Volume, "VOLUME OF THIS TRACK (RIGHT CLICK: TYPE IT)");
         if (pitch != t.Pitch || volume != t.Volume)
         {
             // The hits follow the track.

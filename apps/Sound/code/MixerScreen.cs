@@ -29,7 +29,7 @@ public sealed partial class App
     {
         _ui.Rect(x, 104, 30, 116, c % 2 == 0 ? 13 : 16);
         _ui.Label("CH" + c.ToString(), x + 6, 211, Ui.Light);
-        float volume = _ui.Fader(600 + c, x + 9, 160, 12, 48, s.ChannelVolume[c], "CHANNEL VOLUME (RIGHT CLICK: 1)");
+        float volume = _ui.Fader(600 + c, x + 9, 160, 12, 48, s.ChannelVolume[c], "CHANNEL VOLUME (RIGHT CLICK: TYPE IT)");
         int percent = Util.Round(volume * 100f);
         _ui.Label(percent.ToString(), x + 8, 151, Ui.Light);
         if (_ui.Button(x + 1, 140, 13, "M", s.Muted[c], "MUTE"))
@@ -44,8 +44,8 @@ public sealed partial class App
             s.TouchMixer();
         }
 
-        float send1 = MiniSlider(610 + c, x + 1, 128, 28, "1", s.Send1[c], "HOW MUCH GOES TO GLOBAL EFFECT 1 (RIGHT CLICK: 0)");
-        float send2 = MiniSlider(620 + c, x + 1, 117, 28, "2", s.Send2[c], "HOW MUCH GOES TO GLOBAL EFFECT 2 (RIGHT CLICK: 0)");
+        float send1 = MiniSlider(610 + c, x + 1, 128, 28, "1", s.Send1[c], "HOW MUCH GOES TO GLOBAL EFFECT 1 (RIGHT CLICK: TYPE IT)");
+        float send2 = MiniSlider(620 + c, x + 1, 117, 28, "2", s.Send2[c], "HOW MUCH GOES TO GLOBAL EFFECT 2 (RIGHT CLICK: TYPE IT)");
         if (volume != s.ChannelVolume[c] || send1 != s.Send1[c] || send2 != s.Send2[c])
         {
             s.ChannelVolume[c] = volume;
@@ -72,12 +72,17 @@ public sealed partial class App
             value = Util.ClampF(value + (_ui.Wheel * 0.05f), 0f, 1f);
             if (_ui.RightHit)
             {
-                value = 0f;
+                _ui.StartEdit(id);
             }
         }
 
         _ui.Rect(tx, y + 1, track, 6, Ui.Back);
         _ui.Rect(tx, y + 1, (int)(value * track), 6, value > 0f ? Ui.Purple : Ui.Back);
+        float typed;
+        if (_ui.Typed(id, tx, y - 1, track, out typed))
+        {
+            value = Util.ClampF(typed, 0f, 1f);
+        }
         return Util.Round(value * 100f) / 100f;
     }
 

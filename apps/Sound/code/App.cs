@@ -594,6 +594,7 @@ public sealed partial class App : ICartridge
         if (open)
         {
             SetTab(TabSound);
+            _page = PageWave;
         }
     }
 

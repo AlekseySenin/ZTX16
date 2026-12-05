@@ -226,10 +226,12 @@ public class SoundEditorTests
     public void ASoundIsEditedAndSaved()
     {
         using EnvironmentDriver env = Start();
+        env.Click(47, 216);                                 // the WAVE page
         env.Click(10, 82);                                  // SINE
-        env.Drag(60, 173, 97, 173);                         // ADSR 1 SUSTAIN to the top
-        env.Click(47, 216);                                 // the MOD page
-        env.Click(155, 173);                                // ADSR 2 on CUTOFF
+        env.Click(16, 216);                                 // the MAIN page: ADSR 1
+        env.Drag(60, 160, 97, 160);                         // SUSTAIN to the top
+        env.Click(90, 204);                                 // ADSR 2
+        env.Click(200, 163, MouseButton.Right);             // its CUTOFF slider: type a number
         env.Text("6");
         env.Press(Key.Enter);
         Save(env);
@@ -244,17 +246,17 @@ public class SoundEditorTests
     }
 
     [Fact]
-    public void ANumberIsTypedIntoAField()
+    public void ARightClickOnASliderTypesItsNumber()
     {
         using EnvironmentDriver env = Start();
-        env.Click(110, 195);                                // ADSR 1 ATTACK's number
+        env.Click(60, 181, MouseButton.Right);              // ADSR 1 ATTACK
         env.Text("0.25");
         env.Press(Key.Enter);
-        env.Click(47, 216);                                 // the MOD page
-        env.Click(195, 193);                                // LFO 1 on PITCH
+        env.Click(150, 204);                                // LFO 1
+        env.Click(200, 181, MouseButton.Right);             // its PITCH slider
         env.Text("30");                                     // more than an octave: kept at 12
         env.Press(Key.Enter);
-        env.Click(195, 193 - 70);                           // LFO 1 on LFO 2's rate
+        env.Click(200, 118, MouseButton.Right);             // its LFO2 RATE slider
         env.Text("0.5");
         env.Press(Key.Enter);
         Save(env);
@@ -303,7 +305,8 @@ public class SoundEditorTests
     public void AWavetableIsDrawnHeardAndSaved()
     {
         using EnvironmentDriver env = Start();
-        env.Click(220, 226);                                // WAVETABLE: takes hum
+        env.Click(47, 216);                                 // the WAVE page
+        env.Click(190, 204);                                // WAVETABLE: takes hum
         env.Drag(5, 80, 60, 80);                            // draw near the top
         Key_(env, Key.Q, true);
         Assert.True(Loudness(env) > 1);

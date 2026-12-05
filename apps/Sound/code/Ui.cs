@@ -207,7 +207,7 @@ public sealed class Ui
 
         if (Over(x, y, w, 8))
         {
-            Tip = tip.Length > 0 ? tip + ". CLICK THE NUMBER TO TYPE IT" : "CLICK THE NUMBER TO TYPE IT";
+            Tip = tip.Length > 0 ? tip + ". RIGHT CLICK: TYPE A NUMBER" : "RIGHT CLICK: TYPE A NUMBER";
             if (Wheel != 0)
             {
                 float unit = 1f;
@@ -219,9 +219,13 @@ public sealed class Ui
                 value = Util.ClampF(value + (Wheel * unit * (Shift ? 10f : 1f)), min, max);
             }
 
-            if (RightHit && min < 0f)
+            // A right click opens the number for typing.
+            if (RightHit && EditId != id)
             {
-                value = 0f;
+                EditId = id;
+                EditText = "";
+                _commit = false;
+                Input.GetText();
             }
         }
 
@@ -326,6 +330,40 @@ public sealed class Ui
         return value;
     }
 
+    /// <summary>Opens a control's number for typing (a right click on it).</summary>
+    public void StartEdit(int id)
+    {
+        EditId = id;
+        EditText = "";
+        _commit = false;
+        Input.GetText();
+    }
+
+    /// <summary>
+    /// While the control's number is being typed: draws the field at (x, y) and returns true with the typed value once
+    /// Enter (or a click elsewhere) keeps it.
+    /// </summary>
+    public bool Typed(int id, int x, int y, int w, out float value)
+    {
+        value = 0f;
+        if (EditId != id)
+        {
+            return false;
+        }
+
+        Rect(x, y, w, 9, Back);
+        Frame(x, y, w, 9, Accent);
+        Label(EditText + ((_blink / 15) % 2 == 0 ? "_" : ""), x + 2, y + 1, Accent, w - 2);
+        if (!_commit)
+        {
+            return false;
+        }
+
+        _commit = false;
+        EditId = 0;
+        return ParseNumber(EditText, out value);
+    }
+
     /// <summary>Reads a typed number: digits, one point, a leading minus.</summary>
     public static bool ParseNumber(string text, out float value)
     {
@@ -404,7 +442,7 @@ public sealed class Ui
         return LeftHit && over;
     }
 
-    /// <summary>A vertical fader 0..1; right click: 1.</summary>
+    /// <summary>A vertical fader 0..1; a right click lets the number be typed.</summary>
     public float Fader(int id, int x, int y, int w, int h, float value, string tip)
     {
         Press(id, x, y, w, h);
@@ -419,8 +457,14 @@ public sealed class Ui
             value = Util.ClampF(value + (Wheel * 0.05f), 0f, 1f);
             if (RightHit)
             {
-                value = 1f;
+                StartEdit(id);
             }
+        }
+
+        float typed;
+        if (Typed(id, x - 4, y + h - 9, w + 8, out typed))
+        {
+            value = Util.ClampF(typed, 0f, 1f);
         }
 
         Rect(x + (w / 2), y, 1, h, Mid);
