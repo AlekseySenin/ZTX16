@@ -61,7 +61,8 @@ if ($Runtime -like "linux-*") {
     Copy-Item (Join-Path $PSScriptRoot "linux/README.txt") $out
     $archive = "$out.tar.gz"
     if (Test-Path $archive) { Remove-Item -Force $archive }
-    & tar -czf $archive -C (Split-Path $out) (Split-Path $out -Leaf)
+    # Windows's own tar (bsdtar): Git's tar takes "C:" in a path for a remote host.
+    & (Join-Path $env:SystemRoot "System32/tar.exe") -czf $archive -C (Split-Path $out) (Split-Path $out -Leaf)
     if ($LASTEXITCODE -ne 0) { throw "packing $archive failed" }
     Write-Host "Packed $archive"
 }
