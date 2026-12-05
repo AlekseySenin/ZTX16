@@ -829,9 +829,13 @@ structs, which the VM does not support; C# 12 uses arrays.
   - SONG: eight channel lanes; below them loops, sounds and kits.
   - LOOP: a piano roll.
   - SEQ: a step sequencer (patterns and kits).
-  - SOUND: everything about one sound, on three pages — MAIN (source, ADSR 1 and 2 times, LFO 1 and 2 shape and
-    speed), MOD (the levels: a row per parameter with its base value and the level from each of ADSR 1, ADSR 2,
-    LFO 1, LFO 2) and FX (filter and two effects).
+  - SOUND: everything about one sound, on three pages:
+    - MAIN: pick ADSR 1, ADSR 2, LFO 1 or LFO 2. On the left are its settings (ADSR times, or LFO shape and speed).
+      On the right is a slider for each parameter it moves (pitch, volume, cutoff, pan, resonance, FX mixes; LFO 1
+      also moves LFO 2 speed and depth).
+    - WAVE: the source (a built-in wave, a sample or a wavetable) and its settings.
+    - FX: the filter and two effects.
+  - A right click on any slider or fader opens a box to type its number.
   - MIXER: channel strips, global filter, two global effects, master.
   - SAMPLE: record, make and edit samples.
 - Files: `Model.cs`, `ModelSong.cs` (data, load, save, lanes to song events), `Engine.cs` (plays unsaved data by the
