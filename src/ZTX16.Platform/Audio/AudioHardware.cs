@@ -142,6 +142,23 @@ internal sealed class Envelope
     /// <summary>0 idle, 1 attack, 2 decay, 3 sustain, 4 release.</summary>
     public int State { get; private set; }
 
+    /// <summary>True if any of its amounts is not 0.</summary>
+    public bool MovesAnything
+    {
+        get
+        {
+            foreach (float amount in Amounts)
+            {
+                if (amount != 0f)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     public float Value { get; private set; }
 
     public void Start() => State = 1;
@@ -312,8 +329,11 @@ internal sealed class Channel
 
     public float PlaybackRate { get; set; } = 1f;
 
-    /// <summary>The voice state: that of the first ADSR, which decides when the channel falls silent.</summary>
-    public int State => Envelopes[0].State;
+    /// <summary>
+    /// The voice state: that of ADSR 1 while it runs; after it, that of ADSR 2 if ADSR 2 moves anything. So a note
+    /// lasts until both have ended.
+    /// </summary>
+    public int State => Envelopes[0].State != 0 ? Envelopes[0].State : Envelopes[1].MovesAnything ? Envelopes[1].State : 0;
 
     public float EffectivePitch { get; private set; }
 

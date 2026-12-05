@@ -75,8 +75,9 @@ Defaults: ADSR 1 drives Volume with amount 1; ADSR 2 drives nothing.
 
 A release is never instant: it lasts at least 5 ms, so a note does not click when it ends.
 
-NoteOn starts both ADSRs. NoteOff releases both. ADSR 1 decides the voice state: the channel becomes Idle when
-ADSR 1 finishes its release.
+NoteOn starts both ADSRs. NoteOff releases both. The channel becomes Idle when ADSR 1 finishes its release, and also
+ADSR 2 if it moves anything. While ADSR 1 runs, the voice state is that of ADSR 1. After it, the voice state is that
+of ADSR 2.
 
 ## LFO
 
@@ -182,6 +183,6 @@ NoteOff begins Release.
 
 Stop terminates immediately without Release.
 
-A channel becomes Idle after ADSR 1's Release completes.
+A channel becomes Idle after ADSR 1's Release completes, and also ADSR 2's if ADSR 2 moves anything.
 
 High-level allocation policy is not part of this low-level API.

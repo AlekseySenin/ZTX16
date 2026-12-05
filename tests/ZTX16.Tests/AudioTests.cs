@@ -159,6 +159,25 @@ public class AudioEngineTests
 
 
     [Fact]
+    public void ANoteLastsUntilAdsr2EndsWhenItMovesSomething()
+    {
+        AudioEngine engine = Engine();
+        engine.SetAdsr(0, 0, 0, 0, 1, 0.01f);                   // ADSR 1: short release, moves nothing
+        engine.RouteAdsr(0, 0, 1, 0f);
+        engine.SetAdsr(0, 1, 0, 0, 1, 0.2f);                    // ADSR 2: the volume, long release
+        engine.RouteAdsr(0, 1, 1, 1f);
+        Tone(engine, 0, 4, 440);
+        Render(engine, 0.01);
+        engine.NoteOff(0);
+        engine.Update();
+        Render(engine, 0.05);                                   // ADSR 1 has ended
+        Assert.Equal(4, engine.GetChannelState(0));             // ADSR 2 still releases
+        Assert.True(Rms(Render(engine, 0.01)) > 0.01);           // and it is heard
+        Render(engine, 0.2);
+        Assert.Equal(0, engine.GetChannelState(0));
+    }
+
+    [Fact]
     public void AReleaseIsNeverInstant()
     {
         AudioEngine engine = Engine();
