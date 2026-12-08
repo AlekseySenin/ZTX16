@@ -56,9 +56,18 @@ Get-ChildItem (Join-Path $root "samples") -Directory | ForEach-Object {
 $core = Join-Path $out "core"
 if (Test-Path $core) { Remove-Item -Recurse -Force $core }
 
-# Linux: a README with install steps, and one .tar.gz of the folder to copy over.
+# Linux: a README with install steps, the installer and its icon, a version line, and one .tar.gz of the folder.
 if ($Runtime -like "linux-*") {
-    Copy-Item (Join-Path $PSScriptRoot "linux/README.txt") $out
+    foreach ($file in "README.txt", "install-ztx16.sh", "ztx16.png") {
+        Copy-Item (Join-Path $PSScriptRoot "linux/$file") $out
+    }
+
+    # The installer compares this line with the one it has, to know whether there is a newer build.
+    $commit = (& git -C $root rev-parse --short HEAD 2>$null)
+    if (-not $commit) { $commit = "local" }
+    $version = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm") + " UTC, commit " + $commit
+    [IO.File]::WriteAllText((Join-Path $out "version.txt"), $version + "`n")
+
     $archive = "$out.tar.gz"
     if (Test-Path $archive) { Remove-Item -Force $archive }
     # Windows's own tar (bsdtar): Git's tar takes "C:" in a path for a remote host.

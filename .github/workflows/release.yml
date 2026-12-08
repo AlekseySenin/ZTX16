@@ -1,0 +1,58 @@
+# Builds ZTX16 on every push to main or editors and publishes the builds as the release "latest-build".
+# The Linux installer (tools/linux/install-ztx16.sh) downloads from that release.
+name: Build and publish
+
+on:
+  push:
+    branches: [ main, editors ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# A newer push replaces a build that is still running.
+concurrency:
+  group: latest-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # SDK 11 builds; runtime 10 runs the tests (they target net10.0).
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Test
+        run: dotnet test tests/ZTX16.Tests --nologo
+
+      - name: Build for Windows
+        run: powershell -ExecutionPolicy Bypass -File tools/publish.ps1
+
+      - name: Build for Linux
+        run: powershell -ExecutionPolicy Bypass -File tools/publish.ps1 -Runtime linux-x64
+
+      - name: Pack the Windows build
+        shell: pwsh
+        run: Compress-Archive -Path dist/ZTX16 -DestinationPath dist/ZTX16-win-x64.zip
+
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(head -n 1 dist/ZTX16-linux-x64/version.txt)
+          gh release delete latest-build --yes --cleanup-tag || true
+          gh release create latest-build \
+            dist/ZTX16-linux-x64.tar.gz \
+            dist/ZTX16-win-x64.zip \
+            dist/ZTX16-linux-x64/version.txt \
+            tools/linux/install-ztx16.sh \
+            --target "$GITHUB_SHA" \
+            --title "Остання збірка ($version)" \
+            --notes "Збірка з гілки ${GITHUB_REF_NAME}: $version. Linux: завантажте install-ztx16.sh і запустіть його (див. README.txt в архіві). Windows: ZTX16-win-x64.zip."

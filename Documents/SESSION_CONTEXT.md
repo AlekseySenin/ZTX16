@@ -43,10 +43,25 @@ Sound editor (F5, `apps/Sound/code`), tabs SONG, LOOP, SEQ, SOUND, MIXER, SAMPLE
 
 Host:
 - Ctrl+F1 shows or hides a ticks-per-second counter in the top left corner (`SdlHost.cs`).
-- Linux build: `tools/publish.ps1 -Runtime linux-x64`. It also copies `tools/linux/README.txt` (install steps for
-  Raspberry Pi Desktop, in Ukrainian) and packs `dist/ZTX16-linux-x64.tar.gz`. Not tested on real Linux yet.
-  The user's netbook is a Samsung N143 Plus with Raspberry Pi Desktop; that system is probably 32-bit, and .NET has
-  no 32-bit Linux, so the user must check `uname -m` (needs `x86_64`).
+- Linux build: `tools/publish.ps1 -Runtime linux-x64`. The folder also gets `README.txt` (in Ukrainian), the
+  installer `install-ztx16.sh`, the icon `ztx16.png` and `version.txt` (build time and commit). It is packed into
+  `dist/ZTX16-linux-x64.tar.gz`. Not tested on real Linux yet.
+- The user's netbook (Samsung N143 Plus) runs 32-bit Linux. .NET has no 32-bit Linux, so ZTX16 cannot run there;
+  the advice given: install a 64-bit Linux (the Atom CPU supports it), e.g. Debian 12 with LXDE.
+
+Screen (2026-12-08): the default screen is 384×256 for the whole machine. The system apps have no `screen` in
+their config, so they use it too, and every app was laid out for the new width (Console 48 columns; Help and the
+code editor use `Width`/`Height` constants; the graphics editor's work area is 279 wide; the sound editor uses
+`W = 384` in `App.cs`).
+
+Releases and the Linux installer (2026-12-08):
+- `.github/workflows/release.yml` builds on every push to `main` or `editors` (on a Windows runner: tests, then
+  `publish.ps1` for Windows and Linux) and replaces the GitHub release `latest-build` with the new files:
+  `ZTX16-linux-x64.tar.gz`, `ZTX16-win-x64.zip`, `version.txt`, `install-ztx16.sh`.
+- `tools/linux/install-ztx16.sh` downloads from that release, installs into `~/.local/share/ztx16-app`, adds
+  "ZTX16" and "Оновити ZTX16" to the menu and the desktop, and downloads only when `version.txt` differs.
+  `--remove` uninstalls. `ZTX16_BASE` (an env var) points it at another place, for testing.
+- One-command install: `curl -fsSL https://github.com/AlekseySenin/ZTX16/releases/download/latest-build/install-ztx16.sh | bash`.
 
 ## Open points
 
