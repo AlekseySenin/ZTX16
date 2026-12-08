@@ -71,9 +71,14 @@ internal static unsafe partial class HostShell
     public static void Error(string message)
     {
         WriteLog(message);
+        if (HasConsole || !OperatingSystem.IsWindows())
+        {
+            // On Linux also without a terminal: the "ztx16" command writes this output to ~/ztx16-log.txt.
+            Console.Error.WriteLine($"ZTX16: {message}");
+        }
+
         if (HasConsole)
         {
-            Console.Error.WriteLine($"ZTX16: {message}");
             return;
         }
 

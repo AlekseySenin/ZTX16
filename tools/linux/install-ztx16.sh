@@ -14,6 +14,8 @@ TAG="latest-build"
 BASE="${ZTX16_BASE:-https://github.com/$REPO/releases/download/$TAG}"   # ZTX16_BASE: another place, for testing
 APP_DIR="$HOME/.local/share/ztx16-app"
 MENU_DIR="$HOME/.local/share/applications"
+BIN_DIR="$HOME/.local/bin"                 # the "ztx16" command
+LOG_FILE="$HOME/ztx16-log.txt"             # what ZTX16 printed the last time it started
 
 say() { printf '%s\n' "$*"; }
 
@@ -55,12 +57,15 @@ if [ "${1:-}" = "--remove" ]; then
     desk=$(desktop_dir)
     rm -rf "$APP_DIR"
     rm -f "$MENU_DIR/ztx16.desktop" "$MENU_DIR/ztx16-update.desktop" "$desk/ztx16.desktop" "$desk/ztx16-update.desktop"
+    rm -f "$BIN_DIR/ztx16" "$LOG_FILE"
     say "ZTX16 видалено. Ваші проєкти залишилися на місці."
     finish 0
 fi
 
-say "=== Встановлення ZTX16 ==="
-say ""
+if [ "${ZTX16_RERUN:-}" != "1" ]; then
+    say "=== Встановлення ZTX16 ==="
+    say ""
+fi
 
 # 1. ZTX16 runs only on 64-bit Linux: .NET has no 32-bit Linux version.
 arch=$(uname -m)
@@ -69,6 +74,10 @@ if [ "$arch" != "x86_64" ]; then
 Якщо процесор 64-бітний (команда «grep -o -w lm /proc/cpuinfo» виводить «lm»),
 поставте 64-бітний Linux, наприклад Debian 12 з LXDE."
 fi
+
+# Steps 2-5 download the newest build. After an update the new installer runs again (ZTX16_RERUN=1) only to
+# set up the menu and the command its own way, so it skips them.
+if [ "${ZTX16_RERUN:-}" != "1" ]; then
 
 # 2. A download tool: curl or wget.
 if command -v curl > /dev/null 2>&1; then
@@ -115,7 +124,25 @@ else
     else
         say "Встановлено: $new"
     fi
+
+    # The rest (menu, command) is done by the installer that came with the new build.
+    if [ -f "$APP_DIR/install-ztx16.sh" ]; then
+        ZTX16_RERUN=1 ZTX16_INSTALLER_COPY= exec bash "$APP_DIR/install-ztx16.sh"
+    fi
 fi
+
+fi   # ZTX16_RERUN
+
+# The "ztx16" command: starts ZTX16 and writes everything it prints to ~/ztx16-log.txt (from the menu too),
+# so an error can be read by opening that file.
+mkdir -p "$BIN_DIR"
+cat > "$BIN_DIR/ztx16" << EOF
+#!/bin/sh
+cd "$APP_DIR" || exit 1
+echo "ZTX16 \$(cat "$APP_DIR/version.txt"), started \$(date)" > "$LOG_FILE"
+"$APP_DIR/ZTX16" "\$@" 2>&1 | tee -a "$LOG_FILE"
+EOF
+chmod +x "$BIN_DIR/ztx16"
 
 # 6. The app menu and the desktop: ZTX16 and its updater.
 mkdir -p "$MENU_DIR"
@@ -124,7 +151,7 @@ cat > "$MENU_DIR/ztx16.desktop" << EOF
 Type=Application
 Name=ZTX16
 Comment=Фантастичний комп'ютер ZTX16
-Exec="$APP_DIR/ZTX16"
+Exec="$BIN_DIR/ztx16"
 Path=$APP_DIR
 Icon=$APP_DIR/ztx16.png
 Terminal=false
@@ -162,4 +189,9 @@ fi
 say ""
 say "Готово! ZTX16 є в меню програм і на робочому столі."
 say "Щоб оновити ZTX16 пізніше, запустіть «Оновити ZTX16»."
+say ""
+say "У терміналі ZTX16 запускає команда:  ztx16"
+say "(якщо вона ще «not found», вийдіть із системи й увійдіть знову)."
+say "Усе, що програма пише при запуску, зберігається у файлі ztx16-log.txt"
+say "у вашій домашній папці: його можна відкрити подвійним кліком."
 finish 0
