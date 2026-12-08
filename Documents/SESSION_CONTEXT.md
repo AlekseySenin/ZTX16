@@ -4,7 +4,7 @@ Last updated: 2026-12-05. Branch: `editors`. Main branch: `main`.
 
 ## What ZTX16 is
 
-A fantasy computer: a 256×256 screen, 8 audio channels, a typed-stack VM that runs cartridges compiled from C# with
+A fantasy computer: a 384×256 screen (by default), 8 audio channels, a typed-stack VM that runs cartridges compiled from C# with
 Roslyn. .NET 10, SDL3 (only in `src/ZTX16.Host`). The environment has system apps, each one a cartridge in `apps/`:
 Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F5). Design documents are in
 `Documents/` (00…19); `Documents/IMPLEMENTATION_NOTES.md` says how things are actually built.

@@ -1,14 +1,17 @@
 namespace ZTX16.Platform.Graphics;
 
 /// <summary>
-/// The ZTX16 graphics hardware: a logical display of the cartridge's screen size (256×256 by default; 64..512
+/// The ZTX16 graphics hardware: a logical display of the cartridge's screen size (384×256 by default; 64..512
 /// per side in steps of 8), a global 32-entry palette,
 /// eight Graphics Layers and eight Display Layers mapped 1:1 onto them.
 /// </summary>
 public sealed class GraphicsSystem
 {
-    /// <summary>Default screen width and height in pixels.</summary>
-    public const int DefaultScreenSize = 256;
+    /// <summary>Default screen width in pixels.</summary>
+    public const int DefaultScreenWidth = 384;
+
+    /// <summary>Default screen height in pixels.</summary>
+    public const int DefaultScreenHeight = 256;
 
     /// <summary>Smallest screen side in pixels.</summary>
     public const int MinScreenSize = 64;
@@ -36,7 +39,7 @@ public sealed class GraphicsSystem
     private readonly GraphicsLayer[] _layers = new GraphicsLayer[LayerCount];
     private readonly DisplayLayer[] _displayLayers = new DisplayLayer[LayerCount];
 
-    internal GraphicsSystem(int screenWidth = DefaultScreenSize, int screenHeight = DefaultScreenSize)
+    internal GraphicsSystem(int screenWidth = DefaultScreenWidth, int screenHeight = DefaultScreenHeight)
     {
         if (!IsValidScreenSize(screenWidth, screenHeight))
         {

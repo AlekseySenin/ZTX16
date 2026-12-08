@@ -4,7 +4,7 @@
 
 All built-in editors are ZTX16 applications running inside the ZTX16 environment.
 
-They use the same 256×256 display, pixel-perfect Graphics, Input, Font/Text and resource models as other ZTX16 applications.
+They use the same 384×256 display, pixel-perfect Graphics, Input, Font/Text and resource models as other ZTX16 applications.
 
 Editors work on real ZTX16 resources. They must not introduce incompatible editor-only resource representations.
 
@@ -166,4 +166,4 @@ The built-in editors are reference tools, not mandatory runtime dependencies.
 
 This document intentionally does not prescribe exact windows, panels, button placement, pixel dimensions or visual layouts.
 
-Cloud Code should implement practical UX consistent with the conceptual tool boundaries and 256×256 constraint.
+Cloud Code should implement practical UX consistent with the conceptual tool boundaries and the 384×256 screen.

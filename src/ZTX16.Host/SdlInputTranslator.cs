@@ -12,7 +12,7 @@ namespace ZTX16.Host;
 /// </summary>
 internal sealed unsafe class SdlInputTranslator : IDisposable
 {
-    private int _displayHeight = GraphicsSystem.DefaultScreenSize;
+    private int _displayHeight = GraphicsSystem.DefaultScreenHeight;
 
     private InputSystem _input;
     private readonly SDL_JoystickID[] _slotOwners = new SDL_JoystickID[InputSystem.GamepadSlotCount];

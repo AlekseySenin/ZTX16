@@ -20,12 +20,12 @@ namespace ZTX16.Host;
 /// </remarks>
 internal sealed unsafe class SdlHost : IDisposable
 {
-    private int _width = GraphicsSystem.DefaultScreenSize;
-    private int _height = GraphicsSystem.DefaultScreenSize;
+    private int _width = GraphicsSystem.DefaultScreenWidth;
+    private int _height = GraphicsSystem.DefaultScreenHeight;
     private const int AudioSampleRate = 48000;
 
-    private byte[] _frame = new byte[GraphicsSystem.DefaultScreenSize * GraphicsSystem.DefaultScreenSize];
-    private uint[] _argb = new uint[GraphicsSystem.DefaultScreenSize * GraphicsSystem.DefaultScreenSize];
+    private byte[] _frame = new byte[GraphicsSystem.DefaultScreenWidth * GraphicsSystem.DefaultScreenHeight];
+    private uint[] _argb = new uint[GraphicsSystem.DefaultScreenWidth * GraphicsSystem.DefaultScreenHeight];
 
     private SDL_Window* _window;
 
@@ -166,7 +166,7 @@ internal sealed unsafe class SdlHost : IDisposable
 
     /// <summary>Runs <paramref name="program"/> until it exits or the window closes. Returns the process exit code.</summary>
     public int Run(IRuntimeProgram program, ResourceStore? resources = null, ZTX16.Platform.Storage.StorageSystem? storage = null,
-        int screenWidth = GraphicsSystem.DefaultScreenSize, int screenHeight = GraphicsSystem.DefaultScreenSize)
+        int screenWidth = GraphicsSystem.DefaultScreenWidth, int screenHeight = GraphicsSystem.DefaultScreenHeight)
     {
         UseScreen(screenWidth, screenHeight);
         CreateWindowAndRenderer();

@@ -66,7 +66,7 @@ SDL3 device names, event structures and platform-specific identifiers must not b
 
 ## 6. Display and scaling
 
-ZTX16 has a logical display resolution of 256×256 pixels.
+ZTX16 has a logical display resolution chosen per cartridge, 384×256 pixels by default.
 
 The host may display the logical output in:
 
@@ -75,13 +75,13 @@ The host may display the logical output in:
 
 MVP scaling is integer pixel scaling, for example:
 
-- 1× = 256×256;
+- 1× = 384×256 (the default screen);
 - 2× = 512×512;
 - 3× = 768×768.
 
 Non-integer scaling is not required for the MVP because it conflicts with the pixel-perfect rendering model.
 
-When the selected host display is not an exact integer multiple of 256×256, unused space may remain as borders around the logical display.
+When the selected host display is not an exact integer multiple of the screen size, unused space may remain as borders around the logical display.
 
 ## 7. Host/backend boundary
 

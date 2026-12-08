@@ -125,8 +125,8 @@ When replacing an obsolete concept, remove or clearly archive the old implementa
 - No catch-up.
 - Lower-left coordinate origin everywhere.
 - Integer runtime coordinates; default Pivot is lower-left.
-- Eight physical Graphics Layers are raster buffers sized in 256×256 screens.
-- Eight Display Layers show 256×256 windows of their Graphics Layers.
+- Eight physical Graphics Layers are raster buffers sized in whole screens.
+- Eight Display Layers show screen-sized windows of their Graphics Layers.
 - Logical Level Layers are independent and unlimited by physical layer count.
 - Collision has no static Collision Map and no Group/Mask model.
 - Input has no Player abstraction.

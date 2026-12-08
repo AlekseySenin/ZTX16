@@ -27,7 +27,7 @@ public class SoundEditorTests
         return env;
     }
 
-    private static void Tab(EnvironmentDriver env, int tab) => env.Click((tab * 256 / 6) + 5, 238);
+    private static void Tab(EnvironmentDriver env, int tab) => env.Click((tab * 384 / 6) + 5, 238);
 
     private static void Save(EnvironmentDriver env) => env.Press(Key.S, ctrl: true);
 
@@ -162,7 +162,7 @@ public class SoundEditorTests
         using EnvironmentDriver env = Start();
         Tab(env, TabSong);
         env.Click(14, 211 - (4 * 18) + 13);                 // channel 3's name: record into it
-        env.Click(46 + 51 + 10, 48 - 11 + 4);               // the sounds below: the sixth one, lead
+        env.Click(46 + (5 * 55) + 10, 48 + 4);              // the sounds below: the sixth one, lead
         env.Click(10, 226);                                 // play
         Key_(env, Key.Q, true);                             // C5
         env.Tick(30);
@@ -228,8 +228,8 @@ public class SoundEditorTests
         using EnvironmentDriver env = Start();
         env.Click(10, 82);                                  // SINE
         env.Click(16, 216);                                 // the MAIN page: ADSR 1
-        env.Drag(60, 160, 97, 160);                         // SUSTAIN to the top
-        env.Click(90, 204);                                 // ADSR 2
+        env.Drag(60, 160, 165, 160);                        // SUSTAIN to the top
+        env.Click(140, 204);                                // ADSR 2
         env.Click(200, 163, MouseButton.Right);             // its CUTOFF slider: type a number
         env.Text("6");
         env.Press(Key.Enter);
@@ -251,7 +251,7 @@ public class SoundEditorTests
         env.Click(60, 181, MouseButton.Right);              // ADSR 1 ATTACK
         env.Text("0.25");
         env.Press(Key.Enter);
-        env.Click(150, 204);                                // LFO 1
+        env.Click(240, 204);                                // LFO 1
         env.Click(200, 181, MouseButton.Right);             // its PITCH slider
         env.Text("30");                                     // more than an octave: kept at 12
         env.Press(Key.Enter);
@@ -270,9 +270,9 @@ public class SoundEditorTests
     {
         using EnvironmentDriver env = Start();
         env.Click(47, 216);                                 // the FX page
-        env.Click(40 + 53 + 10, 204);                       // HIGH PASS
-        env.Click(52 + 50 + 10, 108 + 44);                  // effect 1: DELAY
-        env.Click(52 + 100 + 10, 56 + 44);                  // effect 2: REVERB
+        env.Click(40 + 85 + 10, 204);                       // HIGH PASS
+        env.Click(52 + 82 + 10, 108 + 44);                  // effect 1: DELAY
+        env.Click(52 + 164 + 10, 56 + 44);                  // effect 2: REVERB
         Save(env);
         InstrumentDefinition arp = Instrument(env, "arp");
         Assert.Equal(1, arp.Filter.Mode);
@@ -285,11 +285,11 @@ public class SoundEditorTests
     {
         using EnvironmentDriver env = Start();
         Tab(env, TabMixer);
-        env.Click(1 + 9 + 6, 160 + 24);                     // channel 0's fader near its middle
-        env.Click(1 + 16 + 6, 144);                         // channel 0 through the global filter
-        env.Drag(1 + 6 + 2, 131, 1 + 28, 131);              // channel 0 sends all of it to effect 1
-        env.Click(3 + 62 + 10, 85);                         // global filter: BAND PASS
-        env.Click(131 + 31 + 10, 84);                       // global effect 1: DELAY
+        env.Click(1 + 17 + 6, 160 + 24);                    // channel 0's fader near its middle
+        env.Click(1 + 25 + 6, 144);                         // channel 0 through the global filter
+        env.Drag(1 + 7 + 2, 131, 1 + 46, 131);              // channel 0 sends all of it to effect 1
+        env.Click(3 + 92 + 10, 85);                         // global filter: BAND PASS
+        env.Click(195 + 46 + 10, 84);                       // global effect 1: DELAY
         Save(env);
         MixerSetting mixer = Song(env).Mixer;
         Assert.InRange(mixer.Channels[0].Volume, 0.4f, 0.6f);
@@ -305,7 +305,7 @@ public class SoundEditorTests
     {
         using EnvironmentDriver env = Start();
         env.Click(100, 97);                                 // WAVETABLE: takes hum
-        env.Drag(5, 74, 60, 74);                            // draw near the top
+        env.Drag(5, 74, 100, 74);                           // draw near the top
         Key_(env, Key.Q, true);
         Assert.True(Loudness(env) > 1);
         Save(env);
@@ -340,7 +340,7 @@ public class SoundEditorTests
         using EnvironmentDriver env = Start();
         env.Click(9, 250);                                  // NEW
         env.Click(30, 198);                                 // PRESET LOOP
-        env.Click(100, 192 - 50 + 4);                       // the sixth: arpeggio (with the sound pluck)
+        env.Click(192, 192 - 50 + 4);                       // the sixth: arpeggio (with the sound pluck)
         Save(env);
         SequenceDefinition loop = SequenceFormat.ParseJson(Text(env, "sequences/arpeggio.sequence"), "arpeggio");
         Assert.Equal("pluck", loop.Instrument);
@@ -355,7 +355,7 @@ public class SoundEditorTests
         using EnvironmentDriver env = Start();
         env.Click(9, 250);                                  // NEW
         env.Click(30, 198);                                 // PRESET LOOP
-        env.Click(100, 196);                                // the first: drum beat
+        env.Click(192, 196);                                // the first: drum beat
         Save(env);
         SequenceDefinition beat = SequenceFormat.ParseJson(Text(env, "sequences/drum_beat.sequence"), "drum_beat");
         Assert.Equal("kick", beat.Instrument);
@@ -379,8 +379,8 @@ public class SoundEditorTests
         env.Click(70, 226);                                 // NEW: a pattern with the drum kit
         env.Press(Key.Enter);                               // beat00
         env.Click(91, 186);                                 // kick, step 1
-        env.Click(131, 166);                                // snare, step 5
-        env.Click(131, 146);                                // hihat, step 5: replaces the snare
+        env.Click(87 + (4 * 18) + 4, 166);                  // snare, step 5
+        env.Click(87 + (4 * 18) + 4, 146);                  // hihat, step 5: replaces the snare
         Key_(env, Key.X, true);                             // the snare track sounds
         Assert.True(Loudness(env, 6) > 1);
         Key_(env, Key.X, false);
@@ -426,7 +426,7 @@ public class SoundEditorTests
         Tab(env, TabSong);
         env.Drag(29 + 8, 215, 29 + 24, 215);                // the bar numbers 1-2: a part to repeat
         env.Click(14, 211 - (6 * 18) + 13);                 // record into channel 5
-        env.Click(46 + 51 + 10, 48 - 11 + 4);               // the sound lead
+        env.Click(46 + (5 * 55) + 10, 48 + 4);              // the sound lead
         env.Click(10, 226);                                 // play from the part's start
         Key_(env, Key.Q, true);                             // C5 in the first pass
         env.Tick(4);
@@ -471,10 +471,10 @@ public class SoundEditorTests
         using EnvironmentDriver env = Start();
         Tab(env, TabSample);
         env.Click(130, 226);                                // READY
-        env.Click(100, 196);                                // kick
-        env.Click(120, 102);                                // REVERSE
-        env.Drag(3 + 125, 160, 3 + 249, 160);               // select the second half
-        env.Click(84, 102);                                 // DELETE it
+        env.Click(192, 196);                                // kick
+        env.Click(2 + (3 * 54) + 10, 102);                  // REVERSE
+        env.Drag(3 + 189, 160, 3 + 377, 160);               // select the second half
+        env.Click(2 + (2 * 54) + 10, 102);                  // DELETE it
         env.Click(60, 74);                                  // SAVE AS
         env.Press(Key.Enter);
         Save(env);

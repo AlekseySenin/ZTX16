@@ -4,13 +4,13 @@
 
 The following are conceptually closed for the initial implementation:
 
-- logical graphics resolution per cartridge: 256×256 by default, 64..512 per side in steps of 8;
+- logical graphics resolution per cartridge: 384×256 by default, 64..512 per side in steps of 8;
 - pixel-perfect graphics;
 - lower-left coordinate origin;
 - 512-color global color space / 32-entry palettes;
 - eight physical graphics layers;
 - raster-buffer physical layers with no persistent Tilemap binding;
-- Graphics Layer sizes in whole 256×256 screen units;
+- Graphics Layer sizes in whole screen units;
 - eight Display Layers mapped 1:1 onto Graphics Layers;
 - integer runtime coordinates, default lower-left Pivot;
 - 4×4 Tiles and 64×64-Tile Tilemaps;

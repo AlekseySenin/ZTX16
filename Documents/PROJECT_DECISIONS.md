@@ -25,17 +25,17 @@ This file records architectural decisions explicitly approved during design disc
 
 ## Graphics
 
-- Logical display is 256×256.
+- Logical display is chosen per cartridge; 384×256 by default (decided 2026-12-08; it was 256×256).
 - Eight Graphics Layers.
 - Eight Display Layers, fixed 1:1 mapping to Graphics Layers.
 - Graphics Layer is a large persistent raster buffer.
-- Graphics Layer dimensions are whole multiples of 256×256.
+- Graphics Layer dimensions are whole multiples of the screen size.
 - Resizing/recreating a Graphics Layer produces a new cleared buffer.
 - Multiple Level Layers can be rasterized sequentially into one Graphics Layer.
 - Rasterization supports an offset and clips to Graphics Layer bounds.
 - Oversized source Level Layer produces a warning and is clipped.
 - Level Layer dimensions are multiples of 256×256 and are authored in Level Editor.
-- Display Layer exposes a 256×256 region of its corresponding Graphics Layer.
+- Display Layer exposes a screen-sized region of its corresponding Graphics Layer.
 
 ## Host
 

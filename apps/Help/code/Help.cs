@@ -14,13 +14,13 @@ public sealed class Help : ICartridge
 {
     private const int Layer = 0;
     private const string Font = "small";
-    private const int Screen = 256;
+    private const int Width = 384, Height = 256;
     private const int CharWidth = 4;
     private const int LineHeight = 7;
     private const int TopBar = 11;
-    private const int ListWidth = 76;
+    private const int ListWidth = 100;
     private const int PaneX = ListWidth + 3;
-    private const int PaneColumns = (Screen - PaneX - 2) / CharWidth;
+    private const int PaneColumns = (Width - PaneX - 2) / CharWidth;
 
     // Colours of the default palette.
     private const int Back = 31, Bar = 26, Ink = 4, Dim = 3, Title = 15, Accent = 11, Type = 17, Select = 18, Search = 5;
@@ -120,7 +120,7 @@ public sealed class Help : ICartridge
             BuildPane();
         }
 
-        int paneRows = (Screen - TopBar - 4) / LineHeight;
+        int paneRows = (Height - TopBar - 4) / LineHeight;
         if (Input.WasKeyTyped(Key.PageDown)) _paneScroll += paneRows - 2;
         if (Input.WasKeyTyped(Key.PageUp)) _paneScroll -= paneRows - 2;
         if (Input.WasKeyPressed(Key.Home)) _paneScroll = 0;
@@ -139,9 +139,9 @@ public sealed class Help : ICartridge
             }
         }
 
-        if (Input.WasMouseButtonPressed(MouseButton.Left) && mx < ListWidth && my < Screen - TopBar)
+        if (Input.WasMouseButtonPressed(MouseButton.Left) && mx < ListWidth && my < Height - TopBar)
         {
-            int row = (Screen - TopBar - 2 - my) / LineHeight;
+            int row = (Height - TopBar - 2 - my) / LineHeight;
             int index = _listScroll + row;
             if (row >= 0 && index < _visible.Count)
             {
@@ -150,7 +150,7 @@ public sealed class Help : ICartridge
             }
         }
 
-        int listRows = (Screen - TopBar - 4) / LineHeight;
+        int listRows = (Height - TopBar - 4) / LineHeight;
         _listScroll = Clamp(_listScroll, 0, Max(0, _visible.Count - listRows));
         if (_selected < _listScroll) _listScroll = _selected;
         if (_selected >= _listScroll + listRows) _listScroll = _selected - listRows + 1;
@@ -295,17 +295,17 @@ public sealed class Help : ICartridge
     public void Render()
     {
         Graphics.Clear(Layer);
-        Graphics.FillRect(Layer, 0, 0, Screen, Screen, Back);
+        Graphics.FillRect(Layer, 0, 0, Width, Height, Back);
 
         // Top bar: title and search.
-        Graphics.FillRect(Layer, 0, Screen - TopBar, Screen, TopBar, Bar);
-        Text.Draw(Layer, "ZTX16 API REFERENCE", 3, Screen - TopBar + 2, Title, Font);
+        Graphics.FillRect(Layer, 0, Height - TopBar, Width, TopBar, Bar);
+        Text.Draw(Layer, "ZTX16 API REFERENCE", 3, Height - TopBar + 2, Title, Font);
         string search = _query.Length > 0 ? "search: " + _query : "type to search";
-        Text.Draw(Layer, search, Screen - (search.Length * CharWidth) - 4, Screen - TopBar + 2, _query.Length > 0 ? Search : Dim, Font);
+        Text.Draw(Layer, search, Width - (search.Length * CharWidth) - 4, Height - TopBar + 2, _query.Length > 0 ? Search : Dim, Font);
 
         // Type list.
-        Graphics.FillRect(Layer, ListWidth, 0, 1, Screen - TopBar, Bar);
-        int listRows = (Screen - TopBar - 4) / LineHeight;
+        Graphics.FillRect(Layer, ListWidth, 0, 1, Height - TopBar, Bar);
+        int listRows = (Height - TopBar - 4) / LineHeight;
         for (int r = 0; r < listRows; r++)
         {
             int index = _listScroll + r;
@@ -314,7 +314,7 @@ public sealed class Help : ICartridge
                 break;
             }
 
-            int y = Screen - TopBar - 2 - ((r + 1) * LineHeight);
+            int y = Height - TopBar - 2 - ((r + 1) * LineHeight);
             if (index == _selected)
             {
                 Graphics.FillRect(Layer, 0, y, ListWidth, LineHeight, Select);
@@ -330,7 +330,7 @@ public sealed class Help : ICartridge
         }
 
         // The selected type.
-        int paneRows = (Screen - TopBar - 4) / LineHeight;
+        int paneRows = (Height - TopBar - 4) / LineHeight;
         for (int r = 0; r < paneRows; r++)
         {
             int index = _paneScroll + r;
@@ -339,17 +339,17 @@ public sealed class Help : ICartridge
                 break;
             }
 
-            int y = Screen - TopBar - 2 - ((r + 1) * LineHeight);
+            int y = Height - TopBar - 2 - ((r + 1) * LineHeight);
             Text.Draw(Layer, _paneLines[index], PaneX, y + 1, _paneColors[index], Font);
         }
 
         // Scroll position of the pane.
         if (_paneLines.Count > paneRows)
         {
-            int track = Screen - TopBar - 4;
+            int track = Height - TopBar - 4;
             int thumb = Max(6, track * paneRows / _paneLines.Count);
             int position = (track - thumb) * _paneScroll / Max(1, _paneLines.Count - paneRows);
-            Graphics.FillRect(Layer, Screen - 2, Screen - TopBar - 2 - position - thumb, 2, thumb, Bar);
+            Graphics.FillRect(Layer, Width - 2, Height - TopBar - 2 - position - thumb, 2, thumb, Bar);
         }
     }
 

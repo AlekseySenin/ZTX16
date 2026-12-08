@@ -20,7 +20,7 @@ The goal is to distinguish architectural decisions already approved from impleme
 
 ### Display
 
-- Logical display: 256×256 pixels.
+- Logical display: 384×256 pixels by default (chosen per cartridge).
 - Pixel-perfect rendering.
 - Integer display scaling in MVP.
 - Windowed and fullscreen modes.
@@ -57,15 +57,15 @@ The goal is to distinguish architectural decisions already approved from impleme
 
 - Eight Graphics Layers.
 - Eight Display Layers, fixed 1:1 mapping to Graphics Layers.
-- Graphics Layer is a persistent raster buffer and may be larger than 256×256.
-- Graphics Layer dimensions are expressed as whole 256×256 screen units.
+- Graphics Layer is a persistent raster buffer and may be larger than the screen.
+- Graphics Layer dimensions are expressed as whole screen units.
 - Changing a Graphics Layer size creates a new cleared buffer.
 - A Graphics Layer can receive rasterization from multiple Level Layers sequentially.
 - Rasterization may use an offset.
 - Rasterization is clipped to the Graphics Layer bounds.
 - If a source Level Layer exceeds the target Graphics Layer, the excess is clipped and a warning is produced.
 - Level Layer dimensions are set in the Level Editor and are multiples of 256×256.
-- Display Layer takes a 256×256 region from its corresponding Graphics Layer.
+- Display Layer takes a screen-sized region from its corresponding Graphics Layer.
 
 ## Explicitly deferred
 
@@ -89,7 +89,7 @@ The following must not be invented prematurely:
 ## Recommended implementation order
 
 1. Host shell and SDL3 integration.
-2. 256×256 display and integer scaling.
+2. 384×256 display (by default) and integer scaling.
 3. Basic Graphics runtime and layer presentation.
 4. Audio device backend and minimal audio output.
 5. Input backend and platform Input Model.

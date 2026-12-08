@@ -221,8 +221,11 @@ public static class ResourceTypes
 /// <summary>The cartridge's screen size in pixels.</summary>
 public sealed class ScreenConfig
 {
-    /// <summary>The default side in pixels.</summary>
-    public const int Default = 256;
+    /// <summary>The default width in pixels.</summary>
+    public const int DefaultWidth = 384;
+
+    /// <summary>The default height in pixels.</summary>
+    public const int DefaultHeight = 256;
 
     /// <summary>Smallest side in pixels.</summary>
     public const int Min = 64;
@@ -234,10 +237,10 @@ public sealed class ScreenConfig
     public const int Step = 8;
 
     /// <summary>Width in pixels.</summary>
-    public int Width { get; set; } = Default;
+    public int Width { get; set; } = DefaultWidth;
 
     /// <summary>Height in pixels.</summary>
-    public int Height { get; set; } = Default;
+    public int Height { get; set; } = DefaultHeight;
 
     /// <summary>True if <paramref name="width"/>×<paramref name="height"/> is a supported screen size.</summary>
     public static bool IsValid(int width, int height) => IsValidSide(width) && IsValidSide(height);

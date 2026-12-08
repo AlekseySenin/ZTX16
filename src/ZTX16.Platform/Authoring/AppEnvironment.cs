@@ -59,7 +59,7 @@ public sealed class MemoryClipboard : IClipboard
 /// <param name="ScreenWidth">Screen width in pixels (the cartridge config's screen size).</param>
 /// <param name="ScreenHeight">Screen height in pixels.</param>
 public sealed record LoadedProgram(IRuntimeProgram Program, ResourceStore Resources, string Title, StorageSystem Storage,
-    int ScreenWidth = ZTX16.Platform.Graphics.GraphicsSystem.DefaultScreenSize, int ScreenHeight = ZTX16.Platform.Graphics.GraphicsSystem.DefaultScreenSize);
+    int ScreenWidth = ZTX16.Platform.Graphics.GraphicsSystem.DefaultScreenWidth, int ScreenHeight = ZTX16.Platform.Graphics.GraphicsSystem.DefaultScreenHeight);
 
 /// <summary>One running application of the environment.</summary>
 public sealed class AppSession

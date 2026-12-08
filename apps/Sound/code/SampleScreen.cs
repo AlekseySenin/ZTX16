@@ -13,6 +13,7 @@ namespace ZTX16Sound;
 public sealed partial class App
 {
     private const int SampleY = 120, SampleHeight = 86;
+    private const int ToolStep = (W - 4) / 7;     // the 7 tool buttons share the width
 
     private static readonly string[] ToolNames = { "SLICE", "CROP", "DELETE", "REVERSE", "NORMAL", "FADE IN", "FADE OUT" };
 
@@ -29,7 +30,7 @@ public sealed partial class App
 
     private void SampleScreen()
     {
-        _ui.Rect(0, 34, 256, 186, 13);
+        _ui.Rect(0, 34, W, 186, 13);
         if (_ui.Button(1, 222, 8, "<", false, "PREVIOUS SAMPLE OF THE PROJECT")) StepSample(-1);
         _ui.Rect(10, 222, 76, 9, Ui.Dark);
         _ui.Label(_editName.Length > 0 ? _editName : _edit.Data.Length > 0 ? "(NEW)" : "(NONE)", 12, 223, Ui.Accent, 73);
@@ -50,28 +51,28 @@ public sealed partial class App
         if (_ui.Button(156, 222, 36, "IMPORT", false, "PUT ANOTHER SAMPLE IN AT THE START OF THE SELECTION (OR AT THE END)")) OpenChooser(KindInsert);
 
         // Level meter while recording.
-        _ui.Rect(196, 223, 58, 7, Ui.Back);
-        _ui.Rect(196, 223, (int)(Util.ClampF(_micLevel, 0f, 1f) * 58f), 7, _micLevel > 0.9f ? 7 : Ui.Green);
+        _ui.Rect(196, 223, W - 198, 7, Ui.Back);
+        _ui.Rect(196, 223, (int)(Util.ClampF(_micLevel, 0f, 1f) * (W - 198)), 7, _micLevel > 0.9f ? 7 : Ui.Green);
 
         SampleWave();
         SampleTools();
-        Piano(1, 1, 252, 30);
+        Piano(1, 1, W - 4, 30);
     }
 
     private void SampleWave()
     {
-        _ui.Rect(2, SampleY, 252, SampleHeight, Ui.Back);
+        _ui.Rect(2, SampleY, WaveWidth + 2, SampleHeight, Ui.Back);
         int frames = _edit.Data.Length;
         if (_micOn)
         {
             int tenths = _micFrames / 4410, whole = tenths / 10, part = tenths % 10;
-            _ui.Label("RECORDING " + whole.ToString() + "." + part.ToString() + " S", 90, SampleY + 40, 7);
+            _ui.Label("RECORDING " + whole.ToString() + "." + part.ToString() + " S", (W / 2) - 38, SampleY + 40, 7);
             return;
         }
 
         if (frames == 0)
         {
-            _ui.Label("CHOOSE A SAMPLE, RECORD ONE OR TAKE A READY ONE", 34, SampleY + 40, Ui.Soft);
+            _ui.Label("CHOOSE A SAMPLE, RECORD ONE OR TAKE A READY ONE", (W / 2) - 94, SampleY + 40, Ui.Soft);
             return;
         }
 
@@ -82,7 +83,7 @@ public sealed partial class App
         }
 
         Peaks(_edit);
-        for (int c = 0; c < 250; c++)
+        for (int c = 0; c < WaveWidth; c++)
         {
             int lo = _peakLow[c] * (SampleHeight - 1) / 255, hi = _peakHigh[c] * (SampleHeight - 1) / 255;
             _ui.Rect(3 + c, SampleY + lo, 1, hi - lo + 1, Ui.Cyan);
@@ -97,7 +98,7 @@ public sealed partial class App
         }
 
         _ui.Label(text, 4, SampleY - 9, Ui.Light);
-        if (_ui.Over(2, SampleY, 252, SampleHeight))
+        if (_ui.Over(2, SampleY, WaveWidth + 2, SampleHeight))
         {
             _ui.Tip = "DRAG: SELECT A PART, RIGHT CLICK: SELECT NOTHING";
             if (_ui.RightHit)
@@ -107,7 +108,7 @@ public sealed partial class App
             }
         }
 
-        if (_ui.Press(951, 2, SampleY, 252, SampleHeight))
+        if (_ui.Press(951, 2, SampleY, WaveWidth + 2, SampleHeight))
         {
             _selA = FrameAt(_ui.X - 3, frames);
             _selB = _selA;
@@ -129,7 +130,7 @@ public sealed partial class App
         bool has = _edit.Data.Length > 0 && !_micOn;
         for (int i = 0; i < ToolNames.Length; i++)
         {
-            if (_ui.Button(2 + (i * 36), 98, 35, ToolNames[i], false, ToolTip(i)) && has)
+            if (_ui.Button(2 + (i * ToolStep), 98, ToolStep - 1, ToolNames[i], false, ToolTip(i)) && has)
             {
                 Tool7(i);
             }

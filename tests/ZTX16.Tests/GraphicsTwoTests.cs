@@ -483,7 +483,7 @@ public class GraphicsCartridgeTests
         session.Graphics.Compose(frame);
         Assert.Equal(9, frame[(175 * 320) + 319]);                           // the upper-right pixel
 
-        Assert.Equal(256, ProjectConfig.Parse("""{ "name": "A", "gameId": "dev.a" }""").Screen.Width);
+        Assert.Equal(384, ProjectConfig.Parse("""{ "name": "A", "gameId": "dev.a" }""").Screen.Width);
         Assert.Throws<ProjectException>(() => ProjectConfig.Parse("""{ "name": "A", "gameId": "dev.a", "screen": { "width": 600, "height": 200 } }"""));
         Assert.Throws<ProjectException>(() => ProjectConfig.Parse("""{ "name": "A", "gameId": "dev.a", "screen": { "width": 250, "height": 200 } }"""));
     }

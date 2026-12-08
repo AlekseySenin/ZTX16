@@ -11,7 +11,7 @@ namespace ZTX16Console;
 public sealed class Shell : ICartridge
 {
     private const int Layer = 0;
-    private const int Columns = 32;
+    private const int Columns = 48;
     private const int Rows = 32;
     private const int MaxLines = 400;
     private const int MaxHistory = 50;

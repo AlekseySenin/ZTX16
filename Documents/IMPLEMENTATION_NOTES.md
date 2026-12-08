@@ -732,7 +732,7 @@ structs, which the VM does not support; C# 12 uses arrays.
 - **Tooltips**: resting the mouse ~⅓ s on a tool (name and key), a palette swatch, an AREA button, the zoom slider
   or a setting shows a label next to the cursor.
 - **System mouse arrow**: the host draws a black-and-white pixel arrow over the composed frame (every app, scaled
-  with the display) and hides the OS cursor while it is over the 256×256 display (the OS cursor shows on the letterbox
+  with the display) and hides the OS cursor while it is over the display (the OS cursor shows on the letterbox
   borders and outside the window). `Input.SetCursorVisible(bool)` / `Input.IsCursorVisible()` (syscalls
   `input.set_cursor_visible`, `input.cursor_visible`; per session, default visible) let a cartridge hide it to draw
   its own cursor.
@@ -786,7 +786,7 @@ structs, which the VM does not support; C# 12 uses arrays.
 
 ## Screen size per cartridge
 
-- The project config has `"screen": { "width": W, "height": H }` (each side 64..512 in steps of 8; 256×256 when
+- The project config has `"screen": { "width": W, "height": H }` (each side 64..512 in steps of 8; 384×256 when
   absent). The config travels inside the cartridge, so the host reads the size when it loads one
   (`LoadedProgram.ScreenWidth/ScreenHeight`) and creates the session's `GraphicsSystem(width, height)`.
 - Layers are measured in screens of that size (`ResizeLayer`, level layer sizes); `Compose`/`ConvertToArgb`
@@ -794,7 +794,7 @@ structs, which the VM does not support; C# 12 uses arrays.
   (syscalls `graphics.screen_width/height`), since the size is known only at run time.
 - Host: the texture, the logical presentation, the mouse Y flip and the cursor follow the active session; when the
   size changes the window is resized (not in fullscreen) to the size times the scale, capped near 1024 pixels.
-  The system apps (Console, editors) stay 256×256.
+  The system apps (Console, editors) use the default 384×256.
 - Console **SCREEN** shows the current project's size; **SCREEN 320x180 [dir]** writes it to the config
   (authoring syscalls `projects.screen` / `projects.set_screen`); BUILD or RUN uses it.
 - **Layout** (`TilemapView.cs`): the editor always works on the tilemap; the region, sprite or animation frame in

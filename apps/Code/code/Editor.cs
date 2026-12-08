@@ -22,8 +22,8 @@ public sealed class Editor : ICartridge
     private const int ToolbarHeight = 11;
     private const int StatusHeight = 8;
     private const int GutterWidth = 18;
-    private const int Screen = 256;
-    private const int Columns = (Screen - GutterWidth) / CharWidth;
+    private const int Width = 384, Height = 256;
+    private const int Columns = (Width - GutterWidth) / CharWidth;
     private const int LogRows = 10;
 
     // Colours (default palette).
@@ -849,7 +849,7 @@ public sealed class Editor : ICartridge
             _dragging = false;
         }
 
-        if (pressed && my >= Screen - ToolbarHeight)
+        if (pressed && my >= Height - ToolbarHeight)
         {
             for (int i = 0; i < ButtonLabels.Length; i++)
             {
@@ -1639,7 +1639,7 @@ public sealed class Editor : ICartridge
     // ---- layout -----------------------------------------------------------------------------------------
 
     // Top edge (exclusive) of the text area: below the toolbar and the find bar.
-    private int EditorTop() => Screen - ToolbarHeight - (_panel == PanelFind ? LineHeight + 2 : 0);
+    private int EditorTop() => Height - ToolbarHeight - (_panel == PanelFind ? LineHeight + 2 : 0);
 
     // Bottom edge of the text area: above the status bar and the log.
     private int EditorBottom() => StatusHeight + (_logVisible ? LogRows * LineHeight : 0);
@@ -1725,7 +1725,7 @@ public sealed class Editor : ICartridge
             int y = top - ((r + 1) * LineHeight);
             if (line == _doc.Line)
             {
-                Graphics.FillRect(Layer, GutterWidth, y, Screen - GutterWidth, LineHeight, CurrentLine);
+                Graphics.FillRect(Layer, GutterWidth, y, Width - GutterWidth, LineHeight, CurrentLine);
             }
 
             if (line >= selStartLine && line <= selEndLine)
@@ -1817,7 +1817,7 @@ public sealed class Editor : ICartridge
                 }
 
                 // A dotted "squiggle": every other pixel, alternating rows.
-                for (int x = x0; x < x1 && x < Screen; x++)
+                for (int x = x0; x < x1 && x < Width; x++)
                 {
                     Graphics.SetPixel(Layer, x, y + ((x / 2) % 2), _pError[i] ? ErrorColor : WarningColor);
                 }
@@ -1969,7 +1969,7 @@ public sealed class Editor : ICartridge
     private void DrawCell(int column, int y, int color)
     {
         int x = GutterWidth + ((column - _scrollLeft) * CharWidth) - 1;
-        if (x >= GutterWidth - 1 && x < Screen)
+        if (x >= GutterWidth - 1 && x < Width)
         {
             Graphics.FillRect(Layer, x, y, CharWidth + 1, LineHeight, color);
         }
@@ -2007,7 +2007,7 @@ public sealed class Editor : ICartridge
         int cursorRow = _doc.Line - _scrollTop;
         int lineBottom = EditorTop() - ((cursorRow + 1) * LineHeight);
         int x = GutterWidth + ((_completionStart - _scrollLeft) * CharWidth) - CharWidth - 3;
-        x = Document.Clamp(x, 0, Screen - width);
+        x = Document.Clamp(x, 0, Width - width);
         int y = lineBottom - height;                       // below the line…
         if (y < EditorBottom())
         {
@@ -2053,26 +2053,26 @@ public sealed class Editor : ICartridge
 
     private void DrawToolbar()
     {
-        Graphics.FillRect(Layer, 0, Screen - ToolbarHeight, Screen, ToolbarHeight, Bar);
+        Graphics.FillRect(Layer, 0, Height - ToolbarHeight, Width, ToolbarHeight, Bar);
         int mx = Input.MouseX, my = Input.MouseY;
         for (int i = 0; i < ButtonLabels.Length; i++)
         {
-            bool hover = my >= Screen - ToolbarHeight && mx >= _buttonX[i] && mx < _buttonX[i] + _buttonWidth[i];
+            bool hover = my >= Height - ToolbarHeight && mx >= _buttonX[i] && mx < _buttonX[i] + _buttonWidth[i];
             bool active = (i == 0 && _panel == PanelExplorer) || (i == 5 && _logVisible) || (i == 6 && _panel == PanelFind);
-            Graphics.FillRect(Layer, _buttonX[i], Screen - ToolbarHeight + 1, _buttonWidth[i], ToolbarHeight - 2, hover || active ? ButtonHover : ButtonBack);
-            Text.Draw(Layer, ButtonLabels[i], _buttonX[i] + 3, Screen - ToolbarHeight + 2, ButtonText, Font);
+            Graphics.FillRect(Layer, _buttonX[i], Height - ToolbarHeight + 1, _buttonWidth[i], ToolbarHeight - 2, hover || active ? ButtonHover : ButtonBack);
+            Text.Draw(Layer, ButtonLabels[i], _buttonX[i] + 3, Height - ToolbarHeight + 2, ButtonText, Font);
         }
     }
 
     private void DrawStatus()
     {
-        Graphics.FillRect(Layer, 0, 0, Screen, StatusHeight, Bar);
+        Graphics.FillRect(Layer, 0, 0, Width, StatusHeight, Bar);
         string name = (_doc.Modified ? "*" : "") + (_path.Length == 0 ? "untitled" : FileName(_path));
         int errors = LiveCount(true), warnings = LiveCount(false);
         string counts = errors + warnings == 0 ? "" : errors.ToString() + "E " + warnings.ToString() + "W ";
         string position = counts + "L" + (_doc.Line + 1).ToString() + ":C" + (_doc.Column + 1).ToString();
         Text.Draw(Layer, name, 2, 1, TitleColor, Font);
-        Text.Draw(Layer, position, Screen - (position.Length * CharWidth) - 2, 1, StatusText, Font);
+        Text.Draw(Layer, position, Width - (position.Length * CharWidth) - 2, 1, StatusText, Font);
 
         string message = _statusTicks > 0 ? _status : "";
         int color = _statusColor;
@@ -2093,7 +2093,7 @@ public sealed class Editor : ICartridge
             color = ProblemAt(_doc.Line) == 0 ? ErrorColor : WarningColor;
         }
         int x = 2 + ((name.Length + 2) * CharWidth);
-        int room = ((Screen - (position.Length * CharWidth) - 6) - x) / CharWidth;
+        int room = ((Width - (position.Length * CharWidth) - 6) - x) / CharWidth;
         if (message.Length > 0 && room > 3)
         {
             Text.Draw(Layer, message.Length > room ? Strings.Sub(message, 0, room - 2) + ".." : message, x, 1, color, Font);
@@ -2103,8 +2103,8 @@ public sealed class Editor : ICartridge
     private void DrawLog()
     {
         int height = LogRows * LineHeight;
-        Graphics.FillRect(Layer, 0, StatusHeight, Screen, height, PanelBack);
-        Graphics.FillRect(Layer, 0, StatusHeight + height - 1, Screen, 1, PanelBorder);
+        Graphics.FillRect(Layer, 0, StatusHeight, Width, height, PanelBack);
+        Graphics.FillRect(Layer, 0, StatusHeight + height - 1, Width, 1, PanelBorder);
         int top = StatusHeight + height - 1;
         string title = "LOG  " + Count(0).ToString() + " error(s)  " + Count(1).ToString() + " warning(s)   Esc hides";
         Text.Draw(Layer, title, 2, top - LineHeight + 1, TitleColor, Font);
@@ -2119,7 +2119,7 @@ public sealed class Editor : ICartridge
             int y = top - ((r + 2) * LineHeight);
             if (index == _logIndex)
             {
-                Graphics.FillRect(Layer, 0, y, Screen, LineHeight, Selection);
+                Graphics.FillRect(Layer, 0, y, Width, LineHeight, Selection);
             }
 
             int kind = _logKind[index];
@@ -2137,9 +2137,9 @@ public sealed class Editor : ICartridge
 
     private void DrawFind()
     {
-        int y = Screen - ToolbarHeight - LineHeight - 2;
-        Graphics.FillRect(Layer, 0, y, Screen, LineHeight + 2, PanelBack);
-        Graphics.FillRect(Layer, 0, y, Screen, 1, PanelBorder);
+        int y = Height - ToolbarHeight - LineHeight - 2;
+        Graphics.FillRect(Layer, 0, y, Width, LineHeight + 2, PanelBack);
+        Graphics.FillRect(Layer, 0, y, Width, 1, PanelBorder);
         string text = "FIND: " + _findText;
         Text.Draw(Layer, text, 2, y + 2, ButtonText, Font);
         if ((_blink / 24) % 2 == 0)
@@ -2147,14 +2147,14 @@ public sealed class Editor : ICartridge
             Graphics.FillRect(Layer, 2 + (text.Length * CharWidth), y + 2, 1, LineHeight - 1, Cursor);
         }
 
-        Text.Draw(Layer, "Ctrl+F3 next  +Shift prev", Screen - (25 * CharWidth) - 2, y + 2, GutterText, Font);
+        Text.Draw(Layer, "Ctrl+F3 next  +Shift prev", Width - (25 * CharWidth) - 2, y + 2, GutterText, Font);
     }
 
     private void DrawExplorer()
     {
         int top = EditorTop() - 4;
         int bottom = StatusHeight + 4;
-        Box(8, bottom, Screen - 16, top - bottom);
+        Box(8, bottom, Width - 16, top - bottom);
         Text.Draw(Layer, "EXPLORER  " + _explorerDir, 12, top - LineHeight - 1, TitleColor, Font);
         int rows = ExplorerRows();
         int listTop = EditorTop() - 14;
@@ -2169,7 +2169,7 @@ public sealed class Editor : ICartridge
             int y = listTop - ((r + 1) * LineHeight);
             if (index == _explorerIndex)
             {
-                Graphics.FillRect(Layer, 10, y, Screen - 20, LineHeight, Selection);
+                Graphics.FillRect(Layer, 10, y, Width - 20, LineHeight, Selection);
             }
 
             string entry = _entries[index];
@@ -2183,9 +2183,9 @@ public sealed class Editor : ICartridge
 
     private void DrawPrompt()
     {
-        Box(16, 108, Screen - 32, 34);
+        Box(16, 108, Width - 32, 34);
         Text.Draw(Layer, _promptTitle, 20, 132, TitleColor, Font);
-        Graphics.FillRect(Layer, 20, 118, Screen - 40, 9, Background);
+        Graphics.FillRect(Layer, 20, 118, Width - 40, 9, Background);
         string shown = _promptText.Length > 52 ? Strings.Sub(_promptText, _promptText.Length - 52) : _promptText;
         Text.Draw(Layer, shown, 22, 119, ButtonText, Font);
         if ((_blink / 24) % 2 == 0)
@@ -2198,7 +2198,7 @@ public sealed class Editor : ICartridge
 
     private void DrawConfirm()
     {
-        Box(40, 108, Screen - 80, 30);
+        Box(40, 108, Width - 80, 30);
         string name = _path.Length == 0 ? "untitled" : FileName(_path);
         Text.Draw(Layer, "Save this file?", 46, 128, TitleColor, Font);
         Text.Draw(Layer, name, 46, 120, StatusText, Font);

@@ -108,12 +108,12 @@ public class GraphicsEditorTests
 
     private static int Pixel(byte[] pixels, int x, int y) => pixels[(y * 256) + x];
 
-    // Screen position of pixel (x, y) of a width × height element in the work area (93, 5, 151×240), where it is
+    // Screen position of pixel (x, y) of a width × height element in the work area (93, 5, 279×240), where it is
     // centred at the largest zoom that fits (1..32×).
     private static (int X, int Y) Work(int width, int height, int x, int y)
     {
-        int zoom = Math.Clamp(Math.Min(151 / width, 240 / height), 1, 32);
-        return (93 + Math.Max(0, (151 - (width * zoom)) / 2) + (x * zoom) + (zoom / 2), 5 + Math.Max(0, (240 - (height * zoom)) / 2) + (y * zoom) + (zoom / 2));
+        int zoom = Math.Clamp(Math.Min(279 / width, 240 / height), 1, 32);
+        return (93 + Math.Max(0, (279 - (width * zoom)) / 2) + (x * zoom) + (zoom / 2), 5 + Math.Max(0, (240 - (height * zoom)) / 2) + (y * zoom) + (zoom / 2));
     }
 
     // A pixel of the 4×4-tile (16-pixel) region selected after opening.
@@ -276,7 +276,7 @@ public class GraphicsEditorTests
     public void ZoomSliderSetsTheWorkAreaScale()
     {
         using EnvironmentDriver env = Start();
-        env.Click(252, 244);                                // top of the work area slider: 32×
+        env.Click(380, 244);                                // top of the work area slider: 32×
         env.Click(93 + 32 + 2, 5 + 2);                      // the region no longer fits: pixel (1, 0) at x 127
         Save(env);
         byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
@@ -560,7 +560,7 @@ public class GraphicsEditorTests
         env.Press(Key.Tab);                                 // the tilemap fills the big area, the work area the panel
         env.Click(93 + (5 * 4) + 2, 5 + (3 * 4) + 2);       // tile (5, 3)
         env.Click(2 + 9, ViewY + 9);                        // one tile at 19× in the 80×76 panel: pixel (0, 0)
-        env.Click(250, 250);                                // the swap button: back
+        env.Click(378, 250);                                // the swap button: back
         env.Click(Work(4, 4, 3, 3).X, Work(4, 4, 3, 3).Y);
         Save(env);
         byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
@@ -583,8 +583,8 @@ public class GraphicsEditorTests
         Assert.Equal(7, Pixel(moved, 5, 1));
         Assert.Equal(7, Pixel(moved, 6, 2));
 
-        // The upper-right handle of the selection (5, 1)–(6, 2), at 9× from (96, 53), dragged to pixel (8, 4).
-        env.Drag(96 + (7 * 9) - 1, 53 + (3 * 9) - 1, At(8, 4).X, At(8, 4).Y);
+        // The upper-right handle of the selection (5, 1)–(6, 2), at 15× from (112, 5), dragged to pixel (8, 4).
+        env.Drag(112 + (7 * 15) - 1, 5 + (3 * 15) - 1, At(8, 4).X, At(8, 4).Y);
         Save(env);
         byte[] scaled = ReadPixels(env, "/Art/tilemaps/art.png");
         Assert.Equal(7, Pixel(scaled, 5, 1));

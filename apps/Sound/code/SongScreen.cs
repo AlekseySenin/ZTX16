@@ -9,8 +9,9 @@ namespace ZTX16Sound;
 /// </summary>
 public sealed partial class App
 {
-    private const int LaneX = 29, LaneWidth = 221, ChannelTop = 211, ChannelRow = 18;
+    private const int LaneX = 29, LaneWidth = W - 35, ChannelTop = 211, ChannelRow = 18;
     private const int HierarchyHeight = 58;
+    private const int ChipsPerRow = 6, ChipStep = (W - 52) / ChipsPerRow;   // loops, sounds and kits below the lanes
 
     private static readonly string[] Categories = { "LOOPS", "SOUNDS", "KITS" };
 
@@ -441,7 +442,7 @@ public sealed partial class App
 
     private void Hierarchy()
     {
-        _ui.Rect(0, 0, 256, HierarchyHeight, 18);
+        _ui.Rect(0, 0, W, HierarchyHeight, 18);
         _ui.Rect(0, 0, 44, HierarchyHeight, 13);
         for (int i = 0; i < Categories.Length; i++)
         {
@@ -465,24 +466,24 @@ public sealed partial class App
         int total = loops ? _library.Patterns.Count : kits ? builtIn + _library.Kits.Count : _library.Patches.Count, shown = 0;
         for (int i = 0; i < total; i++)
         {
-            int slot = i - (_chipScroll * 4);
-            if (slot < 0 || slot >= 20)
+            int slot = i - (_chipScroll * ChipsPerRow);
+            if (slot < 0 || slot >= ChipsPerRow * 5)
             {
                 continue;
             }
 
             shown++;
             string name = loops ? _library.Patterns[i].Name : kits ? (i < builtIn ? Presets.Kits[i] : _library.Kits[i - builtIn].Name) : _library.Patches[i].Name;
-            int x = 46 + ((slot % 4) * 51), y = HierarchyHeight - 10 - ((slot / 4) * 11);
+            int x = 46 + ((slot % ChipsPerRow) * ChipStep), y = HierarchyHeight - 10 - ((slot / ChipsPerRow) * 11);
             bool selected = loops ? name == _pattern : kits ? name == _kit : name == _patch && _kit.Length == 0;
-            _ui.Rect(x, y, 50, 9, loops ? _library.Patterns[i].Color : kits ? 8 : 27);
-            _ui.Label(name, x + 2, y + 1, Ui.Back, 47);
+            _ui.Rect(x, y, ChipStep - 1, 9, loops ? _library.Patterns[i].Color : kits ? 8 : 27);
+            _ui.Label(name, x + 2, y + 1, Ui.Back, ChipStep - 4);
             if (selected)
             {
-                _ui.Frame(x - 1, y - 1, 52, 11, Ui.Light);
+                _ui.Frame(x - 1, y - 1, ChipStep + 1, 11, Ui.Light);
             }
 
-            if (_ui.Over(x, y, 50, 9))
+            if (_ui.Over(x, y, ChipStep - 1, 9))
             {
                 _ui.Tip = kits ? name + ": THE WHITE KEYS PLAY ITS TRACKS INTO THE CHOSEN CHANNEL" : name + ": CLICK CHOOSES, DOUBLE CLICK EDITS";
                 if (_ui.LeftHit && kits)
@@ -508,11 +509,11 @@ public sealed partial class App
             _ui.Label("EMPTY: USE NEW IN THE TOOLBAR", 50, 30, Ui.Soft);
         }
 
-        if (_ui.Over(44, 0, 212, HierarchyHeight))
+        if (_ui.Over(44, 0, W - 44, HierarchyHeight))
         {
             _chipScroll -= _ui.Wheel;
         }
 
-        _chipScroll = _ui.VScroll(905, 251, 0, HierarchyHeight, _chipScroll, 5, (total + 3) / 4);
+        _chipScroll = _ui.VScroll(905, W - 5, 0, HierarchyHeight, _chipScroll, 5, (total + ChipsPerRow - 1) / ChipsPerRow);
     }
 }

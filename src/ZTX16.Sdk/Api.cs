@@ -34,7 +34,7 @@ public static class Graphics
     /// <summary>Number of physical layers.</summary>
     public const int LayerCount = 8;
 
-    /// <summary>Screen width in pixels: the cartridge's screen size (<c>screen</c> in the project config, 256 by default).</summary>
+    /// <summary>Screen width in pixels: the cartridge's screen size (<c>screen</c> in the project config, 384 by default).</summary>
     public static int ScreenWidth
     {
         [Syscall("graphics.screen_width")]
@@ -103,7 +103,7 @@ public static class Graphics
     [Syscall("graphics.clear_layers")]
     public static void ClearLayers() => throw new NotInVmException();
 
-    /// <summary>Moves the visible 256×256 window of a Display Layer; it wraps around the layer.</summary>
+    /// <summary>Moves the visible screen-sized window of a Display Layer; it wraps around the layer.</summary>
     [Syscall("display.set_origin")]
     public static void SetDisplayOrigin(int layer, int x, int y) => throw new NotInVmException();
 

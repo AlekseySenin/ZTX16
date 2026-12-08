@@ -2,7 +2,7 @@
 
 ## Display
 
-- Logical resolution: 256×256 pixels.
+- Logical resolution: chosen per cartridge, 384×256 pixels by default (64..512 per side in steps of 8).
 - Pixel-perfect rendering.
 - Final rasterization occurs on integer physical pixels.
 - All runtime spatial coordinates are integer-valued.
@@ -39,7 +39,7 @@ Layer 0 is lowest; Layer 7 is highest. Runtime reordering is not supported.
 
 A Layer is only a raster pixel buffer containing ColorIndex values.
 
-Graphics Layer dimensions are whole multiples of the 256×256 screen (for example 1×1, 2×1, 4×4 screens). Resizing or recreating a Graphics Layer produces a new buffer cleared to ColorIndex 0. The maximum size is a machine-profile limit.
+Graphics Layer dimensions are whole multiples of the screen size (for example 1×1, 2×1, 4×4 screens). Resizing or recreating a Graphics Layer produces a new buffer cleared to ColorIndex 0. The maximum size is a machine-profile limit.
 
 A Layer does not own or retain:
 
@@ -66,7 +66,7 @@ Writing ColorIndex 0 is a real erase operation.
 
 There are exactly eight Display Layers with a fixed 1:1 mapping: Display Layer N always shows Graphics Layer N.
 
-A Display Layer exposes a 256×256 window into its Graphics Layer. It holds:
+A Display Layer exposes a screen-sized window into its Graphics Layer. It holds:
 
 - `Origin` — the lower-left corner of the window in Graphics Layer pixels;
 - `Enabled` — whether the layer takes part in composition. Disabling preserves the Graphics Layer buffer.

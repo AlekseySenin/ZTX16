@@ -14,6 +14,7 @@ namespace ZTX16Sound;
 /// </summary>
 public sealed partial class App : ICartridge
 {
+    private const int W = 384;                         // screen width
     private const int ToolbarY = 245, TabsY = 233;      // the screens use y 0..231
     private const int TabSong = 0, TabLoop = 1, TabSeq = 2, TabSound = 3, TabMixer = 4, TabSample = 5;
     private const int WindowNone = 0, WindowNew = 1, WindowOpen = 2, WindowName = 3, WindowConfirm = 4;
@@ -118,7 +119,7 @@ public sealed partial class App : ICartridge
         _ui.Begin();
         bool modal = _window != WindowNone;
         _ui.Blocked = modal;
-        _ui.Rect(0, 0, 256, 256, Ui.Panel);
+        _ui.Rect(0, 0, W, 256, Ui.Panel);
         Toolbar();
         TabRow();
         if (_library.Project.Length > 0)
@@ -297,12 +298,12 @@ public sealed partial class App : ICartridge
         }
     }
 
-    // A piano on the screen: two octaves from the current one, 14 white keys.
+    // A piano on the screen from the current octave: three octaves (21 white keys) if it is wide, else two (14).
     private void Piano(int x, int y, int w, int h)
     {
-        int keyWidth = w / 14, first = (_octave + 1) * 12;
+        int keys = w >= 300 ? 36 : 24, keyWidth = w / (keys / 12 * 7), first = (_octave + 1) * 12;
         int white = 0, hit = -1;
-        for (int i = 0; i < 24; i++)
+        for (int i = 0; i < keys; i++)
         {
             if (!Util.IsBlack(i))
             {
@@ -324,7 +325,7 @@ public sealed partial class App : ICartridge
         }
 
         white = 0;
-        for (int i = 0; i < 24; i++)
+        for (int i = 0; i < keys; i++)
         {
             if (Util.IsBlack(i))
             {
@@ -354,7 +355,7 @@ public sealed partial class App : ICartridge
 
     private void Toolbar()
     {
-        _ui.Rect(0, ToolbarY, 256, 11, Ui.Blue);
+        _ui.Rect(0, ToolbarY, W, 11, Ui.Blue);
         int x = 1;
         for (int i = 0; i < Tools.Length; i++)
         {
@@ -376,8 +377,8 @@ public sealed partial class App : ICartridge
         x += 43;
 
         string text = _statusTicks > 0 ? _status : (_library.Dirty ? "*" : "") + Util.FileName(_library.Project);
-        _ui.Label(text, x + 1, ToolbarY + 2, Ui.Light, 255 - x);
-        if (_statusTicks > 0 && text.Length * 4 > 254 - x && _ui.Over(x, ToolbarY, 256 - x, 11))
+        _ui.Label(text, x + 1, ToolbarY + 2, Ui.Light, W - 1 - x);
+        if (_statusTicks > 0 && text.Length * 4 > W - 2 - x && _ui.Over(x, ToolbarY, W - x, 11))
         {
             _ui.Tip = text;
         }
@@ -387,7 +388,7 @@ public sealed partial class App : ICartridge
     {
         for (int i = 0; i < Tabs.Length; i++)
         {
-            int x = (i * 256) / Tabs.Length, w = (((i + 1) * 256) / Tabs.Length) - x - 1;
+            int x = (i * W) / Tabs.Length, w = (((i + 1) * W) / Tabs.Length) - x - 1;
             bool over = _ui.Over(x, TabsY, w, 11);
             _ui.Rect(x, TabsY, w, 11, i == _tab ? 11 : over ? 29 : 24);
             _ui.Label(Tabs[i], x + 3, TabsY + 2, Ui.Back);
@@ -417,7 +418,7 @@ public sealed partial class App : ICartridge
             return;
         }
 
-        int w = Util.Min(252, (text.Length * 4) + 5), x = Util.Clamp(_ui.X + 6, 0, 255 - w), y = _ui.Y - 14;
+        int w = Util.Min(W - 4, (text.Length * 4) + 5), x = Util.Clamp(_ui.X + 6, 0, W - 1 - w), y = _ui.Y - 14;
         if (y < 0)
         {
             y = _ui.Y + 8;
@@ -997,7 +998,7 @@ public sealed partial class App : ICartridge
             return;
         }
 
-        int x = 48, y = 100, w = 160, h = 50;
+        int w = 160, x = (W - w) / 2, y = 100, h = 50;
         _ui.Rect(x, y, w, h, Ui.Dark);
         _ui.Frame(x, y, w, h, Ui.Accent);
         if (_window == WindowName)
@@ -1075,7 +1076,7 @@ public sealed partial class App : ICartridge
 
     private void OpenWindow()
     {
-        int x = 58, w = 140, y = 40, rows = 16, h = (rows * 10) + 16;
+        int w = 140, x = (W - w) / 2, y = 40, rows = 16, h = (rows * 10) + 16;
         _ui.Rect(x, y, w, h, Ui.Dark);
         _ui.Frame(x, y, w, h, Ui.Accent);
         bool presets = _choiceKind == KindPresetSound || _choiceKind == KindPresetLoop;

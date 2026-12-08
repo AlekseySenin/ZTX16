@@ -11,7 +11,9 @@ namespace ZTX16Sound;
 /// </summary>
 public sealed partial class App
 {
-    private const int WaveX = 2, WaveY = 34, WaveHeight = 46;
+    private const int WaveX = 2, WaveY = 34, WaveHeight = 46, WaveWidth = W - 6;
+    private const int Half = W / 2, Side = Half - 6;   // MAIN: settings on the left half, what it moves on the right
+    private const int TableStep = 5, TableWidth = (64 * TableStep) + 2;   // a wavetable column per step
     private const int PageMain = 0, PageFx = 1;
 
     private static readonly string[] WaveNames = { "SINE", "TRIANGLE", "SAW", "REV SAW", "SQUARE", "NOISE" };
@@ -25,8 +27,8 @@ public sealed partial class App
     private static readonly string[] ParameterNames = { "PITCH", "VOLUME", "CUTOFF", "PAN", "RESONANCE", "FX1 MIX", "FX2 MIX", "LFO2 RATE", "LFO2 DEPTH" };
 
     // Lowest and highest value per column of the sample being shown.
-    private readonly int[] _peakLow = new int[250];
-    private readonly int[] _peakHigh = new int[250];
+    private readonly int[] _peakLow = new int[WaveWidth];
+    private readonly int[] _peakHigh = new int[WaveWidth];
     private Wave? _peakWave;
     private int _peakVersion;
     private int _tableLast = -1;
@@ -40,7 +42,7 @@ public sealed partial class App
         if (p == null)
         {
             _ui.Label("NO SOUNDS YET: PRESS NEW", 80, 130, Ui.Soft);
-            Piano(1, 1, 252, 30);
+            Piano(1, 1, W - 4, 30);
             return;
         }
 
@@ -74,7 +76,7 @@ public sealed partial class App
             Effects(p);
         }
 
-        Piano(1, 1, 252, 30);
+        Piano(1, 1, W - 4, 30);
     }
 
     // ---- the source, under the ADSR and LFO panels --------------------------------------------------------------
@@ -150,15 +152,15 @@ public sealed partial class App
             }
 
             string label = SourceNames[s] + (count > 0 ? " *" : "");
-            if (_ui.Button(1 + (s * 64), 200, 62, label, _source == s, "SHOW " + SourceNames[s] + " (* : IT MOVES SOMETHING)"))
+            if (_ui.Button(1 + (s * (W / 4)), 200, (W / 4) - 2, label, _source == s, "SHOW " + SourceNames[s] + " (* : IT MOVES SOMETHING)"))
             {
                 _source = s;
                 _ui.EditId = 0;
             }
         }
 
-        _ui.Rect(0, 104, 128, 94, 13);
-        _ui.Rect(128, 104, 128, 94, 16);
+        _ui.Rect(0, 104, Half, 94, 13);
+        _ui.Rect(Half, 104, Half, 94, 16);
         if (_source < 2)
         {
             Envelope(p, _source);
@@ -177,10 +179,10 @@ public sealed partial class App
     {
         int at = e * 4;
         _ui.Label("TIMES", 3, 189, Ui.Cyan);
-        float a = _ui.Slider(3, 178, 122, "ATTACK", p.Env[at], 0f, 10f, 3, true, "SECONDS");
-        float d = _ui.Slider(3, 167, 122, "DECAY", p.Env[at + 1], 0f, 10f, 3, true, "SECONDS");
-        float s = _ui.Slider(3, 156, 122, "SUSTAIN", p.Env[at + 2], 0f, 1f, 2, false, "LEVEL WHILE THE KEY IS HELD");
-        float r = _ui.Slider(3, 145, 122, "RELEASE", p.Env[at + 3], 0.005f, 10f, 3, true, "SECONDS AFTER THE KEY IS LET GO (AT LEAST 0.005)");
+        float a = _ui.Slider(3, 178, Side, "ATTACK", p.Env[at], 0f, 10f, 3, true, "SECONDS");
+        float d = _ui.Slider(3, 167, Side, "DECAY", p.Env[at + 1], 0f, 10f, 3, true, "SECONDS");
+        float s = _ui.Slider(3, 156, Side, "SUSTAIN", p.Env[at + 2], 0f, 1f, 2, false, "LEVEL WHILE THE KEY IS HELD");
+        float r = _ui.Slider(3, 145, Side, "RELEASE", p.Env[at + 3], 0.005f, 10f, 3, true, "SECONDS AFTER THE KEY IS LET GO (AT LEAST 0.005)");
         if (a != p.Env[at] || d != p.Env[at + 1] || s != p.Env[at + 2] || r != p.Env[at + 3])
         {
             p.Env[at] = a;
@@ -190,15 +192,15 @@ public sealed partial class App
             p.Touch();
         }
 
-        EnvelopePicture(3, 107, 122, 34, a, d, s, r);
+        EnvelopePicture(3, 107, Side, 34, a, d, s, r);
     }
 
     // An LFO's shape and speed.
     private void Lfo(Patch p, int l)
     {
         _ui.Label("SHAPE", 3, 189, Ui.Cyan);
-        int wave = Choices(LfoNames, 3, 177, 122, p.LfoWave[l], "THE SHAPE OF ITS SWING");
-        float hz = _ui.Slider(3, 165, 122, "SPEED", p.LfoHz[l], 0.01f, 60f, 2, true, "SWINGS A SECOND");
+        int wave = Choices(LfoNames, 3, 177, Side, p.LfoWave[l], "THE SHAPE OF ITS SWING");
+        float hz = _ui.Slider(3, 165, Side, "SPEED", p.LfoHz[l], 0.01f, 60f, 2, true, "SWINGS A SECOND");
         if (wave != p.LfoWave[l] || hz != p.LfoHz[l])
         {
             p.LfoWave[l] = wave;
@@ -206,11 +208,11 @@ public sealed partial class App
             p.Touch();
         }
 
-        _ui.Rect(3, 107, 122, 52, Ui.Back);
-        _ui.Rect(3, 133, 122, 1, Ui.Panel);
-        for (int c = 0; c < 122; c++)
+        _ui.Rect(3, 107, Side, 52, Ui.Back);
+        _ui.Rect(3, 133, Side, 1, Ui.Panel);
+        for (int c = 0; c < Side; c++)
         {
-            int v = SynthShape(wave == 0 ? 1 : wave == 1 ? 2 : wave == 2 ? 3 : wave == 3 ? 4 : 0, (c * 120 / 122) % 60, 60);
+            int v = SynthShape(wave == 0 ? 1 : wave == 1 ? 2 : wave == 2 ? 3 : wave == 3 ? 4 : 0, (c * 120 / Side) % 60, 60);
             _ui.Rect(3 + c, 133 + (v * 3 / 2), 1, 1, Ui.Accent);
         }
     }
@@ -218,13 +220,13 @@ public sealed partial class App
     // How much the source moves each parameter: a slider per parameter (0 in the middle).
     private void Levels(Patch p, int s)
     {
-        _ui.Label("MOVES", 131, 189, Ui.Cyan);
+        _ui.Label("MOVES", Half + 3, 189, Ui.Cyan);
         bool changed = false;
         int rows = s == Patch.Lfo1 ? Patch.Destinations : Patch.Lfo2Rate;
         for (int d = 0; d < rows; d++)
         {
             float limit = Patch.Limit(d), level = p.Level(s, d);
-            float value = _ui.Slider(131, 178 - (d * 9), 122, ParameterNames[d], level, -limit, limit, limit > 1f ? 1 : 2, false,
+            float value = _ui.Slider(Half + 3, 178 - (d * 9), Side, ParameterNames[d], level, -limit, limit, limit > 1f ? 1 : 2, false,
                 limit > 1f ? "SEMITONES, AT MOST AN OCTAVE" : "-1..1");
             if (value != level)
             {
@@ -272,11 +274,11 @@ public sealed partial class App
 
     private void Effects(Patch p)
     {
-        _ui.Rect(0, 160, 256, 50, 13);
+        _ui.Rect(0, 160, W, 50, 13);
         _ui.Label("FILTER", 4, 201, Ui.Cyan);
-        int mode = Choices(FilterNames, 40, 200, 212, p.FilterMode, "WHICH PART OF THE SOUND IT LETS THROUGH");
-        float cutoff = _ui.Slider(4, 187, 248, "CUTOFF", p.Cutoff, 20f, 20000f, 0, true, "HERTZ. THE MAIN PAGE SETS WHAT MOVES IT");
-        float resonance = _ui.Slider(4, 176, 248, "RESONANCE", p.Resonance, 0f, 1f, 2, false, "A PEAK AT THE CUTOFF");
+        int mode = Choices(FilterNames, 40, 200, W - 44, p.FilterMode, "WHICH PART OF THE SOUND IT LETS THROUGH");
+        float cutoff = _ui.Slider(4, 187, W - 8, "CUTOFF", p.Cutoff, 20f, 20000f, 0, true, "HERTZ. THE MAIN PAGE SETS WHAT MOVES IT");
+        float resonance = _ui.Slider(4, 176, W - 8, "RESONANCE", p.Resonance, 0f, 1f, 2, false, "A PEAK AT THE CUTOFF");
         if (mode != p.FilterMode || cutoff != p.Cutoff || resonance != p.Resonance)
         {
             p.FilterMode = mode;
@@ -291,12 +293,12 @@ public sealed partial class App
 
     private void Effect(Patch p, int slot, int y)
     {
-        _ui.Rect(0, y, 256, 50, slot == 0 ? 26 : 13);
+        _ui.Rect(0, y, W, 50, slot == 0 ? 26 : 13);
         int number = slot + 1;
         _ui.Label("EFFECT " + number.ToString(), 4, y + 41, Ui.Cyan);
         int at = slot * 3;
         float v1 = p.Fx[at], v2 = p.Fx[at + 1], mix = p.Fx[at + 2];
-        int type = Choices(EffectNames, 52, y + 40, 200, p.FxType[slot], "WHAT IT DOES TO THE SOUND");
+        int type = Choices(EffectNames, 52, y + 40, W - 56, p.FxType[slot], "WHAT IT DOES TO THE SOUND");
         if (type != p.FxType[slot] && type != 3)
         {
             // A new kind of effect starts from its usual values.
@@ -307,7 +309,7 @@ public sealed partial class App
 
         if (type != 3)
         {
-            EffectValues(type, 4, y + 28, 248, ref v1, ref v2, ref mix);
+            EffectValues(type, 4, y + 28, W - 8, ref v1, ref v2, ref mix);
         }
         else
         {
@@ -350,21 +352,21 @@ public sealed partial class App
     {
         for (int i = 0; i < 6; i++)
         {
-            int x = 2 + (i * 42);
-            if (_ui.Button(x, 78, 40, WaveNames[i], p.Waveform == i))
+            int x = 2 + (i * 63);                               // 6 buttons, 61 wide
+            if (_ui.Button(x, 78, 61, WaveNames[i], p.Waveform == i))
             {
                 p.Waveform = i;
                 p.Touch();
             }
 
-            _ui.Rect(x, 38, 40, 38, Ui.Back);
-            for (int c = 0; c < 38; c++)
+            _ui.Rect(x, 38, 61, 38, Ui.Back);
+            for (int c = 0; c < 59; c++)
             {
-                int v = SynthShape(i, c, 38);
+                int v = SynthShape(i, c, 59);
                 _ui.Rect(x + 1 + c, 57 + v, 1, 1, p.Waveform == i ? Ui.Accent : Ui.Mid);
             }
 
-            if (_ui.Over(x, 38, 40, 38) && _ui.LeftHit)
+            if (_ui.Over(x, 38, 61, 38) && _ui.LeftHit)
             {
                 p.Waveform = i;
                 p.Touch();
@@ -438,10 +440,10 @@ public sealed partial class App
     {
         WaveRow(p);
         Wave? w = _library.FindWave(false, p.Resource);
-        _ui.Rect(WaveX, WaveY, 250, WaveHeight, Ui.Back);
+        _ui.Rect(WaveX, WaveY, WaveWidth, WaveHeight, Ui.Back);
         if (w == null || w.Data.Length == 0)
         {
-            _ui.Label("IMPORT A WAV FILE", 94, WaveY + 22, Ui.Soft);
+            _ui.Label("IMPORT A WAV FILE", (W / 2) - 34, WaveY + 22, Ui.Soft);
             return;
         }
 
@@ -461,8 +463,8 @@ public sealed partial class App
         }
 
         Peaks(w);
-        _ui.Rect(WaveX, WaveY + (WaveHeight / 2), 250, 1, Ui.Panel);
-        for (int c = 0; c < 250; c++)
+        _ui.Rect(WaveX, WaveY + (WaveHeight / 2), WaveWidth, 1, Ui.Panel);
+        for (int c = 0; c < WaveWidth; c++)
         {
             int lo = _peakLow[c] * (WaveHeight - 1) / 255, hi = _peakHigh[c] * (WaveHeight - 1) / 255;
             _ui.Rect(WaveX + c, WaveY + lo, 1, hi - lo + 1, Ui.Cyan);
@@ -474,8 +476,8 @@ public sealed partial class App
         }
 
         _ui.Rect(WaveX + x0, WaveY, 1, WaveHeight, Ui.Green);
-        _ui.Rect(WaveX + Util.Min(249, x1), WaveY, 1, WaveHeight, Ui.Green);
-        if (_ui.Over(WaveX, WaveY, 250, WaveHeight))
+        _ui.Rect(WaveX + Util.Min(WaveWidth - 1, x1), WaveY, 1, WaveHeight, Ui.Green);
+        if (_ui.Over(WaveX, WaveY, WaveWidth, WaveHeight))
         {
             _ui.Tip = "DRAG: START OF THE LOOP, RIGHT DRAG: ITS END";
             if (_ui.LeftHit || _ui.RightHit) _ui.Hold(_ui.LeftHit ? 921 : 922);
@@ -499,10 +501,10 @@ public sealed partial class App
         }
     }
 
-    // Columns and frames; in floating point, since frames × 250 is too large for an integer.
-    private static int Column(int frame, int frames) => (int)(frame * 250f / frames);
+    // Columns and frames; in floating point, since frames × WaveWidth is too large for an integer.
+    private static int Column(int frame, int frames) => (int)(frame * (float)WaveWidth / frames);
 
-    private static int FrameAt(int column, int frames) => (int)(Util.Clamp(column, 0, 250) / 250f * frames);
+    private static int FrameAt(int column, int frames) => (int)(Util.Clamp(column, 0, WaveWidth) / (float)WaveWidth * frames);
 
     // A long sample is looked at in 40 places per column.
     private void Peaks(Wave w)
@@ -515,7 +517,7 @@ public sealed partial class App
         _peakWave = w;
         _peakVersion = w.Version;
         int frames = w.Data.Length;
-        for (int c = 0; c < 250; c++)
+        for (int c = 0; c < WaveWidth; c++)
         {
             int from = FrameAt(c, frames), to = Util.Max(from + 1, FrameAt(c + 1, frames));
             int step = Util.Max(1, (to - from) / 40), lo = 255, hi = 0;
@@ -550,29 +552,29 @@ public sealed partial class App
     {
         WaveRow(p);
         Wave? w = _library.FindWave(true, p.Resource);
-        _ui.Rect(WaveX, WaveY, 194, WaveHeight, Ui.Back);
+        _ui.Rect(WaveX, WaveY, TableWidth, WaveHeight, Ui.Back);
         if (w == null)
         {
-            _ui.Label("PRESS NEW", 70, WaveY + 22, Ui.Soft);
+            _ui.Label("PRESS NEW", (TableWidth / 2) - 16, WaveY + 22, Ui.Soft);
             return;
         }
 
-        _ui.Rect(WaveX, WaveY + (WaveHeight / 2), 194, 1, Ui.Mid);
+        _ui.Rect(WaveX, WaveY + (WaveHeight / 2), TableWidth, 1, Ui.Mid);
         for (int i = 0; i < 64; i++)
         {
             int v = w.Data[i] * (WaveHeight - 1) / 255, middle = WaveHeight / 2;
-            _ui.Rect(WaveX + 1 + (i * 3), WaveY + Util.Min(v, middle), 2, Util.Max(1, v > middle ? v - middle : middle - v), Ui.Cyan);
+            _ui.Rect(WaveX + 1 + (i * TableStep), WaveY + Util.Min(v, middle), TableStep - 1, Util.Max(1, v > middle ? v - middle : middle - v), Ui.Cyan);
         }
 
         for (int i = 0; i < TableShapes.Length; i++)
         {
-            if (_ui.Button(199 + ((i % 2) * 28), 70 - ((i / 2) * 12), 27, TableShapes[i], false))
+            if (_ui.Button(TableWidth + 5 + ((i % 2) * 28), 70 - ((i / 2) * 12), 27, TableShapes[i], false))
             {
                 FillTable(w, i);
             }
         }
 
-        if (_ui.Over(WaveX, WaveY, 194, WaveHeight))
+        if (_ui.Over(WaveX, WaveY, TableWidth, WaveHeight))
         {
             _ui.Tip = "DRAW THE WAVE, RIGHT BUTTON: ZERO";
             if (_ui.LeftHit || _ui.RightHit)
@@ -584,7 +586,7 @@ public sealed partial class App
 
         if (_ui.Held(923))
         {
-            int column = Util.Clamp((_ui.X - WaveX - 1) / 3, 0, 63);
+            int column = Util.Clamp((_ui.X - WaveX - 1) / TableStep, 0, 63);
             int value = _ui.Right ? 128 : Util.Clamp((_ui.Y - WaveY) * 255 / (WaveHeight - 1), 0, 255);
             int from = _tableLast < 0 ? column : _tableLast;
             int first = w.Data[from];

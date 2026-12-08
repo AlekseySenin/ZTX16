@@ -343,7 +343,7 @@ public class ConsoleEnvironmentTests
         env.Type("new Game");
         env.Type("cd Game");
         env.Type("screen 100x100");                          // not a multiple of 8: refused
-        Assert.Equal(256, ProjectConfig.Parse(env.Workspace.ReadText("/Game/ztx16.project.json")!).Screen.Width);
+        Assert.Equal(384, ProjectConfig.Parse(env.Workspace.ReadText("/Game/ztx16.project.json")!).Screen.Width);
 
         env.Type("screen 320x184");
         ScreenConfig screen = ProjectConfig.Parse(env.Workspace.ReadText("/Game/ztx16.project.json")!).Screen;
@@ -356,7 +356,7 @@ public class ConsoleEnvironmentTests
 
         env.Environment.ReturnToShell();
         env.Environment.AfterTick();
-        Assert.Equal(256, env.Active.Session.Graphics.ScreenWidth);   // the system apps stay 256×256
+        Assert.Equal(384, env.Active.Session.Graphics.ScreenWidth);   // the system apps stay 384×256
     }
 
     [Fact]

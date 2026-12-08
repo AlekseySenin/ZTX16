@@ -36,7 +36,7 @@ IRuntimeProgram program;
 ResourceStore? resources = null;
 ZTX16.Platform.Storage.StorageSystem? storage = null;
 string title = "ZTX16";
-int screenWidth = ScreenConfig.Default, screenHeight = ScreenConfig.Default;
+int screenWidth = ScreenConfig.DefaultWidth, screenHeight = ScreenConfig.DefaultHeight;
 try
 {
     options = HostOptions.Parse(args);

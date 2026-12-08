@@ -12,7 +12,7 @@ namespace ZTX16Sound;
 /// </summary>
 public sealed partial class App
 {
-    private const int SeqX = 87, StepWidth = 10, TrackRow = 20, TracksTop = 200;
+    private const int SeqX = 87, StepWidth = (W - 96) / 16, TrackRow = 20, TracksTop = 200;
 
     private static readonly string[] TrackKeys = { "Z", "X", "C", "V", "B", "N", "M", "Q" };
 
@@ -32,13 +32,13 @@ public sealed partial class App
         if (_ui.Button(188, 222, 30, "METRO", _engine.Metronome, "METRONOME")) _engine.Metronome = !_engine.Metronome;
         if (p.Tracks.Count == 0)
         {
-            _ui.Label("THIS LOOP HAS NO SEQUENCER TRACKS.", 40, 140, Ui.Light);
-            if (_ui.Button(40, 120, 120, "MAKE TRACKS FROM ITS NOTES", false))
+            _ui.Label("THIS LOOP HAS NO SEQUENCER TRACKS.", (W / 2) - 68, 140, Ui.Light);
+            if (_ui.Button((W / 2) - 60, 120, 120, "MAKE TRACKS FROM ITS NOTES", false))
             {
                 TracksFromNotes(p);
             }
 
-            if (_ui.Button(40, 106, 120, "LOAD A KIT", false))
+            if (_ui.Button((W / 2) - 60, 106, 120, "LOAD A KIT", false))
             {
                 OpenChooser(KindKit);
             }

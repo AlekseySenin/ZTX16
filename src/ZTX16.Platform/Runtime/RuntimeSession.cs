@@ -15,7 +15,7 @@ public sealed class RuntimeSession
     private bool _deinitialized;
 
     internal RuntimeSession(IRuntimeProgram program, int audioSampleRate, ResourceStore? resources = null, Storage.StorageSystem? storage = null,
-        int screenWidth = GraphicsSystem.DefaultScreenSize, int screenHeight = GraphicsSystem.DefaultScreenSize)
+        int screenWidth = GraphicsSystem.DefaultScreenWidth, int screenHeight = GraphicsSystem.DefaultScreenHeight)
     {
         ArgumentNullException.ThrowIfNull(program);
         _program = program;

@@ -12,9 +12,6 @@ namespace ZTX16.Platform.Graphics;
 /// </remarks>
 public sealed class GraphicsLayer
 {
-    /// <summary>Default width and height of the screen in pixels.</summary>
-    public const int ScreenSize = 256;
-
     /// <summary>
     /// Provisional implementation limit on layer size per axis, in screens.
     /// Not a public machine-profile guarantee yet.
@@ -23,7 +20,7 @@ public sealed class GraphicsLayer
 
     private byte[] _pixels;
 
-    internal GraphicsLayer(int index, int screenWidth = ScreenSize, int screenHeight = ScreenSize)
+    internal GraphicsLayer(int index, int screenWidth = GraphicsSystem.DefaultScreenWidth, int screenHeight = GraphicsSystem.DefaultScreenHeight)
     {
         Index = index;
         WidthInScreens = 1;

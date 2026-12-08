@@ -443,7 +443,7 @@ public class SampleCartridgeTests
 
         // Starts at x = 120 and moves 2 px per tick to the left.
         Assert.Equal(11, session.Graphics.Layers[2].GetPixel(100, 120));
-        Assert.Equal(512, session.Graphics.Layers[0].Width);
+        Assert.Equal(768, session.Graphics.Layers[0].Width);
         Assert.Equal(7, session.Graphics.Layers[1].GetPixel(0, 0));
         Assert.Equal(5, session.Graphics.DisplayLayers[0].OriginX);
     }

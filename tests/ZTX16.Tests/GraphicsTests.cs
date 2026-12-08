@@ -53,7 +53,7 @@ public class GraphicsLayerTests
     [Fact]
     public void UsesLowerLeftOriginStorage()
     {
-        var graphics = new GraphicsSystem();
+        var graphics = new GraphicsSystem(256, 256);
         GraphicsLayer layer = graphics.Layers[0];
 
         layer.SetPixel(0, 0, 7);
@@ -64,7 +64,7 @@ public class GraphicsLayerTests
     [Fact]
     public void ResizeProducesClearedBufferOfScreenMultiples()
     {
-        GraphicsLayer layer = new GraphicsSystem().Layers[3];
+        GraphicsLayer layer = new GraphicsSystem(256, 256).Layers[3];
         layer.Fill(5);
 
         layer.Resize(2, 3);
@@ -77,7 +77,7 @@ public class GraphicsLayerTests
     [Fact]
     public void ResizeToSameSizeStillClears()
     {
-        GraphicsLayer layer = new GraphicsSystem().Layers[0];
+        GraphicsLayer layer = new GraphicsSystem(256, 256).Layers[0];
         layer.Fill(4);
         layer.Resize(1, 1);
         Assert.Equal(0, layer.GetPixel(10, 10));
@@ -89,14 +89,14 @@ public class GraphicsLayerTests
     [InlineData(GraphicsLayer.MaxScreensPerAxis + 1, 1)]
     public void ResizeRejectsInvalidSizes(int w, int h)
     {
-        GraphicsLayer layer = new GraphicsSystem().Layers[0];
+        GraphicsLayer layer = new GraphicsSystem(256, 256).Layers[0];
         Assert.Throws<ArgumentOutOfRangeException>(() => layer.Resize(w, h));
     }
 
     [Fact]
     public void PixelAccessOutsideLayerIsAnError()
     {
-        GraphicsLayer layer = new GraphicsSystem().Layers[0];
+        GraphicsLayer layer = new GraphicsSystem(256, 256).Layers[0];
         Assert.Throws<ArgumentOutOfRangeException>(() => layer.SetPixel(256, 0, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => layer.GetPixel(0, -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => layer.SetPixel(0, 0, 32));
@@ -105,7 +105,7 @@ public class GraphicsLayerTests
     [Fact]
     public void FillRectangleClipsToLayer()
     {
-        GraphicsLayer layer = new GraphicsSystem().Layers[0];
+        GraphicsLayer layer = new GraphicsSystem(256, 256).Layers[0];
         layer.FillRectangle(-10, 250, 20, 20, 9);
 
         Assert.Equal(9, layer.GetPixel(0, 250));
@@ -129,7 +129,7 @@ public class CompositionTests
     [Fact]
     public void HighestNonTransparentLayerWins()
     {
-        var graphics = new GraphicsSystem();
+        var graphics = new GraphicsSystem(256, 256);
         graphics.Layers[0].Fill(1);
         graphics.Layers[5].SetPixel(3, 4, 5);
         graphics.Layers[2].SetPixel(3, 4, 2);
@@ -143,14 +143,14 @@ public class CompositionTests
     [Fact]
     public void AllTransparentGivesBackdropIndex()
     {
-        byte[] frame = Compose(new GraphicsSystem());
+        byte[] frame = Compose(new GraphicsSystem(256, 256));
         Assert.All(frame, value => Assert.Equal(0, value));
     }
 
     [Fact]
     public void DisabledLayerIsSkippedButKeepsContents()
     {
-        var graphics = new GraphicsSystem();
+        var graphics = new GraphicsSystem(256, 256);
         graphics.Layers[0].Fill(1);
         graphics.Layers[7].Fill(7);
         graphics.DisplayLayers[7].Enabled = false;
@@ -162,7 +162,7 @@ public class CompositionTests
     [Fact]
     public void DisplayOriginSelectsRegionOfLargerLayer()
     {
-        var graphics = new GraphicsSystem();
+        var graphics = new GraphicsSystem(256, 256);
         GraphicsLayer layer = graphics.Layers[1];
         layer.Resize(2, 2);
         layer.SetPixel(300, 260, 9);
@@ -174,7 +174,7 @@ public class CompositionTests
     [Fact]
     public void DisplayWindowWrapsAroundLayerEdges()
     {
-        var graphics = new GraphicsSystem();
+        var graphics = new GraphicsSystem(256, 256);
         GraphicsLayer layer = graphics.Layers[0];
         layer.SetPixel(0, 0, 3);
         graphics.DisplayLayers[0].SetOrigin(-10, -20);
@@ -185,7 +185,7 @@ public class CompositionTests
     [Fact]
     public void ArgbConversionFlipsToTopDownAndUsesBackdropColor()
     {
-        var graphics = new GraphicsSystem();
+        var graphics = new GraphicsSystem(256, 256);
         graphics.Palette.SetColor(0, new Color(0, 0, 7));
         graphics.Palette.SetColor(5, new Color(7, 0, 0));
         graphics.Layers[0].SetPixel(0, 0, 5);

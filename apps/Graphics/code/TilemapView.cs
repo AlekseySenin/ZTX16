@@ -25,9 +25,9 @@ public sealed partial class Editor
 
     // ---- tilemap view geometry ----------------------------------------------------------------------------
 
-    private int ViewVisibleWidth() => ViewWidth / _viewZoom;
+    private int ViewVisibleWidth() => Min(ViewWidth / _viewZoom, Image.Size);
 
-    private int ViewVisibleHeight() => ViewHeight / _viewZoom;
+    private int ViewVisibleHeight() => Min(ViewHeight / _viewZoom, Image.Size);
 
     private int ViewRangeX() => Image.Size - ViewVisibleWidth();
 
@@ -338,7 +338,7 @@ public sealed partial class Editor
     }
 
     // The swap button at the right end of the toolbar.
-    private const int SwapButtonX = 245, SwapButtonWidth = 10;
+    private const int SwapButtonX = 373, SwapButtonWidth = 10;
 
     private void DrawSwapButton()
     {

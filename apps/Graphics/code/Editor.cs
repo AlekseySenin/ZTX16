@@ -20,7 +20,7 @@ public sealed partial class Editor : ICartridge
     // Layers: 0 static background (panels, checkerboards), 1 pixels, 2 overlays and interface.
     private const int Back = 0, Pixels = 1, Ui = 2;
     private const string Font = "small";
-    private const int Screen = 256;
+    private const int Width = 384, Height = 256;
     private const int CharWidth = 4;
     private const int LineHeight = 7;
 
@@ -30,7 +30,7 @@ public sealed partial class Editor : ICartridge
     // The small panel (top left) and the big area (right), each with a zoom slider right of its vertical scrollbar.
     // The tilemap view and the work area take one each; the swap button (or Tab) exchanges them.
     private const int SmallX = 0, SmallY = 168, SmallWidth = 80, SmallHeight = 76, SmallZoomX = 86;
-    private const int BigX = 93, BigY = 5, BigWidth = 151, BigHeight = 240, BigZoomX = 250;
+    private const int BigX = 93, BigY = 5, BigWidth = 279, BigHeight = 240, BigZoomX = 378;
     private const int ZoomWidth = 6;
     private bool _swapped;                                 // the tilemap in the big area
 
@@ -1542,7 +1542,7 @@ public sealed partial class Editor : ICartridge
     private void DrawBackground()
     {
         Graphics.Clear(Back);
-        Graphics.FillRect(Back, 0, 0, Screen, Screen, _theme.Panel);
+        Graphics.FillRect(Back, 0, 0, Width, Height, _theme.Panel);
         Checker(ViewX, ViewY, ViewWidth, ViewHeight, 4);
 
         int w = Min(MainWidth, ContentWidth() * _zoom), h = Min(MainHeight, ContentHeight() * _zoom);
@@ -1657,7 +1657,7 @@ public sealed partial class Editor : ICartridge
 
     private void DrawToolbar()
     {
-        Graphics.FillRect(Ui, 0, ToolbarY, Screen, 11, _theme.Mid);
+        Graphics.FillRect(Ui, 0, ToolbarY, Width, 11, _theme.Mid);
         int mx = Input.MouseX, my = Input.MouseY;
         for (int i = 0; i < ToolbarLabels.Length; i++)
         {
@@ -1833,14 +1833,14 @@ public sealed partial class Editor : ICartridge
         }
 
         int width = (text.Length * CharWidth) + 5, height = 9;
-        int x = Clamp(mx + 6, 0, Screen - width), y = my - height - 4;
+        int x = Clamp(mx + 6, 0, Width - width), y = my - height - 4;
         if (y < 0)
         {
             y = my + 8;
         }
 
         Graphics.FillRect(Ui, x, y, width, height, _theme.Dark);
-        Outline(Ui, x, y, width, height, 0, 0, Screen, Screen, _theme.Light);
+        Outline(Ui, x, y, width, height, 0, 0, Width, Height, _theme.Light);
         Text.Draw(Ui, text, x + 3, y + 2, _theme.Light, Font);
     }
 
@@ -1957,7 +1957,7 @@ public sealed partial class Editor : ICartridge
 
     private void DrawExplorer()
     {
-        Box(16, 20, Screen - 32, ExplorerTopY + 12 - 20);
+        Box(16, 20, Width - 32, ExplorerTopY + 12 - 20);
         Text.Draw(Ui, (_pickFolder ? "CHOOSE FOLDER  " : _explorerFilter == ".pal" ? "LOAD PALETTE  " : "OPEN  ") + _explorerDir, 20, ExplorerTopY + 3, _theme.Accent, Font);
         int rows = ExplorerRows();
         for (int r = 0; r < rows; r++)
@@ -1971,7 +1971,7 @@ public sealed partial class Editor : ICartridge
             int y = ExplorerTopY - ((r + 1) * LineHeight);
             if (index == _explorerIndex)
             {
-                Graphics.FillRect(Ui, 18, y, Screen - 36, LineHeight, _theme.Mid);
+                Graphics.FillRect(Ui, 18, y, Width - 36, LineHeight, _theme.Mid);
             }
 
             string entry = _entries[index];
@@ -1989,9 +1989,9 @@ public sealed partial class Editor : ICartridge
 
     private void DrawPrompt()
     {
-        Box(16, 108, Screen - 32, 34);
+        Box(16, 108, Width - 32, 34);
         Text.Draw(Ui, _promptPurpose == 1 ? "SAVE IMAGE AS (workspace path)" : "SAVE PALETTE AS (workspace path)", 20, 132, _theme.Accent, Font);
-        Graphics.FillRect(Ui, 20, 118, Screen - 40, 9, _theme.Dark);
+        Graphics.FillRect(Ui, 20, 118, Width - 40, 9, _theme.Dark);
         string shown = _promptText.Length > 52 ? Strings.Sub(_promptText, _promptText.Length - 52) : _promptText;
         Text.Draw(Ui, shown, 22, 119, _theme.Light, Font);
         if ((_blink / 24) % 2 == 0)
@@ -2004,7 +2004,7 @@ public sealed partial class Editor : ICartridge
 
     private void DrawConfirm()
     {
-        Box(40, 108, Screen - 80, 30);
+        Box(40, 108, Width - 80, 30);
         Text.Draw(Ui, "Save this file?", 46, 128, _theme.Accent, Font);
         Text.Draw(Ui, _confirmAsset ? FileName(_assetPath) : _path.Length > 0 ? FileName(_path) : "untitled", 46, 120, _theme.Light, Font);
         Text.Draw(Ui, "Y yes  N no  Esc cancel", 46, 111, _theme.Light, Font);
@@ -2057,7 +2057,7 @@ public sealed partial class Editor : ICartridge
     private void Box(int x, int y, int width, int height)
     {
         Graphics.FillRect(Ui, x, y, width, height, _theme.Dark);
-        Outline(Ui, x, y, width, height, 0, 0, Screen, Screen, _theme.Accent);
+        Outline(Ui, x, y, width, height, 0, 0, Width, Height, _theme.Accent);
     }
 
     // A one-pixel rectangle outline clipped to a rectangle.

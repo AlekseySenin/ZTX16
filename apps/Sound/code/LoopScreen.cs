@@ -16,7 +16,7 @@ public sealed class UndoStep
 /// <summary>The LOOP screen: a piano roll with note loudness, and recording from the piano.</summary>
 public sealed partial class App
 {
-    private const int RollX = 23, RollWidth = 227, RollY = 30, RollHeight = 180, PitchHeight = 6, LoudY = 7, LoudHeight = 21;
+    private const int RollX = 23, RollWidth = W - 29, RollY = 30, RollHeight = 180, PitchHeight = 6, LoudY = 7, LoudHeight = 21;
     private const int RollRows = RollHeight / PitchHeight;
 
     private int _tickWidth = 8;
@@ -57,7 +57,7 @@ public sealed partial class App
         Roll(p);
         Loudness(p);
         _rollTick = _ui.HScroll(911, RollX, 1, RollWidth, _rollTick, RollWidth / _tickWidth, p.Length);
-        _rollLow = _ui.VScroll(912, 251, RollY, RollHeight, 128 - RollRows - _rollLow, RollRows, 128);
+        _rollLow = _ui.VScroll(912, W - 5, RollY, RollHeight, 128 - RollRows - _rollLow, RollRows, 128);
         _rollLow = 128 - RollRows - _rollLow;
     }
 
