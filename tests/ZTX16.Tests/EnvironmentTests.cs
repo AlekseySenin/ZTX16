@@ -175,9 +175,11 @@ internal sealed class EnvironmentDriver : IDisposable
     }
 
     /// <summary>Ticks (letting background work finish) until <paramref name="done"/> holds; false on timeout.</summary>
-    public bool TickUntil(Func<bool> done, int maxTicks = 400)
+    // Waits by time, not by ticks: the first code analysis loads the compiler, which takes seconds on a slow machine.
+    public bool TickUntil(Func<bool> done, int maxSeconds = 20)
     {
-        for (int i = 0; i < maxTicks; i++)
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.Elapsed.TotalSeconds < maxSeconds)
         {
             if (done())
             {
