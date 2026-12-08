@@ -28,7 +28,8 @@ internal static unsafe partial class HostShell
     {
         if (!OperatingSystem.IsWindows())
         {
-            HasConsole = true;
+            // Started from the app menu there is no terminal: errors then go to a message box.
+            HasConsole = !Console.IsErrorRedirected;
             return;
         }
 
@@ -41,9 +42,35 @@ internal static unsafe partial class HostShell
         }
     }
 
+    /// <summary>Where errors are also written: %LOCALAPPDATA%/ZTX16/error.log (~/.local/share/ZTX16/error.log on Linux).</summary>
+    public static string LogPath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZTX16", "error.log");
+
+    /// <summary>Adds a dated line to the error log. Never fails: the log is only a help.</summary>
+    public static void WriteLog(string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+            File.AppendAllText(LogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}{Environment.NewLine}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // No log then.
+        }
+    }
+
+    /// <summary>A crash nobody caught still reaches the log and the person, instead of vanishing.</summary>
+    public static void ReportCrashes()
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            Error($"ZTX16 stopped because of an error: {e.ExceptionObject}");
+    }
+
     /// <summary>Reports an error: on the console, or in a message box when there is none.</summary>
     public static void Error(string message)
     {
+        WriteLog(message);
         if (HasConsole)
         {
             Console.Error.WriteLine($"ZTX16: {message}");

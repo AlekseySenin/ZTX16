@@ -249,10 +249,24 @@ internal sealed unsafe class SdlHost : IDisposable
             throw new InvalidOperationException($"SDL_CreateWindow failed: {SDL_GetError()}");
         }
 
+        // OpenGL first; old graphics cards (or drivers) without it get SDL's best other renderer, and at last
+        // drawing without the graphics card ("software"): slower, but it always works.
         _renderer = SDL_CreateRenderer(_window, "opengl");
         if (_renderer == null)
         {
-            throw new InvalidOperationException($"OpenGL renderer unavailable: {SDL_GetError()}");
+            string openGlError = SDL_GetError() ?? "";
+            _renderer = SDL_CreateRenderer(_window, (string?)null);
+            if (_renderer == null)
+            {
+                _renderer = SDL_CreateRenderer(_window, "software");
+            }
+
+            if (_renderer == null)
+            {
+                throw new InvalidOperationException($"No way to draw the window. OpenGL: {openGlError}. Software: {SDL_GetError()}");
+            }
+
+            Console.Error.WriteLine($"ZTX16: OpenGL is not available ({openGlError}); drawing with \"{SDL_GetRendererName(_renderer)}\" instead.");
         }
 
         SDL_SetRenderLogicalPresentation(_renderer, _width, _height, SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);

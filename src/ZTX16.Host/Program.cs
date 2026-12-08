@@ -10,6 +10,7 @@ using ZTX16.Platform.Authoring;
 // ZTX16.exe is a GUI program: double-clicking it opens no console. Started from a terminal it attaches to
 // that terminal; otherwise errors are shown in message boxes.
 HostShell.AttachConsole();
+HostShell.ReportCrashes();
 
 // Marks system apps that come from the executable itself rather than a system/ folder.
 const string EmbeddedApps = "<embedded>";
