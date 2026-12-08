@@ -29,7 +29,21 @@ jobs:
             11.0.x
 
       - name: Test
-        run: dotnet test tests/ZTX16.Tests --nologo
+        run: dotnet test tests/ZTX16.Tests --nologo --logger "trx;LogFileName=results.trx"
+
+      # Failed tests become annotations on the run, readable without signing in.
+      - name: Report failed tests
+        if: failure()
+        shell: pwsh
+        run: |
+          $file = Get-ChildItem -Recurse -Filter results.trx | Select-Object -First 1
+          if (-not $file) { Write-Output "::error title=No test results::the tests did not run (a build error?)"; exit 0 }
+          [xml]$trx = Get-Content $file.FullName
+          foreach ($r in $trx.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq "Failed" }) {
+            $message = ($r.Output.ErrorInfo.Message + " " + $r.Output.ErrorInfo.StackTrace) -replace "\r?\n", " "
+            if ($message.Length -gt 900) { $message = $message.Substring(0, 900) }
+            Write-Output "::error title=$($r.testName)::$message"
+          }
 
       - name: Build for Windows
         run: powershell -ExecutionPolicy Bypass -File tools/publish.ps1
