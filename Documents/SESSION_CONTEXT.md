@@ -65,7 +65,9 @@ Releases and the Linux installer (2026-12-08):
 
 ## Open points
 
-- The Linux build has not been run on a real machine yet; wait for the user's report.
+- The netbook (2026-12-09): 64-bit kernel but a 32-bit (i386) system, so ZTX16 fails with "libstdc++.so.6: cannot
+  open shared object file". The installer now refuses such a system. Fix: install a 64-bit Linux (advised), or add
+  amd64 libraries with dpkg multiarch (untested).
 - One code editor test (`SwitchingFilesAsksToSaveUnsavedChanges`) failed once and passed on every rerun: possibly
   flaky.
 

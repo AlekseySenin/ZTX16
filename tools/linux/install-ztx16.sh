@@ -69,6 +69,17 @@ fi
 
 # 1. ZTX16 runs only on 64-bit Linux: .NET has no 32-bit Linux version.
 arch=$(uname -m)
+# A 64-bit kernel can run a 32-bit system (Debian "i386"): uname then says x86_64, but the 64-bit libraries
+# ZTX16 needs are missing. dpkg tells the system's own architecture.
+if [ "$arch" = "x86_64" ] && command -v dpkg > /dev/null 2>&1; then
+    system=$(dpkg --print-architecture 2> /dev/null)
+    if [ -n "$system" ] && [ "$system" != "amd64" ]; then
+        fail "ядро цього Linux 64-бітне, але сама система 32-бітна ($system).
+ZTX16 потребує 64-бітної системи: у цій йому бракує 64-бітних бібліотек.
+Поставте 64-бітний Linux, наприклад Debian 12 з LXDE (процесор це підтримує)."
+    fi
+fi
+
 if [ "$arch" != "x86_64" ]; then
     fail "ZTX16 працює лише на 64-бітному Linux (x86_64), а ця система — $arch.
 Якщо процесор 64-бітний (команда «grep -o -w lm /proc/cpuinfo» виводить «lm»),
