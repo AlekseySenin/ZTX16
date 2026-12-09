@@ -65,7 +65,7 @@ Without a cartridge the host boots into the ZTX16 Console (system apps in `syste
 |---|---|
 | F11 | toggle fullscreen (host) |
 | F10 | cycle window scale 1–4× (host) |
-| Ctrl+F1 | show or hide the ticks-per-second counter, with the time per tick (VM, FRAME, SHOW) and the renderer (host). `ZTX16_RENDERER=software` (an env var) picks another SDL renderer |
+| Ctrl+F1 | show or hide the ticks-per-second counter, with the time per tick (VM, FRAME, SHOW) and the renderer (host). `ZTX16_RENDERER` (an env var: `opengl`, `direct`, `software`...) picks how to draw; without a graphics card ZTX16 draws "direct" by itself |
 
 Diagnostic program: arrows / WASD / D-pad / left stick move the square (its height sets the tone pitch), Space toggles the test tone, 1–8 toggle Display Layers, Escape exits. Red marker = lower-left (0,0), blue marker = upper-right.
 

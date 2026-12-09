@@ -39,6 +39,15 @@ internal sealed unsafe class SdlHost : IDisposable
     private long _vmTime, _frameTime, _showTime;
     private double _vmMs, _frameMs, _showMs;
     private string _gpu = "";            // what really draws for OpenGL (e.g. "llvmpipe" means no video card)
+    private string _drawingWith = "";    // the SDL renderer's name, or "direct"
+    private const int OverlayColumns = 40, OverlayRows = 6;
+
+    // The direct presentation (no renderer, see PresentDirect) and where it last put the frame in the window.
+    private bool _direct;
+    private SDL_Surface* _directSurface;
+    private int _directSurfaceW, _directSurfaceH, _directScale = 1, _directX, _directY;
+    private SDL_Surface* _overlay;       // the Ctrl+F1 counter, drawn by a software renderer of its own
+    private SDL_Renderer* _overlayRenderer;
     private SDL_Renderer* _renderer;
     private SDL_Texture* _texture;
     private SdlAudioOutput? _audio;
@@ -237,6 +246,16 @@ internal sealed unsafe class SdlHost : IDisposable
             SDL_DestroyRenderer(_renderer);
         }
 
+        if (_overlayRenderer != null)
+        {
+            SDL_DestroyRenderer(_overlayRenderer);
+        }
+
+        if (_overlay != null)
+        {
+            SDL_DestroySurface(_overlay);
+        }
+
         if (_window != null)
         {
             SDL_DestroyWindow(_window);
@@ -260,34 +279,67 @@ internal sealed unsafe class SdlHost : IDisposable
 
         // OpenGL first; old graphics cards (or drivers) without it get SDL's best other renderer, and at last
         // drawing without the graphics card ("software"): slower, but it always works.
-        // ZTX16_RENDERER picks another SDL renderer to try first (e.g. "software", "opengles2", "vulkan").
-        string wanted = Environment.GetEnvironmentVariable("ZTX16_RENDERER") is { Length: > 0 } chosen ? chosen : "opengl";
-        _renderer = SDL_CreateRenderer(_window, wanted);
-        if (_renderer == null)
+        // ZTX16_RENDERER picks another SDL renderer to try first (e.g. "software", "opengles2", "vulkan"), or
+        // "direct": no renderer at all (see PresentDirect).
+        string? chosen = Environment.GetEnvironmentVariable("ZTX16_RENDERER");
+        string wanted = chosen is { Length: > 0 } ? chosen : "opengl";
+        if (wanted != "direct")
         {
-            string openGlError = SDL_GetError() ?? "";
-            _renderer = SDL_CreateRenderer(_window, (string?)null);
+            _renderer = SDL_CreateRenderer(_window, wanted);
             if (_renderer == null)
             {
-                _renderer = SDL_CreateRenderer(_window, "software");
+                string openGlError = SDL_GetError() ?? "";
+                _renderer = SDL_CreateRenderer(_window, (string?)null);
+                if (_renderer == null)
+                {
+                    _renderer = SDL_CreateRenderer(_window, "software");
+                }
+
+                if (_renderer == null)
+                {
+                    throw new InvalidOperationException($"No way to draw the window. OpenGL: {openGlError}. Software: {SDL_GetError()}");
+                }
+
+                Console.Error.WriteLine($"ZTX16: \"{wanted}\" is not available ({openGlError}); drawing with \"{SDL_GetRendererName(_renderer)}\" instead.");
             }
 
-            if (_renderer == null)
-            {
-                throw new InvalidOperationException($"No way to draw the window. OpenGL: {openGlError}. Software: {SDL_GetError()}");
-            }
-
-            Console.Error.WriteLine($"ZTX16: \"{wanted}\" is not available ({openGlError}); drawing with \"{SDL_GetRendererName(_renderer)}\" instead.");
+            _gpu = OpenGlRendererName();
         }
 
-        SDL_SetRenderLogicalPresentation(_renderer, _width, _height, SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
-        _gpu = OpenGlRendererName();
-        Console.Error.WriteLine($"ZTX16: video \"{SDL_GetCurrentVideoDriver()}\", drawing with \"{SDL_GetRendererName(_renderer)}\"{(_gpu.Length > 0 ? $" on \"{_gpu}\"" : "")}.");
+        // OpenGL without a graphics card (Mesa's llvmpipe or softpipe draw with the CPU) and SDL's software renderer
+        // are slow at scaling the frame up; then ZTX16 scales it into the window by itself, unless a renderer was
+        // chosen with ZTX16_RENDERER.
+        string rendererName = _renderer == null ? "" : SDL_GetRendererName(_renderer) ?? "";
+        bool noGraphicsCard = _gpu.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase)
+            || _gpu.Contains("softpipe", StringComparison.OrdinalIgnoreCase) || rendererName == "software";
+        if (wanted == "direct" || (chosen is not { Length: > 0 } && noGraphicsCard))
+        {
+            if (_renderer != null)
+            {
+                SDL_DestroyRenderer(_renderer);
+                _renderer = null;
+            }
+
+            // The window surface itself, without SDL putting it on an OpenGL texture.
+            SDL_SetHint("SDL_FRAMEBUFFER_ACCELERATION", "0");
+            _direct = true;
+            _drawingWith = "direct";
+        }
+        else
+        {
+            SDL_SetRenderLogicalPresentation(_renderer, _width, _height, SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+            CreateTexture();
+            _drawingWith = rendererName;
+        }
+
+        Console.Error.WriteLine($"ZTX16: video \"{SDL_GetCurrentVideoDriver()}\", drawing with \"{_drawingWith}\"{(_gpu.Length > 0 ? $" (OpenGL on \"{_gpu}\")" : "")}.");
+        if (_direct)
+        {
+            _gpu = "";
+        }
 
         // Text input events (Input.GetText) for typing; key events keep flowing as well.
         SDL_StartTextInput(_window);
-
-        CreateTexture();
 
         if (_fullscreen)
         {
@@ -340,14 +392,18 @@ internal sealed unsafe class SdlHost : IDisposable
         _frame = new byte[width * height];
         _argb = new uint[width * height];
         _input?.SetDisplayHeight(height);
-        if (_renderer == null)
+        if (_window == null)
         {
             return;
         }
 
-        SDL_DestroyTexture(_texture);
-        CreateTexture();
-        SDL_SetRenderLogicalPresentation(_renderer, width, height, SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+        if (_renderer != null)
+        {
+            SDL_DestroyTexture(_texture);
+            CreateTexture();
+            SDL_SetRenderLogicalPresentation(_renderer, width, height, SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+        }
+
         if (!_fullscreen)
         {
             int scale = Math.Max(1, Math.Min(_scale, 1024 / Math.Max(width, height)));
@@ -383,20 +439,157 @@ internal sealed unsafe class SdlHost : IDisposable
 
         long framed = Stopwatch.GetTimestamp();
         _frameTime += framed - started;
-        fixed (uint* pixels = _argb)
+        CountTicks();
+        if (_direct)
         {
-            SDL_UpdateTexture(_texture, null, (IntPtr)pixels, _width * sizeof(uint));
+            PresentDirect();
+        }
+        else
+        {
+            fixed (uint* pixels = _argb)
+            {
+                SDL_UpdateTexture(_texture, null, (IntPtr)pixels, _width * sizeof(uint));
+            }
+
+            SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255);
+            SDL_RenderClear(_renderer);
+            SDL_RenderTexture(_renderer, _texture, null, null);
+            if (_showTps)
+            {
+                DrawTicks(_renderer);
+            }
+
+            SDL_RenderPresent(_renderer);
         }
 
-        SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255);
-        SDL_RenderClear(_renderer);
-        SDL_RenderTexture(_renderer, _texture, null, null);
-        CountTicks();
-        SDL_RenderPresent(_renderer);
         _showTime += Stopwatch.GetTimestamp() - framed;
     }
 
-    // Counts the ticks shown each second; with Ctrl+F1 the count is drawn in the top left corner, over the screen.
+    // Without a renderer: the frame is scaled up by a whole number with plain copies straight into the window's
+    // own pixels, centred with black borders. On a computer without a working graphics card this is much faster
+    // than OpenGL drawn by the CPU.
+    private void PresentDirect()
+    {
+        SDL_Surface* surface = SDL_GetWindowSurface(_window);
+        if (surface == null)
+        {
+            return;
+        }
+
+        int scale = Math.Max(1, Math.Min(surface->w / _width, surface->h / _height));
+        int left = Math.Max(0, (surface->w - (_width * scale)) / 2);
+        int top = Math.Max(0, (surface->h - (_height * scale)) / 2);
+        if (surface != _directSurface || surface->w != _directSurfaceW || surface->h != _directSurfaceH
+            || scale != _directScale || left != _directX || top != _directY)
+        {
+            // A new size or place: paint the borders black once.
+            SDL_FillSurfaceRect(surface, null, 0);
+            _directSurface = surface;
+            _directSurfaceW = surface->w;
+            _directSurfaceH = surface->h;
+            _directScale = scale;
+            _directX = left;
+            _directY = top;
+        }
+
+        bool fits = surface->w >= _width * scale && surface->h >= _height * scale;
+        bool sameLayout = surface->format == SDL_PixelFormat.SDL_PIXELFORMAT_XRGB8888 || surface->format == SDL_PixelFormat.SDL_PIXELFORMAT_ARGB8888;
+        fixed (uint* source = _argb)
+        {
+            if (fits && sameLayout && SDL_LockSurface(surface))
+            {
+                byte* pixels = (byte*)surface->pixels;
+                int pitch = surface->pitch;
+                long rowBytes = (long)_width * scale * sizeof(uint);
+                for (int y = 0; y < _height; y++)
+                {
+                    uint* from = source + (y * _width);
+                    uint* row = (uint*)(pixels + ((long)(top + (y * scale)) * pitch)) + left;
+                    if (scale == 1)
+                    {
+                        Buffer.MemoryCopy(from, row, rowBytes, rowBytes);
+                        continue;
+                    }
+
+                    uint* to = row;
+                    for (int x = 0; x < _width; x++)
+                    {
+                        uint colour = from[x];
+                        for (int k = 0; k < scale; k++)
+                        {
+                            *to++ = colour;
+                        }
+                    }
+
+                    for (int k = 1; k < scale; k++)
+                    {
+                        Buffer.MemoryCopy(row, (byte*)row + ((long)k * pitch), rowBytes, rowBytes);
+                    }
+                }
+
+                SDL_UnlockSurface(surface);
+            }
+            else
+            {
+                // Another pixel format: let SDL convert and scale.
+                SDL_Surface* frame = SDL_CreateSurfaceFrom(_width, _height, SDL_PixelFormat.SDL_PIXELFORMAT_ARGB8888, (IntPtr)source, _width * sizeof(uint));
+                if (frame != null)
+                {
+                    var target = new SDL_Rect { x = left, y = top, w = _width * scale, h = _height * scale };
+                    SDL_BlitSurfaceScaled(frame, null, surface, &target, SDL_ScaleMode.SDL_SCALEMODE_NEAREST);
+                    SDL_DestroySurface(frame);
+                }
+            }
+        }
+
+        if (_showTps)
+        {
+            DrawTicksDirect(surface, left, top, scale);
+        }
+
+        SDL_UpdateWindowSurface(_window);
+    }
+
+    // The Ctrl+F1 counter without a renderer: drawn on a small surface of its own, then scaled onto the window.
+    private void DrawTicksDirect(SDL_Surface* surface, int left, int top, int scale)
+    {
+        if (_overlay == null)
+        {
+            _overlay = SDL_CreateSurface((OverlayColumns * 8) + 4, (OverlayRows * 10) + 2, SDL_PixelFormat.SDL_PIXELFORMAT_ARGB8888);
+            if (_overlay == null)
+            {
+                return;
+            }
+
+            _overlayRenderer = SDL_CreateSoftwareRenderer(_overlay);
+            SDL_SetSurfaceBlendMode(_overlay, SDL_BlendMode.SDL_BLENDMODE_BLEND);
+        }
+
+        if (_overlayRenderer == null)
+        {
+            return;
+        }
+
+        SDL_SetRenderDrawColor(_overlayRenderer, 0, 0, 0, 0);
+        SDL_RenderClear(_overlayRenderer);
+        DrawTicks(_overlayRenderer);
+        SDL_FlushRenderer(_overlayRenderer);
+        var target = new SDL_Rect { x = left, y = top, w = _overlay->w * scale, h = _overlay->h * scale };
+        SDL_BlitSurfaceScaled(_overlay, null, surface, &target, SDL_ScaleMode.SDL_SCALEMODE_NEAREST);
+    }
+
+    // Window coordinates of a mouse event → screen coordinates (top-left origin) for the direct presentation.
+    private void ToDirectScreen(ref float x, ref float y)
+    {
+        int windowW, windowH, pixelsW, pixelsH;
+        SDL_GetWindowSize(_window, &windowW, &windowH);
+        SDL_GetWindowSizeInPixels(_window, &pixelsW, &pixelsH);
+        float density = windowW > 0 ? (float)pixelsW / windowW : 1f;
+        x = ((x * density) - _directX) / _directScale;
+        y = ((y * density) - _directY) / _directScale;
+    }
+
+    // Counts the ticks shown each second, and the average time per tick of each part.
     private void CountTicks()
     {
         _ticksCounted++;
@@ -414,12 +607,11 @@ internal sealed unsafe class SdlHost : IDisposable
             _showTime = 0;
             _countStart = now;
         }
+    }
 
-        if (!_showTps)
-        {
-            return;
-        }
-
+    // The Ctrl+F1 counter in the top left corner, over the screen.
+    private void DrawTicks(SDL_Renderer* renderer)
+    {
         // Ticks per second, then where a tick's time goes (60 TPS leaves 16.7 ms): running the machine (VM), making
         // the frame from the layers (FRAME), uploading and showing it (SHOW); then how it is drawn.
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
@@ -429,22 +621,24 @@ internal sealed unsafe class SdlHost : IDisposable
             "VM    " + _vmMs.ToString("0.0", invariant) + " MS",
             "FRAME " + _frameMs.ToString("0.0", invariant) + " MS",
             "SHOW  " + _showMs.ToString("0.0", invariant) + " MS",
-            (SDL_GetRendererName(_renderer) ?? "?").ToUpperInvariant(),
-            _gpu.Length > 40 ? _gpu[..40].ToUpperInvariant() : _gpu.ToUpperInvariant(),
+            _drawingWith.ToUpperInvariant(),
+            _gpu.Length > OverlayColumns ? _gpu[..OverlayColumns].ToUpperInvariant() : _gpu.ToUpperInvariant(),
         };
         int width = 0;
+        int rows = 0;
         foreach (string line in lines)
         {
             width = Math.Max(width, line.Length);
+            rows += line.Length > 0 ? 1 : 0;
         }
 
-        var back = new SDL_FRect { x = 0, y = 0, w = (width * 8) + 4, h = (lines.Length * 10) + 2 };
-        SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255);
-        SDL_RenderFillRect(_renderer, &back);
-        SDL_SetRenderDrawColor(_renderer, 255, 230, 0, 255);
+        var back = new SDL_FRect { x = 0, y = 0, w = (width * 8) + 4, h = (rows * 10) + 2 };
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderFillRect(renderer, &back);
+        SDL_SetRenderDrawColor(renderer, 255, 230, 0, 255);
         for (int i = 0; i < lines.Length; i++)
         {
-            SDL_RenderDebugText(_renderer, 2, 2 + (i * 10), lines[i]);
+            SDL_RenderDebugText(renderer, 2, 2 + (i * 10), lines[i]);
         }
     }
 
@@ -486,7 +680,19 @@ internal sealed unsafe class SdlHost : IDisposable
                 case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN:
                 case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP:
                     // Window pixels → logical 256×256 render coordinates (top-left origin).
-                    SDL_ConvertEventToRenderCoordinates(_renderer, &e);
+                    if (_direct && e.Type == SDL_EventType.SDL_EVENT_MOUSE_MOTION)
+                    {
+                        ToDirectScreen(ref e.motion.x, ref e.motion.y);
+                    }
+                    else if (_direct)
+                    {
+                        ToDirectScreen(ref e.button.x, ref e.button.y);
+                    }
+                    else
+                    {
+                        SDL_ConvertEventToRenderCoordinates(_renderer, &e);
+                    }
+
                     if (e.Type == SDL_EventType.SDL_EVENT_MOUSE_MOTION)
                     {
                         _mouseInWindow = true;

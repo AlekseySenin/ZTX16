@@ -92,16 +92,14 @@ public sealed class GraphicsSystem
             throw new ArgumentException("Frame must hold exactly ScreenWidth × ScreenHeight entries.", nameof(frame));
         }
 
-        frame.Clear();
-        Span<bool> rowSettled = stackalloc bool[ScreenWidth];
-
+        // Bottom layer up: the lowest enabled layer is copied as it is (its 0s are the backdrop), each higher one
+        // is laid over it where it is not transparent. Rows go in pieces where a layer wraps around.
         for (int y = 0; y < ScreenHeight; y++)
         {
             Span<byte> outRow = frame.Slice(y * ScreenWidth, ScreenWidth);
-            rowSettled.Clear();
-            int remaining = ScreenWidth;
+            bool first = true;
 
-            for (int layerIndex = LayerCount - 1; layerIndex >= 0 && remaining > 0; layerIndex--)
+            for (int layerIndex = 0; layerIndex < LayerCount; layerIndex++)
             {
                 DisplayLayer display = _displayLayers[layerIndex];
                 if (!display.Enabled)
@@ -115,24 +113,54 @@ public sealed class GraphicsSystem
                 ReadOnlySpan<byte> sourceRow = layer.Pixels.Slice(sourceY * width, width);
                 int sourceX = Wrap(display.OriginX, width);
 
-                for (int x = 0; x < ScreenWidth; x++)
+                for (int x = 0; x < ScreenWidth;)
                 {
-                    if (!rowSettled[x])
+                    int count = Math.Min(width - sourceX, ScreenWidth - x);
+                    if (first)
                     {
-                        byte value = sourceRow[sourceX];
-                        if (value != Palette.Transparent)
-                        {
-                            outRow[x] = value;
-                            rowSettled[x] = true;
-                            remaining--;
-                        }
+                        sourceRow.Slice(sourceX, count).CopyTo(outRow.Slice(x, count));
+                    }
+                    else
+                    {
+                        Overlay(sourceRow.Slice(sourceX, count), outRow.Slice(x, count));
                     }
 
-                    if (++sourceX == width)
-                    {
-                        sourceX = 0;
-                    }
+                    x += count;
+                    sourceX = 0;
                 }
+
+                first = false;
+            }
+
+            if (first)
+            {
+                outRow.Clear();
+            }
+        }
+    }
+
+    // Copies the non-transparent bytes of source over target (same length), many at a time where the CPU can.
+    private static void Overlay(ReadOnlySpan<byte> source, Span<byte> target)
+    {
+        int i = 0;
+        if (System.Numerics.Vector.IsHardwareAccelerated)
+        {
+            int step = System.Numerics.Vector<byte>.Count;
+            for (; i <= source.Length - step; i += step)
+            {
+                var s = new System.Numerics.Vector<byte>(source.Slice(i, step));
+                var t = new System.Numerics.Vector<byte>(target.Slice(i, step));
+                System.Numerics.Vector.ConditionalSelect(System.Numerics.Vector.Equals(s, System.Numerics.Vector<byte>.Zero), t, s)
+                    .CopyTo(target.Slice(i, step));
+            }
+        }
+
+        for (; i < source.Length; i++)
+        {
+            byte value = source[i];
+            if (value != Palette.Transparent)
+            {
+                target[i] = value;
             }
         }
     }

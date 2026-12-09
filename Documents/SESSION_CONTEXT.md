@@ -63,6 +63,13 @@ Releases and the Linux installer (2026-12-08):
   `--remove` uninstalls. `ZTX16_BASE` (an env var) points it at another place, for testing.
 - One-command install: `curl -fsSL https://github.com/AlekseySenin/ZTX16/releases/download/latest-build/install-ztx16.sh | bash`.
 
+Netbook speed (2026-12-10): Debian 13 amd64 + LXDE. OpenGL there is Mesa llvmpipe (no graphics card), so drawing
+was the bottleneck: VM 0.3–4 ms, FRAME (compose) ~10 ms, SHOW 41 ms (opengl/llvmpipe) or 84 ms (SDL software),
+11–18 TPS. Changes: Compose goes bottom layer up with SIMD overlays; without a graphics card (llvmpipe, softpipe,
+or SDL software) the host drops the renderer and scales the frame into the window surface itself ("direct",
+`SdlHost.PresentDirect`). `ZTX16_RENDERER` (env var) forces a renderer (`opengl`, `direct`, ...). Ctrl+F1 shows
+VM / FRAME / SHOW ms and the renderer. Waiting for the netbook numbers with "direct".
+
 ## Open points
 
 - The netbook (2026-12-09): 64-bit kernel but a 32-bit (i386) system, so ZTX16 fails with "libstdc++.so.6: cannot
