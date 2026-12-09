@@ -34,8 +34,11 @@ internal sealed unsafe class SdlHost : IDisposable
     private int _ticksCounted;
     private int _tps;
     private long _countStart = Stopwatch.GetTimestamp();
-    private long _vmTime, _drawTime;     // Stopwatch ticks spent this second running the machine and drawing
-    private double _vmMs, _drawMs;       // their average per tick over the last second
+    // Stopwatch ticks spent this second running the machine, making the frame (layers to pixels) and showing it
+    // (upload to the video card and present); then their average per tick over the last second.
+    private long _vmTime, _frameTime, _showTime;
+    private double _vmMs, _frameMs, _showMs;
+    private string _gpu = "";            // what really draws for OpenGL (e.g. "llvmpipe" means no video card)
     private SDL_Renderer* _renderer;
     private SDL_Texture* _texture;
     private SdlAudioOutput? _audio;
@@ -257,7 +260,9 @@ internal sealed unsafe class SdlHost : IDisposable
 
         // OpenGL first; old graphics cards (or drivers) without it get SDL's best other renderer, and at last
         // drawing without the graphics card ("software"): slower, but it always works.
-        _renderer = SDL_CreateRenderer(_window, "opengl");
+        // ZTX16_RENDERER picks another SDL renderer to try first (e.g. "software", "opengles2", "vulkan").
+        string wanted = Environment.GetEnvironmentVariable("ZTX16_RENDERER") is { Length: > 0 } chosen ? chosen : "opengl";
+        _renderer = SDL_CreateRenderer(_window, wanted);
         if (_renderer == null)
         {
             string openGlError = SDL_GetError() ?? "";
@@ -272,11 +277,12 @@ internal sealed unsafe class SdlHost : IDisposable
                 throw new InvalidOperationException($"No way to draw the window. OpenGL: {openGlError}. Software: {SDL_GetError()}");
             }
 
-            Console.Error.WriteLine($"ZTX16: OpenGL is not available ({openGlError}); drawing with \"{SDL_GetRendererName(_renderer)}\" instead.");
+            Console.Error.WriteLine($"ZTX16: \"{wanted}\" is not available ({openGlError}); drawing with \"{SDL_GetRendererName(_renderer)}\" instead.");
         }
 
         SDL_SetRenderLogicalPresentation(_renderer, _width, _height, SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
-        Console.Error.WriteLine($"ZTX16: video \"{SDL_GetCurrentVideoDriver()}\", drawing with \"{SDL_GetRendererName(_renderer)}\".");
+        _gpu = OpenGlRendererName();
+        Console.Error.WriteLine($"ZTX16: video \"{SDL_GetCurrentVideoDriver()}\", drawing with \"{SDL_GetRendererName(_renderer)}\"{(_gpu.Length > 0 ? $" on \"{_gpu}\"" : "")}.");
 
         // Text input events (Input.GetText) for typing; key events keep flowing as well.
         SDL_StartTextInput(_window);
@@ -287,6 +293,26 @@ internal sealed unsafe class SdlHost : IDisposable
         {
             SDL_SetWindowFullscreen(_window, true);
         }
+    }
+
+    // For an OpenGL renderer, the driver's own name (glGetString(GL_RENDERER)); "" for other renderers.
+    private string OpenGlRendererName()
+    {
+        string? name = SDL_GetRendererName(_renderer);
+        if (name == null || !name.StartsWith("opengl", StringComparison.Ordinal))
+        {
+            return "";
+        }
+
+        var getString = (delegate* unmanaged<uint, byte*>)SDL_GL_GetProcAddress("glGetString");
+        if (getString == null)
+        {
+            return "";
+        }
+
+        const uint GlRenderer = 0x1F01;
+        byte* text = getString(GlRenderer);
+        return text == null ? "" : System.Runtime.InteropServices.Marshal.PtrToStringUTF8((IntPtr)text) ?? "";
     }
 
     private void CreateTexture()
@@ -355,6 +381,8 @@ internal sealed unsafe class SdlHost : IDisposable
             MouseCursor.Draw(_argb, _width, _height, _cursorX, _cursorY);
         }
 
+        long framed = Stopwatch.GetTimestamp();
+        _frameTime += framed - started;
         fixed (uint* pixels = _argb)
         {
             SDL_UpdateTexture(_texture, null, (IntPtr)pixels, _width * sizeof(uint));
@@ -365,7 +393,7 @@ internal sealed unsafe class SdlHost : IDisposable
         SDL_RenderTexture(_renderer, _texture, null, null);
         CountTicks();
         SDL_RenderPresent(_renderer);
-        _drawTime += Stopwatch.GetTimestamp() - started;
+        _showTime += Stopwatch.GetTimestamp() - framed;
     }
 
     // Counts the ticks shown each second; with Ctrl+F1 the count is drawn in the top left corner, over the screen.
@@ -378,10 +406,12 @@ internal sealed unsafe class SdlHost : IDisposable
             _tps = (int)Math.Round(_ticksCounted * (double)Stopwatch.Frequency / (now - _countStart));
             double msPerTick = 1000.0 / Stopwatch.Frequency / Math.Max(1, _ticksCounted);
             _vmMs = _vmTime * msPerTick;
-            _drawMs = _drawTime * msPerTick;
+            _frameMs = _frameTime * msPerTick;
+            _showMs = _showTime * msPerTick;
             _ticksCounted = 0;
             _vmTime = 0;
-            _drawTime = 0;
+            _frameTime = 0;
+            _showTime = 0;
             _countStart = now;
         }
 
@@ -390,14 +420,17 @@ internal sealed unsafe class SdlHost : IDisposable
             return;
         }
 
-        // Ticks per second, then where a tick's time goes (60 TPS leaves 16.7 ms): running the machine (VM) and
-        // drawing the frame (DRAW), and how it is drawn.
+        // Ticks per second, then where a tick's time goes (60 TPS leaves 16.7 ms): running the machine (VM), making
+        // the frame from the layers (FRAME), uploading and showing it (SHOW); then how it is drawn.
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
         string[] lines =
         {
             _tps + " TPS",
-            "VM   " + _vmMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MS",
-            "DRAW " + _drawMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MS",
+            "VM    " + _vmMs.ToString("0.0", invariant) + " MS",
+            "FRAME " + _frameMs.ToString("0.0", invariant) + " MS",
+            "SHOW  " + _showMs.ToString("0.0", invariant) + " MS",
             (SDL_GetRendererName(_renderer) ?? "?").ToUpperInvariant(),
+            _gpu.Length > 40 ? _gpu[..40].ToUpperInvariant() : _gpu.ToUpperInvariant(),
         };
         int width = 0;
         foreach (string line in lines)
