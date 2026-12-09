@@ -67,6 +67,7 @@ jobs:
             dist/ZTX16-win-x64.zip \
             dist/ZTX16-linux-x64/version.txt \
             tools/linux/install-ztx16.sh \
+            tools/linux/INSTALL-DEBIAN.txt \
             --target "$GITHUB_SHA" \
             --title "Остання збірка ($version)" \
-            --notes "Збірка з гілки ${GITHUB_REF_NAME}: $version. Linux: завантажте install-ztx16.sh і запустіть його (див. README.txt в архіві). Windows: ZTX16-win-x64.zip."
+            --notes "Збірка з гілки ${GITHUB_REF_NAME}: $version. Linux: покрокова інструкція — INSTALL-DEBIAN.txt (встановлення Debian і ZTX16). Коротко: завантажте install-ztx16.sh і запустіть його. Windows: ZTX16-win-x64.zip."

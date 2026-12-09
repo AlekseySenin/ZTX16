@@ -58,7 +58,7 @@ if (Test-Path $core) { Remove-Item -Recurse -Force $core }
 
 # Linux: a README with install steps, the installer and its icon, a version line, and one .tar.gz of the folder.
 if ($Runtime -like "linux-*") {
-    foreach ($file in "README.txt", "install-ztx16.sh", "ztx16.png") {
+    foreach ($file in "README.txt", "INSTALL-DEBIAN.txt", "install-ztx16.sh", "ztx16.png") {
         Copy-Item (Join-Path $PSScriptRoot "linux/$file") $out
     }
 
