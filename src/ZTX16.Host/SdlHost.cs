@@ -34,6 +34,8 @@ internal sealed unsafe class SdlHost : IDisposable
     private int _ticksCounted;
     private int _tps;
     private long _countStart = Stopwatch.GetTimestamp();
+    private long _vmTime, _drawTime;     // Stopwatch ticks spent this second running the machine and drawing
+    private double _vmMs, _drawMs;       // their average per tick over the last second
     private SDL_Renderer* _renderer;
     private SDL_Texture* _texture;
     private SdlAudioOutput? _audio;
@@ -141,7 +143,9 @@ internal sealed unsafe class SdlHost : IDisposable
             active.Session.Machine.SuspendRequested = false;
             try
             {
+                long started = Stopwatch.GetTimestamp();
                 active.Session.RunTick(scheduler.ToTimeSpan(now));
+                _vmTime += Stopwatch.GetTimestamp() - started;
             }
             catch (Exception e) when (e is ZTX16.VM.VmTrapException or ZTX16.VM.LinkException)
             {
@@ -200,7 +204,9 @@ internal sealed unsafe class SdlHost : IDisposable
             if (scheduler.IsTickDue(now))
             {
                 scheduler.TickStarted(now);
+                long started = Stopwatch.GetTimestamp();
                 session.RunTick(scheduler.ToTimeSpan(now));
+                _vmTime += Stopwatch.GetTimestamp() - started;
                 Present(session.Graphics, session.Input);
             }
             else
@@ -270,6 +276,7 @@ internal sealed unsafe class SdlHost : IDisposable
         }
 
         SDL_SetRenderLogicalPresentation(_renderer, _width, _height, SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+        Console.Error.WriteLine($"ZTX16: video \"{SDL_GetCurrentVideoDriver()}\", drawing with \"{SDL_GetRendererName(_renderer)}\".");
 
         // Text input events (Input.GetText) for typing; key events keep flowing as well.
         SDL_StartTextInput(_window);
@@ -324,6 +331,7 @@ internal sealed unsafe class SdlHost : IDisposable
 
     private void Present(GraphicsSystem graphics, ZTX16.Platform.Input.InputSystem input)
     {
+        long started = Stopwatch.GetTimestamp();
         UseScreen(graphics.ScreenWidth, graphics.ScreenHeight);
         graphics.Compose(_frame);
         graphics.ConvertToArgb(_frame, _argb);
@@ -357,6 +365,7 @@ internal sealed unsafe class SdlHost : IDisposable
         SDL_RenderTexture(_renderer, _texture, null, null);
         CountTicks();
         SDL_RenderPresent(_renderer);
+        _drawTime += Stopwatch.GetTimestamp() - started;
     }
 
     // Counts the ticks shown each second; with Ctrl+F1 the count is drawn in the top left corner, over the screen.
@@ -367,7 +376,12 @@ internal sealed unsafe class SdlHost : IDisposable
         if (now - _countStart >= Stopwatch.Frequency)
         {
             _tps = (int)Math.Round(_ticksCounted * (double)Stopwatch.Frequency / (now - _countStart));
+            double msPerTick = 1000.0 / Stopwatch.Frequency / Math.Max(1, _ticksCounted);
+            _vmMs = _vmTime * msPerTick;
+            _drawMs = _drawTime * msPerTick;
             _ticksCounted = 0;
+            _vmTime = 0;
+            _drawTime = 0;
             _countStart = now;
         }
 
@@ -376,12 +390,29 @@ internal sealed unsafe class SdlHost : IDisposable
             return;
         }
 
-        string text = _tps + " TPS";
-        var back = new SDL_FRect { x = 0, y = 0, w = (text.Length * 8) + 4, h = 12 };
+        // Ticks per second, then where a tick's time goes (60 TPS leaves 16.7 ms): running the machine (VM) and
+        // drawing the frame (DRAW), and how it is drawn.
+        string[] lines =
+        {
+            _tps + " TPS",
+            "VM   " + _vmMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MS",
+            "DRAW " + _drawMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MS",
+            (SDL_GetRendererName(_renderer) ?? "?").ToUpperInvariant(),
+        };
+        int width = 0;
+        foreach (string line in lines)
+        {
+            width = Math.Max(width, line.Length);
+        }
+
+        var back = new SDL_FRect { x = 0, y = 0, w = (width * 8) + 4, h = (lines.Length * 10) + 2 };
         SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255);
         SDL_RenderFillRect(_renderer, &back);
         SDL_SetRenderDrawColor(_renderer, 255, 230, 0, 255);
-        SDL_RenderDebugText(_renderer, 2, 2, text);
+        for (int i = 0; i < lines.Length; i++)
+        {
+            SDL_RenderDebugText(_renderer, 2, 2 + (i * 10), lines[i]);
+        }
     }
 
     /// <summary>Drains host events. Returns false when the host should shut down.</summary>
