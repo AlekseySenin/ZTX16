@@ -498,6 +498,102 @@ public class SoundEditorTests
         ZTX16.Toolchain.ProjectBuilder.Build(directory!, ProjectFixtures.CoreDirectory);
     }
 
+    // The ticks at which a loop's notes of a pitch start.
+    private static List<int> NoteStarts(SequenceDefinition loop, int note)
+    {
+        var starts = new List<int>();
+        int at = 0;
+        foreach (SequenceEvent e in loop.Events)
+        {
+            if (e.Kind == 0 && e.Note == note) starts.Add(at);
+            at += e.Length;
+        }
+
+        return starts;
+    }
+
+    [Fact]
+    public void ShiftDragSelectsLoopsAndCtrlDragCopiesThem()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabSong);
+        Key_(env, Key.LeftShift, true);
+        env.Drag(Lane(2, 0).X, Lane(2, 0).Y, Lane(2, 1).X, Lane(2, 0).Y);     // a box over channel 2's first bars
+        Key_(env, Key.LeftShift, false);
+        Key_(env, Key.LeftControl, true);
+        env.Drag(Lane(2, 0).X, Lane(2, 0).Y, Lane(2, 0).X + (8 * 16), Lane(3, 0).Y);   // 8 bars later, one channel down
+        Key_(env, Key.LeftControl, false);
+        env.Tick();
+        Save(env);
+        SongDefinition song = Song(env);
+        Assert.Contains(song.Events, e => e.Channel == 2 && e.Name == "bass" && e.At == 0);       // the original stays
+        Assert.Contains(song.Events, e => e.Channel == 3 && e.Name == "bass" && e.At == 128);     // the copy
+    }
+
+    [Fact]
+    public void CtrlDragCopiesANoteInThePianoRoll()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabLoop);
+        env.Drag(23 + 2, 30 + 90 + 2, 23 + (3 * 8) + 4, 30 + 90 + 2);      // a note 63 at ticks 0-3
+        Key_(env, Key.LeftControl, true);
+        env.Drag(23 + 4, 30 + 90 + 2, 23 + (8 * 8) + 4, 30 + 90 + 2);      // copy it 8 ticks later
+        Key_(env, Key.LeftControl, false);
+        env.Tick();
+        Save(env);
+        List<int> starts = NoteStarts(SequenceFormat.ParseJson(Text(env, "sequences/arp.sequence"), "arp"), 63);
+        Assert.Contains(0, starts);
+        Assert.Contains(8, starts);
+    }
+
+    [Fact]
+    public void CtrlZUndoesASampleTool()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabSample);
+        env.Click(130, 226);                                // READY
+        env.Click(192, 196);                                // kick
+        env.Click(2 + (3 * 54) + 10, 102);                  // REVERSE
+        env.Press(Key.Z, ctrl: true);                       // back to the kick as it was
+        env.Click(60, 74);                                  // SAVE AS
+        env.Press(Key.Enter);
+        Save(env);
+        sbyte[] pcm = SampleFormat.FromWav(env.Workspace.ReadBytes("/Hello/samples/sample00.wav")!, "sample00");
+        Assert.True(pcm.Take(500).Average(s => Math.Abs((int)s)) > 20);     // the loud start of the kick is first again
+    }
+
+    [Fact]
+    public void ANewProjectGetsInstrumentsAndSoundEffects()
+    {
+        var env = new EnvironmentDriver();
+        using (env)
+        {
+            string config = Path.Combine(CartridgeCompiler.RepositoryRoot, "samples", "HelloSquare", ProjectConfig.FileName);
+            env.Workspace.CreateDirectory("/HelloWorld");
+            Assert.Equal("", env.Workspace.WriteBytes("/HelloWorld/" + ProjectConfig.FileName, File.ReadAllBytes(config)));
+            Assert.True(env.Environment.SwitchTo("sound"));
+            env.Environment.AfterTick();
+            env.Tick(2);
+            foreach (string name in new[] { "piano", "epiano", "eguitar", "flute", "brass", "marimba", "choir", "jump", "explosion", "scream" })
+            {
+                Assert.True(env.Workspace.ReadBytes("/HelloWorld/samples/" + name + ".wav")?.Length > 1000, name);
+                Assert.NotNull(env.Workspace.ReadText("/HelloWorld/instruments/" + name + ".instrument"));
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryReadySampleIsMadeAndHeard()
+    {
+        foreach (string kind in ZTX16.Platform.Authoring.SampleTools.Kinds)
+        {
+            byte[]? pcm = ZTX16.Platform.Authoring.SampleTools.Make(kind);
+            Assert.NotNull(pcm);
+            Assert.True(pcm!.Length > 1000, kind);
+            Assert.True(pcm.Average(b => Math.Abs(b - 128)) > 3, kind);      // not silent
+        }
+    }
+
     [Fact]
     public void TypingANameDoesNotPlayThePiano()
     {

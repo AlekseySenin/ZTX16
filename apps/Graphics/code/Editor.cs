@@ -66,7 +66,7 @@ public sealed partial class Editor : ICartridge
 
     private static readonly string[] ToolbarLabels = { "NEW", "OPEN", "SAVE", "SAVE AS", "IMPORT", "EXPORT" };
     private static readonly string[] ToolNames = { "BRUSH", "ERASER", "FILL", "PIPETTE", "SELECT", "TRANSFORM", "COPY", "PASTE", "FLIP H", "FLIP V", "ROTATE" };
-    private static readonly string[] PaletteMenu = { "EDIT COLOR", "LOAD PALETTE", "SAVE PALETTE", "SAVE PALETTE AS" };
+    private static readonly string[] PaletteMenu = { "EDIT COLOR", "LOAD PALETTE", "SAVE PALETTE", "SAVE PALETTE AS", "TEMPLATES..." };
 
     private static readonly string[] IconArt =
     {
@@ -662,6 +662,7 @@ public sealed partial class Editor : ICartridge
             {
                 _panel = PanelPaletteMenu;
                 _menuIndex = 0;
+                _templateMenu = false;
             }
 
             return;
@@ -1214,7 +1215,7 @@ public sealed partial class Editor : ICartridge
     private void MenuInput(int mx, int my)
     {
         if (Input.WasKeyTyped(Key.Up) && _menuIndex > 0) _menuIndex--;
-        if (Input.WasKeyTyped(Key.Down) && _menuIndex < PaletteMenu.Length - 1) _menuIndex++;
+        if (Input.WasKeyTyped(Key.Down) && _menuIndex < MenuItems().Length - 1) _menuIndex++;
         if (Input.WasKeyPressed(Key.Escape))
         {
             _panel = PanelNone;
@@ -1225,7 +1226,7 @@ public sealed partial class Editor : ICartridge
         if (Input.WasMouseButtonPressed(MouseButton.Left))
         {
             int row = (menuTop - 1 - my) / LineHeight;
-            if (mx >= 2 && mx < 88 && row >= 0 && row < PaletteMenu.Length)
+            if (mx >= 2 && mx < 88 && row >= 0 && row < MenuItems().Length)
             {
                 _menuIndex = row;
                 MenuChoose();
@@ -1247,7 +1248,19 @@ public sealed partial class Editor : ICartridge
     private void MenuChoose()
     {
         _panel = PanelNone;
-        if (_menuIndex == 0)
+        if (_templateMenu)
+        {
+            _templateMenu = false;
+            UseTemplate(_menuIndex);
+        }
+        else if (_menuIndex == 4)
+        {
+            // TEMPLATES...: the same menu now lists the ready palettes.
+            _templateMenu = true;
+            _menuIndex = 0;
+            _panel = PanelPaletteMenu;
+        }
+        else if (_menuIndex == 0)
         {
             _colorIndex = _primary;
             _colorChannel = 0;
@@ -2013,8 +2026,8 @@ public sealed partial class Editor : ICartridge
     private void DrawMenu()
     {
         int top = PaletteY + 18;
-        Box(1, top - (PaletteMenu.Length * LineHeight) - 2, 88, (PaletteMenu.Length * LineHeight) + 3);
-        for (int i = 0; i < PaletteMenu.Length; i++)
+        Box(1, top - (MenuItems().Length * LineHeight) - 2, 88, (MenuItems().Length * LineHeight) + 3);
+        for (int i = 0; i < MenuItems().Length; i++)
         {
             int y = top - ((i + 1) * LineHeight);
             if (i == _menuIndex)
@@ -2022,7 +2035,7 @@ public sealed partial class Editor : ICartridge
                 Graphics.FillRect(Ui, 2, y, 86, LineHeight, _theme.Mid);
             }
 
-            Text.Draw(Ui, PaletteMenu[i], 4, y + 1, _theme.Light, Font);
+            Text.Draw(Ui, MenuItems()[i], 4, y + 1, _theme.Light, Font);
         }
     }
 
@@ -2160,6 +2173,52 @@ public sealed partial class Editor : ICartridge
 
             dir = Parent(dir);
         }
+    }
+
+    // ---- palette templates ----------------------------------------------------------------------------------
+
+    private bool _templateMenu;     // the palette menu lists the templates
+
+    private static readonly string[] TemplateNames = { "DEFAULT", "FOREST", "SUNSET", "ARCTIC", "PASTEL" };
+
+    // The templates keep the default palette's roles at each index: 0 backdrop, 1 black, 2-4 greys from dark to light,
+    // 5 white, 6 dark red, 7 red, 8 pink, 9 orange, 10 brown, 11 yellow, 12 pale yellow, 13 dark green, 14 green,
+    // 15 lime, 16 teal, 17 cyan, 18 navy, 19 blue, 20 sky, 21 purple, 22 magenta, 23 lavender, 24 tan, 25 dark brown,
+    // 26 slate, 27 steel, 28 ice, 29 sand, 30 umber, 31 near black. So a picture keeps its sense in any of them.
+    private static readonly string[] Templates =
+    {
+        "",
+        // FOREST: muted greens, rust, cream and water teal.
+        "1 2 2,1 1 1,2 3 2,4 4 3,5 6 5,7 7 6,4 1 1,6 2 1,6 4 4,6 3 1,3 2 1,6 5 2,7 6 5,1 2 1,3 4 2,4 5 3,"
+            + "2 3 3,3 5 5,1 2 3,2 4 5,4 6 6,3 2 3,5 3 4,6 5 6,5 4 3,2 1 1,2 2 3,3 4 4,6 7 7,6 5 3,2 2 1,0 1 1",
+        // SUNSET: warm browns, coral, peach, ochre and teal.
+        "2 1 1,1 0 0,2 2 1,4 3 3,6 5 4,7 7 6,4 1 1,6 2 2,7 4 4,7 4 2,4 2 1,7 6 2,7 5 4,2 3 1,4 5 2,5 6 3,"
+            + "2 4 4,3 5 5,1 1 3,2 3 5,4 5 6,3 1 3,6 2 4,6 4 6,5 4 2,3 1 1,3 3 4,3 4 5,6 7 7,6 5 3,2 1 0,1 1 0",
+        // ARCTIC: navy, steel and ice blues with a pink blush.
+        "1 1 2,0 0 1,1 2 2,3 3 4,5 5 6,7 7 7,3 1 2,6 2 3,7 6 6,7 4 3,3 2 2,7 7 4,7 7 6,1 2 2,2 5 4,4 6 5,"
+            + "1 3 4,4 6 7,1 1 3,2 3 4,5 6 7,2 1 4,5 3 5,5 5 7,5 4 4,2 1 1,2 2 3,3 4 5,6 7 7,6 6 5,1 1 1,1 1 2",
+        // PASTEL: soft, light colours.
+        "3 3 4,1 1 2,2 2 3,4 4 5,6 6 6,7 7 7,5 3 3,7 4 4,7 6 6,7 5 3,5 4 3,7 7 4,7 7 6,3 5 3,4 6 4,6 7 5,"
+            + "3 5 5,5 7 7,3 3 5,4 5 7,6 7 7,5 4 6,7 4 6,6 5 7,6 5 4,4 3 2,4 4 5,4 5 6,6 7 7,7 6 5,3 2 2,2 2 2",
+    };
+
+    private string[] MenuItems() => _templateMenu ? TemplateNames : PaletteMenu;
+
+    // Puts a template's colours into the palette being edited (SAVE PALETTE keeps them).
+    private void UseTemplate(int index)
+    {
+        string text = index == 0 ? DefaultPalette() : Strings.Replace(Templates[index], ",", "\n");
+        string path = _theme.Path;
+        if (!_theme.Parse(text))
+        {
+            return;
+        }
+
+        _theme.Path = path;
+        _theme.Modified = true;
+        BuildIcons();
+        _backgroundDirty = true;
+        Status("Palette template " + TemplateNames[index] + ": SAVE PALETTE keeps it");
     }
 
     private static string DefaultPalette()

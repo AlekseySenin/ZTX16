@@ -19,7 +19,11 @@ public sealed partial class App
 
     private readonly Wave _edit = new();
     private string _editName = "";           // the project sample being edited, or "" for a new one
-    private byte[] _editUndo = new byte[0];
+    // The sample's history for Ctrl+Z / Ctrl+Y and the UNDO button: the data and the name, as they were.
+    private readonly List<byte[]> _sampleUndo = new();
+    private readonly List<string> _sampleUndoName = new();
+    private readonly List<byte[]> _sampleRedo = new();
+    private readonly List<string> _sampleRedoName = new();
     private int _selA = -1, _selB = -1;      // the selected frames
     private int _pitchShift;
     private Patch? _samplePatch;
@@ -47,7 +51,7 @@ public sealed partial class App
             else StartMic();
         }
 
-        if (_ui.Button(118, 222, 36, "READY", false, "A READY-MADE SAMPLE: DRUMS, PIANO, GUITAR, BASS, STRINGS")) OpenChooser(KindReady);
+        if (_ui.Button(118, 222, 36, "READY", false, "A READY-MADE SAMPLE: DRUMS, INSTRUMENTS, SOUND EFFECTS")) OpenChooser(KindReady);
         if (_ui.Button(156, 222, 36, "IMPORT", false, "PUT ANOTHER SAMPLE IN AT THE START OF THE SELECTION (OR AT THE END)")) OpenChooser(KindInsert);
 
         // Level meter while recording.
@@ -150,17 +154,60 @@ public sealed partial class App
             AskName(6, NameSample, _library.FreeName(6, _editName.Length > 0 ? _editName : "sample"));
         }
 
-        if (_ui.Button(86, 70, 40, "UNDO", false, "BACK TO BEFORE THE LAST CHANGE") && _editUndo.Length > 0)
-        {
-            byte[] data = _edit.Data;
-            SetEdit(_editUndo, _editName);
-            _editUndo = data;
-        }
+        if (_ui.Button(86, 70, 40, "UNDO", false, "BACK TO BEFORE THE LAST CHANGE (CTRL+Z)")) SampleUndo(false);
+        if (_ui.Button(128, 70, 40, "REDO", false, "DO AGAIN WHAT UNDO TOOK BACK (CTRL+Y)")) SampleUndo(true);
 
         _ui.Label("THE KEYBOARD PLAYS IT: C4 AS RECORDED", 2, 48, Ui.Soft);
     }
 
-    private static string ToolTip(int tool) => tool == 0 ? "KEEP THE SELECTED PART AS A NEW SAMPLE"
+    // Remembers the sample as it is now, before a change.
+    private void PushSample()
+    {
+        _sampleUndo.Add(_edit.Data);
+        _sampleUndoName.Add(_editName);
+        if (_sampleUndo.Count > 30)
+        {
+            _sampleUndo.RemoveAt(0);
+            _sampleUndoName.RemoveAt(0);
+        }
+
+        _sampleRedo.Clear();
+        _sampleRedoName.Clear();
+    }
+
+    private void ClearSampleHistory()
+    {
+        _sampleUndo.Clear();
+        _sampleUndoName.Clear();
+        _sampleRedo.Clear();
+        _sampleRedoName.Clear();
+    }
+
+    // Undo (or redo): goes back to the sample as it was before the last change.
+    private void SampleUndo(bool redo)
+    {
+        List<byte[]> from = redo ? _sampleRedo : _sampleUndo, to = redo ? _sampleUndo : _sampleRedo;
+        List<string> fromName = redo ? _sampleRedoName : _sampleUndoName, toName = redo ? _sampleUndoName : _sampleRedoName;
+        if (from.Count == 0)
+        {
+            Status(redo ? "Nothing to redo" : "Nothing to undo");
+            return;
+        }
+
+        to.Add(_edit.Data);
+        toName.Add(_editName);
+        int last = from.Count - 1;
+        byte[] data = from[last];
+        string name = fromName[last];
+        from.RemoveAt(last);
+        fromName.RemoveAt(last);
+        _selA = -1;
+        _selB = -1;
+        SetEdit(data, name);
+        Status(redo ? "Redone" : "Undone");
+    }
+
+    private static string ToolTip(int tool) => tool == 0 ? "CUT THE SELECTED PART OUT AS A NEW SAMPLE AND OPEN IT (THE ORIGINAL STAYS AS IT IS)"
         : tool == 1 ? "KEEP ONLY THE SELECTED PART" : tool == 2 ? "REMOVE THE SELECTED PART"
         : tool == 3 ? "PLAY THE PART BACKWARDS" : tool == 4 ? "MAKE THE PART AS LOUD AS IT CAN BE"
         : tool == 5 ? "THE PART STARTS SILENT AND GROWS" : "THE PART FADES TO SILENCE";
@@ -169,16 +216,22 @@ public sealed partial class App
     {
         if (tool == 0)
         {
+            // SLICE: the selected part becomes a new sample of the project, which opens here. Ctrl+Z goes back.
             if (_selB <= _selA)
             {
-                Status("Select a part first");
+                Status("SLICE: first drag over the wave to select a part");
                 return;
             }
 
             byte[] part = Sounds.Process(_edit.Data, Sounds.Crop, _selA, _selB, 0f);
             string name = _library.FreeName(6, (_editName.Length > 0 ? _editName : "sample") + "_s");
+            string from = _editName.Length > 0 ? _editName : "the sample";
             AddWave(name, false, part, false);
-            Status("The part is now the sample " + name);
+            PushSample();
+            _selA = -1;
+            _selB = -1;
+            SetEdit(part, name);
+            Status("New sample " + name + " (cut from " + from + ", which stays as it was)");
             return;
         }
 
@@ -197,7 +250,7 @@ public sealed partial class App
             return;
         }
 
-        _editUndo = _edit.Data;
+        PushSample();
         SetEdit(result, _editName);
         if (op == Sounds.Crop || op == Sounds.Delete || op == Sounds.Pitch)
         {
@@ -233,7 +286,7 @@ public sealed partial class App
             return;
         }
 
-        _editUndo = new byte[0];
+        ClearSampleHistory();
         _selA = -1;
         _selB = -1;
         SetEdit(w.Data, name);
@@ -271,7 +324,7 @@ public sealed partial class App
         Copy(head, data, 0);
         Copy(other, data, head.Length);
         Copy(tail, data, head.Length + other.Length);
-        _editUndo = _edit.Data;
+        PushSample();
         SetEdit(data, _editName);
     }
 
@@ -332,7 +385,7 @@ public sealed partial class App
             return;
         }
 
-        _editUndo = _edit.Data;
+        PushSample();
         _selA = -1;
         _selB = -1;
         SetEdit(pcm, "");

@@ -72,6 +72,18 @@ VM / FRAME / SHOW ms and the renderer. Result on the netbook with "direct": VM 4
 58–61 TPS. Possible next step if needed: skip showing frames that did not change (most of SHOW is copying the
 scaled frame to X11).
 
+Sound and graphics editors (2026-12-11):
+- SONG: Shift+drag boxes several clips, Ctrl+drag copies them (whole bars, also to other channels), Delete removes
+  them. LOOP: the same for notes (copies by ticks and pitch). The end of a note (the length handle) is drawn white.
+- SAMPLE: its own undo history (Ctrl+Z / Ctrl+Y, UNDO and REDO buttons). SLICE makes the selected part a new
+  sample and opens it; the original stays.
+- Ready samples (made in `SampleTools.Make`): 10 instruments (piano, epiano, guitar, eguitar, bass, strings,
+  flute, brass, marimba, choir) and 10 sound effects (jump, coin, laser, explosion, hit, powerup, blip, step, alarm,
+  scream). "scream" is a synthesized imitation of the Wilhelm scream, not the recording. The sound editor puts all
+  20 (sounds + samples) into a project that has no audio at all when it opens it, and saves them (`Presets.Seed`).
+- Graphics editor: palette menu → TEMPLATES... (DEFAULT, FOREST, SUNSET, ARCTIC, PASTEL). Every template keeps the
+  default palette's role at each index (0 backdrop, 1 black, 2-4 greys, 5 white, 6 dark red, 7 red, ...).
+
 ## Open points
 
 - The netbook (2026-12-09): 64-bit kernel but a 32-bit (i386) system, so ZTX16 fails with "libstdc++.so.6: cannot

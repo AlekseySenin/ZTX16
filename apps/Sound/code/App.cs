@@ -207,8 +207,19 @@ public sealed partial class App : ICartridge
         {
             if (Input.WasKeyPressed(Key.S)) SaveAll();
             if (Input.WasKeyPressed(Key.O)) Tool(1);
-            if (Input.WasKeyPressed(Key.Z)) Undo();
-            if (Input.WasKeyPressed(Key.Y)) Redo();
+            // The SAMPLE screen has its own history (the sample's data); the others undo notes and clips.
+            if (Input.WasKeyPressed(Key.Z))
+            {
+                if (_tab == TabSample) SampleUndo(false);
+                else Undo();
+            }
+
+            if (Input.WasKeyPressed(Key.Y))
+            {
+                if (_tab == TabSample) SampleUndo(true);
+                else Redo();
+            }
+
             return;
         }
 
@@ -635,11 +646,20 @@ public sealed partial class App : ICartridge
     {
         _engine.Reset();
         string error = _library.Open(project);
+        bool seeded = false;
+        if (error.Length == 0 && _library.Patches.Count == 0 && _library.Patterns.Count == 0 && _library.Waves.Count == 0 && _library.Songs.Count == 0)
+        {
+            // A new project starts with the ready instruments and sound effects, written at once so games can use them.
+            Presets.Seed(_library);
+            error = _library.Save();
+            seeded = error.Length == 0;
+        }
+
         _patch = _library.Patches.Count > 0 ? _library.Patches[0].Name : "";
         _pattern = _library.Patterns.Count > 0 ? _library.Patterns[0].Name : "";
         ResetSong();
         _note = null;
-        Status(error.Length > 0 ? error : "Opened " + Util.FileName(project));
+        Status(error.Length > 0 ? error : seeded ? "New project: added 10 instruments and 10 sound effects" : "Opened " + Util.FileName(project));
     }
 
     // EDIT file in the Console.
@@ -856,7 +876,7 @@ public sealed partial class App : ICartridge
         else if (_choiceKind == KindReady)
         {
             byte[]? pcm = Sounds.MakeSample(choice);
-            _editUndo = _edit.Data;
+            PushSample();
             SetEdit(pcm ?? new byte[0], "");
             Status("A ready " + choice + ": SAVE AS keeps it");
         }

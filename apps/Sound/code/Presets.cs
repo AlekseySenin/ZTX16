@@ -15,7 +15,29 @@ public static class Presets
     {
         "kick", "snare", "clap", "hihat", "openhat", "tom", "crash", "rim", "piano", "guitar", "bass", "strings",
         "synbass", "lead", "pad", "pluck", "bell", "organ", "wobble",
+        "epiano", "eguitar", "flute", "brass", "marimba", "choir",
+        "jump", "coin", "laser", "explosion", "hit", "powerup", "blip", "step", "alarm", "scream",
     };
+
+    /// <summary>The sampled instruments every new project gets.</summary>
+    public static readonly string[] Instruments = { "piano", "epiano", "guitar", "eguitar", "bass", "strings", "flute", "brass", "marimba", "choir" };
+
+    /// <summary>The sound effects every new project gets ("scream" is a made-up scream in the style of the film one).</summary>
+    public static readonly string[] Effects = { "jump", "coin", "laser", "explosion", "hit", "powerup", "blip", "step", "alarm", "scream" };
+
+    /// <summary>Puts the instruments and sound effects (sounds with their samples) into a project.</summary>
+    public static void Seed(Library library)
+    {
+        for (int i = 0; i < Instruments.Length; i++)
+        {
+            EnsureSound(library, Instruments[i]);
+        }
+
+        for (int i = 0; i < Effects.Length; i++)
+        {
+            EnsureSound(library, Effects[i]);
+        }
+    }
 
     // The drum kit: its sounds in track order.
     private static readonly string[] Drums = { "kick", "snare", "hihat", "openhat", "clap", "tom", "crash", "rim" };
@@ -49,7 +71,25 @@ public static class Presets
     public static readonly string[] Kits = { "drums" };
 
     /// <summary>The ready-made samples the platform makes.</summary>
-    public static readonly string[] Samples = { "kick", "snare", "clap", "hihat", "openhat", "tom", "crash", "rim", "piano", "guitar", "bass", "strings" };
+    public static readonly string[] Samples =
+    {
+        "kick", "snare", "clap", "hihat", "openhat", "tom", "crash", "rim",
+        "piano", "epiano", "guitar", "eguitar", "bass", "strings", "flute", "brass", "marimba", "choir",
+        "jump", "coin", "laser", "explosion", "hit", "powerup", "blip", "step", "alarm", "scream",
+    };
+
+    private static bool IsEffect(string name)
+    {
+        for (int i = 0; i < Effects.Length; i++)
+        {
+            if (Effects[i] == name)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool IsSample(string name)
     {
@@ -195,20 +235,32 @@ public static class Presets
         {
             // Sample sounds: the sample plays at its base note; ADSR 1 lets it ring out.
             p.Source = Patch.Sample;
-            p.BaseNote = name == "guitar" ? 48 : name == "bass" ? 36 : 60;
+            p.BaseNote = name == "guitar" || name == "eguitar" ? 48 : name == "bass" ? 36 : 60;
             p.Volume = name == "hihat" || name == "openhat" ? 0.5f : 0.8f;
-            Env(p, 0, 0f, 0f, 1f, name == "piano" || name == "guitar" || name == "strings" ? 0.4f : 0.1f);
-            if (name == "strings")
+            bool rings = name == "piano" || name == "epiano" || name == "guitar" || name == "eguitar" || name == "marimba" || name == "strings";
+            Env(p, 0, 0f, 0f, 1f, rings ? 0.4f : 0.1f);
+            if (IsEffect(name))
             {
-                Env(p, 0, 0.2f, 0f, 1f, 0.6f);
-                p.Loop = true;
-                p.LoopStart = 30000;
-                p.LoopEnd = 80000;
-                Fx(p, 0, 2, 0.7f, 0.6f, 0.3f);
+                // Effects play to their end, as recorded.
+                Env(p, 0, 0f, 0f, 1f, 0.05f);
             }
-            else if (name == "piano")
+            else if (name == "strings" || name == "choir" || name == "flute" || name == "brass")
+            {
+                // Held notes: the middle of the sample repeats while the key is down.
+                bool slow = name == "strings" || name == "choir";
+                Env(p, 0, slow ? 0.2f : 0.03f, 0f, 1f, slow ? 0.6f : 0.15f);
+                p.Loop = true;
+                p.LoopStart = slow ? 30000 : 20000;
+                p.LoopEnd = slow ? 80000 : 60000;
+                Fx(p, 0, 2, 0.7f, 0.6f, slow ? 0.3f : 0.15f);
+            }
+            else if (name == "piano" || name == "epiano")
             {
                 Fx(p, 0, 2, 0.5f, 0.4f, 0.15f);
+            }
+            else if (name == "eguitar")
+            {
+                Fx(p, 0, 1, 300f, 0.3f, 0.2f);
             }
 
             return p;

@@ -32,6 +32,12 @@ public sealed partial class App
     private string _lastClick = "";
     private int _lastClickTime = -100;
 
+    // Several clips chosen at once: Shift+drag draws a box around them, Ctrl+drag copies them.
+    private readonly List<Clip> _picked = new();
+    private readonly List<int> _pickedLane = new();
+    private bool _boxing, _copying;
+    private int _anchorTick, _anchorLane;
+
     private void ResetSong()
     {
         _clip = null;
@@ -58,6 +64,7 @@ public sealed partial class App
         SongTransport(s);
         int bars = Util.Max(1, (s.Length + s.BarTicks - 1) / s.BarTicks);
         Ruler(s);
+        GroupMouse(s);
         for (int c = 0; c < 8; c++)
         {
             int y = ChannelTop - ((c + 1) * ChannelRow);
@@ -65,6 +72,7 @@ public sealed partial class App
             Lane(s, c, y + 1, ChannelRow - 2);
         }
 
+        GroupDraw(s);
         int bottom = ChannelTop - (8 * ChannelRow);
         _songBar = _ui.HScroll(902, LaneX, bottom - 5, LaneWidth, _songBar, LaneWidth / _barWidth, bars + 8);
         if (_ui.Over(LaneX, bottom, LaneWidth, ChannelTop + 9 - bottom) && _ui.Wheel != 0)
@@ -272,7 +280,11 @@ public sealed partial class App
             _ui.Rect(x0, y, x1 - x0, h, ClipColor(c));
             _ui.Label(c.Name, x0 + 2, y + ((h - 6) / 2), Ui.Back, Util.Max(4, x1 - x0 - 3));
             _ui.Rect(x1 - 1, y, 1, h, Ui.Back);
-            if (c == _clip)
+            if (IsPicked(c))
+            {
+                _ui.Frame(x0, y, x1 - x0, h, Ui.Accent);
+            }
+            else if (c == _clip)
             {
                 _ui.Frame(x0, y, x1 - x0, h, Ui.Light);
             }
@@ -286,7 +298,9 @@ public sealed partial class App
         int id = 500 + lane;
         if (_ui.Over(LaneX, y, LaneWidth, h))
         {
-            _ui.Tip = under != null ? "DRAG: MOVE, RIGHT EDGE: LENGTH, RIGHT CLICK: REMOVE, DOUBLE CLICK: EDIT" : "CLICK: PLACE THE LOOP " + _pattern;
+            _ui.Tip = _ui.Shift ? "SHIFT+DRAG: SELECT SEVERAL LOOPS"
+                : _ui.Ctrl ? "CTRL+DRAG A LOOP: COPY IT (OR ALL THE SELECTED ONES)"
+                : under != null ? "DRAG: MOVE, RIGHT EDGE: LENGTH, RIGHT CLICK: REMOVE, DOUBLE CLICK: EDIT" : "CLICK: PLACE THE LOOP " + _pattern;
             if (_ui.RightHit)
             {
                 if (under != null)
@@ -302,6 +316,7 @@ public sealed partial class App
 
         if (_ui.Press(id, LaneX, y, LaneWidth, h))
         {
+            ClearPicked();
             _clipLane = lane;
             if (under == null)
             {
@@ -416,9 +431,203 @@ public sealed partial class App
         Select(kind, name);
     }
 
+    // ---- several clips --------------------------------------------------------------------------------------
+
+    private bool IsPicked(Clip c)
+    {
+        for (int i = 0; i < _picked.Count; i++)
+        {
+            if (_picked[i] == c) return true;
+        }
+
+        return false;
+    }
+
+    private void ClearPicked()
+    {
+        _picked.Clear();
+        _pickedLane.Clear();
+    }
+
+    // The lane under a height on the screen (clamped to the eight lanes).
+    private static int LaneAt(int y) => Util.Clamp((ChannelTop - 1 - y) / ChannelRow, 0, 7);
+
+    // Shift+drag selects the clips in a box; Ctrl+drag on a clip copies the selected clips (or just that one).
+    private void GroupMouse(SongDoc s)
+    {
+        int bottom = ChannelTop - (8 * ChannelRow);
+        bool over = _ui.Over(LaneX, bottom, LaneWidth, 8 * ChannelRow);
+        int tick = Util.Max(0, SongTick(s, _ui.X)), lane = LaneAt(_ui.Y);
+        if (over && _ui.LeftHit && _ui.Shift)
+        {
+            _ui.Hold(906);
+            _boxing = true;
+            _anchorTick = tick;
+            _anchorLane = lane;
+            ClearPicked();
+        }
+        else if (over && _ui.LeftHit && _ui.Ctrl)
+        {
+            Clip? c = SongDoc.ClipAt(s.Lanes[lane], tick);
+            if (c != null)
+            {
+                if (!IsPicked(c))
+                {
+                    ClearPicked();
+                    _picked.Add(c);
+                    _pickedLane.Add(lane);
+                }
+
+                _ui.Hold(907);
+                _copying = true;
+                _anchorTick = tick;
+                _anchorLane = lane;
+            }
+        }
+
+        if (_boxing)
+        {
+            if (!_ui.Left)
+            {
+                _boxing = false;
+                int count = _picked.Count;
+                if (count > 0) Status(count.ToString() + " loops selected: Ctrl+drag copies them, Delete removes them");
+                return;
+            }
+
+            int t0 = Util.Min(_anchorTick, tick), t1 = Util.Max(_anchorTick, tick);
+            int l0 = Util.Min(_anchorLane, lane), l1 = Util.Max(_anchorLane, lane);
+            ClearPicked();
+            for (int l = l0; l <= l1; l++)
+            {
+                List<Clip> clips = s.Lanes[l];
+                for (int i = 0; i < clips.Count; i++)
+                {
+                    if (clips[i].Start <= t1 && clips[i].End > t0)
+                    {
+                        _picked.Add(clips[i]);
+                        _pickedLane.Add(l);
+                    }
+                }
+            }
+        }
+
+        if (_copying && !_ui.Left)
+        {
+            _copying = false;
+            CopyPicked(s, CopyTicks(s, tick), lane - _anchorLane);
+        }
+    }
+
+    // How far the copy goes: whole bars.
+    private int CopyTicks(SongDoc s, int tick) => Util.Round((tick - _anchorTick) / (float)s.BarTicks) * s.BarTicks;
+
+    private void CopyPicked(SongDoc s, int ticks, int lanes)
+    {
+        if (ticks == 0 && lanes == 0)
+        {
+            return;
+        }
+
+        // The copies are worked out first: placing one may cut a clip that is also being copied.
+        var starts = new List<int>();
+        var lengths = new List<int>();
+        var names = new List<string>();
+        var targets = new List<int>();
+        for (int i = 0; i < _picked.Count; i++)
+        {
+            int start = _picked[i].Start + ticks, target = _pickedLane[i] + lanes;
+            if (start >= 0 && target >= 0 && target < 8)
+            {
+                starts.Add(start);
+                lengths.Add(_picked[i].Length);
+                names.Add(_picked[i].Name);
+                targets.Add(target);
+            }
+        }
+
+        if (starts.Count == 0)
+        {
+            return;
+        }
+
+        PushSong();
+        ClearPicked();
+        for (int i = 0; i < starts.Count; i++)
+        {
+            _picked.Add(s.Put(targets[i], starts[i], lengths[i], names[i]));
+            _pickedLane.Add(targets[i]);
+        }
+
+        _clip = null;
+        int copied = starts.Count;
+        Status("Copied " + copied.ToString() + " loops");
+    }
+
+    // The selection box while Shift is dragged, and outlines where the copies will go while Ctrl is dragged.
+    private void GroupDraw(SongDoc s)
+    {
+        int tick = Util.Max(0, SongTick(s, _ui.X)), lane = LaneAt(_ui.Y);
+        if (_boxing)
+        {
+            int l0 = Util.Min(_anchorLane, lane), l1 = Util.Max(_anchorLane, lane);
+            int x0 = Util.Max(LaneX, SongX(s, Util.Min(_anchorTick, tick))), x1 = Util.Min(LaneX + LaneWidth, SongX(s, Util.Max(_anchorTick, tick)) + 1);
+            int y0 = ChannelTop - ((l1 + 1) * ChannelRow), y1 = ChannelTop - (l0 * ChannelRow);
+            _ui.Frame(x0, y0, Util.Max(1, x1 - x0), y1 - y0, Ui.Light);
+        }
+
+        if (!_copying)
+        {
+            return;
+        }
+
+        int ticks = CopyTicks(s, tick), lanes = lane - _anchorLane;
+        for (int i = 0; i < _picked.Count; i++)
+        {
+            int target = _pickedLane[i] + lanes, start = _picked[i].Start + ticks;
+            int x0 = Util.Max(LaneX, SongX(s, start)), x1 = Util.Min(LaneX + LaneWidth, SongX(s, start + _picked[i].Length));
+            if (target < 0 || target > 7 || start < 0 || x1 <= x0)
+            {
+                continue;
+            }
+
+            _ui.Frame(x0, ChannelTop - ((target + 1) * ChannelRow) + 1, x1 - x0, ChannelRow - 2, Ui.Light);
+        }
+
+        _ui.Tip = "RELEASE: COPY HERE";
+    }
+
     private void DeleteSelected()
     {
-        if (_tab == TabSong && _clip != null)
+        if (_tab == TabSong && _picked.Count > 0)
+        {
+            PushSong();
+            for (int i = 0; i < _picked.Count; i++)
+            {
+                _library.Song.Lanes[_pickedLane[i]].Remove(_picked[i]);
+            }
+
+            ClearPicked();
+            _clip = null;
+            _library.Song.Touch();
+        }
+        else if (_tab == TabLoop && _notePicked.Count > 0)
+        {
+            Pattern? p = _library.FindPattern(_pattern);
+            if (p != null)
+            {
+                PushLoop(p);
+                for (int i = 0; i < _notePicked.Count; i++)
+                {
+                    p.Notes.Remove(_notePicked[i]);
+                }
+
+                _notePicked.Clear();
+                _note = null;
+                p.Touch();
+            }
+        }
+        else if (_tab == TabSong && _clip != null)
         {
             PushSong();
             _library.Song.Lanes[_clipLane].Remove(_clip);

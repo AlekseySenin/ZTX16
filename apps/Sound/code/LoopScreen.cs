@@ -28,6 +28,11 @@ public sealed partial class App
     private int _noteGrab;
     private readonly List<Note> _noteRest = new();
 
+    // Several notes chosen at once: Shift+drag draws a box around them, Ctrl+drag copies them.
+    private readonly List<Note> _notePicked = new();
+    private bool _noteBoxing, _noteCopying;
+    private int _noteAnchorTick, _noteAnchorPitch;
+
     private bool _recording;
     private int _recPitch = -1, _recStart;
     private readonly List<Note> _take = new();
@@ -188,7 +193,15 @@ public sealed partial class App
             }
 
             int y = RollY + (row * PitchHeight);
-            _ui.Rect(x0, y, x1 - x0 - 1, PitchHeight - 1, n == _note ? Ui.Accent : p.Color);
+            _ui.Rect(x0, y, x1 - x0 - 1, PitchHeight - 1, n == _note || IsNotePicked(n) ? Ui.Accent : p.Color);
+
+            // The end of the note, where a drag changes its length, in a colour of its own.
+            int end = RollX + ((n.End - _rollTick) * _tickWidth);
+            if (n.Length * _tickWidth > 5 && end <= RollX + RollWidth && end - 3 >= x0)
+            {
+                _ui.Rect(end - 3, y, 2, PitchHeight - 1, Ui.Light);
+            }
+
             if (_ui.X >= x0 && _ui.X < x1 && _ui.Y >= y && _ui.Y < y + PitchHeight)
             {
                 under = n;
@@ -204,7 +217,158 @@ public sealed partial class App
             }
         }
 
+        NoteGroupMouse(p, under);
         RollMouse(p, under);
+        NoteGroupDraw(p);
+    }
+
+    private bool IsNotePicked(Note n)
+    {
+        for (int i = 0; i < _notePicked.Count; i++)
+        {
+            if (_notePicked[i] == n) return true;
+        }
+
+        return false;
+    }
+
+    // Shift+drag selects the notes in a box; Ctrl+drag on a note copies the selected notes (or just that one).
+    private void NoteGroupMouse(Pattern p, Note? under)
+    {
+        bool over = _ui.Over(RollX, RollY, RollWidth, RollHeight);
+        int tick = Util.Max(0, RollTickAt(_ui.X)), pitch = Util.Clamp(RollPitchAt(_ui.Y), 0, 127);
+        if (over && _ui.LeftHit && _ui.Shift)
+        {
+            _ui.Hold(916);
+            _noteBoxing = true;
+            _noteAnchorTick = tick;
+            _noteAnchorPitch = pitch;
+            _notePicked.Clear();
+            _note = null;
+        }
+        else if (over && _ui.LeftHit && _ui.Ctrl && under != null)
+        {
+            if (!IsNotePicked(under))
+            {
+                _notePicked.Clear();
+                _notePicked.Add(under);
+            }
+
+            _ui.Hold(917);
+            _noteCopying = true;
+            _noteAnchorTick = tick;
+            _noteAnchorPitch = pitch;
+        }
+        else if (over && _ui.LeftHit)
+        {
+            _notePicked.Clear();
+        }
+
+        if (_noteBoxing)
+        {
+            if (!_ui.Left)
+            {
+                _noteBoxing = false;
+                int count = _notePicked.Count;
+                if (count > 0) Status(count.ToString() + " notes selected: Ctrl+drag copies them, Delete removes them");
+                return;
+            }
+
+            int t0 = Util.Min(_noteAnchorTick, tick), t1 = Util.Max(_noteAnchorTick, tick);
+            int p0 = Util.Min(_noteAnchorPitch, pitch), p1 = Util.Max(_noteAnchorPitch, pitch);
+            _notePicked.Clear();
+            for (int i = 0; i < p.Notes.Count; i++)
+            {
+                Note n = p.Notes[i];
+                if (n.Start <= t1 && n.End > t0 && n.Pitch >= p0 && n.Pitch <= p1)
+                {
+                    _notePicked.Add(n);
+                }
+            }
+        }
+
+        if (_noteCopying && !_ui.Left)
+        {
+            _noteCopying = false;
+            CopyNotes(p, tick - _noteAnchorTick, pitch - _noteAnchorPitch);
+        }
+    }
+
+    private void CopyNotes(Pattern p, int ticks, int pitches)
+    {
+        if (ticks == 0 && pitches == 0)
+        {
+            return;
+        }
+
+        // The copies are worked out first: placing one may cut a note that is also being copied.
+        var copies = new List<Note>();
+        for (int i = 0; i < _notePicked.Count; i++)
+        {
+            Note n = CopyNote(_notePicked[i]);
+            n.Patch = _notePicked[i].Patch;
+            n.Start += ticks;
+            n.Pitch += pitches;
+            if (n.Start >= 0 && n.Start < p.Length && n.Pitch >= 0 && n.Pitch <= 127)
+            {
+                copies.Add(n);
+            }
+        }
+
+        if (copies.Count == 0)
+        {
+            return;
+        }
+
+        PushLoop(p);
+        _notePicked.Clear();
+        _note = null;
+        for (int i = 0; i < copies.Count; i++)
+        {
+            Note n = copies[i];
+            Note? placed = p.PlaceWith(n.Patch.Length > 0 ? n.Patch : p.Patch, n.Start, n.Length, n.Pitch, n.Volume);
+            if (placed != null) _notePicked.Add(placed);
+        }
+
+        int copied = _notePicked.Count;
+        Status("Copied " + copied.ToString() + " notes");
+    }
+
+    // The selection box while Shift is dragged, and outlines where the copies will go while Ctrl is dragged.
+    private void NoteGroupDraw(Pattern p)
+    {
+        int tick = Util.Max(0, RollTickAt(_ui.X)), pitch = Util.Clamp(RollPitchAt(_ui.Y), 0, 127);
+        if (_noteBoxing)
+        {
+            int x0 = Util.Max(RollX, RollX + ((Util.Min(_noteAnchorTick, tick) - _rollTick) * _tickWidth));
+            int x1 = Util.Min(RollX + RollWidth, RollX + ((Util.Max(_noteAnchorTick, tick) + 1 - _rollTick) * _tickWidth));
+            int y0 = Util.Max(RollY, RollY + ((Util.Min(_noteAnchorPitch, pitch) - _rollLow) * PitchHeight));
+            int y1 = Util.Min(RollY + RollHeight, RollY + ((Util.Max(_noteAnchorPitch, pitch) + 1 - _rollLow) * PitchHeight));
+            if (x1 > x0 && y1 > y0)
+            {
+                _ui.Frame(x0, y0, x1 - x0, y1 - y0, Ui.Light);
+            }
+        }
+
+        if (!_noteCopying)
+        {
+            return;
+        }
+
+        int ticks = tick - _noteAnchorTick, pitches = pitch - _noteAnchorPitch;
+        for (int i = 0; i < _notePicked.Count; i++)
+        {
+            Note n = _notePicked[i];
+            int row = n.Pitch + pitches - _rollLow;
+            int x0 = Util.Max(RollX, RollX + ((n.Start + ticks - _rollTick) * _tickWidth));
+            int x1 = Util.Min(RollX + RollWidth, RollX + ((n.End + ticks - _rollTick) * _tickWidth));
+            if (row >= 0 && row < RollRows && x1 > x0)
+            {
+                _ui.Frame(x0, RollY + (row * PitchHeight), x1 - x0, PitchHeight, Ui.Light);
+            }
+        }
+
+        _ui.Tip = "RELEASE: COPY HERE";
     }
 
     private void RollMouse(Pattern p, Note? under)
@@ -213,7 +377,11 @@ public sealed partial class App
         int tick = RollTickAt(_ui.X), pitch = Util.Clamp(RollPitchAt(_ui.Y), 0, 127);
         if (over)
         {
-            _ui.Tip = under == null ? Util.NoteName(pitch) : "";
+            bool atEnd = under != null && _ui.X >= RollX + ((under.End - _rollTick) * _tickWidth) - 3 && under.Length * _tickWidth > 5;
+            _ui.Tip = _ui.Shift ? "SHIFT+DRAG: SELECT SEVERAL NOTES"
+                : _ui.Ctrl ? "CTRL+DRAG A NOTE: COPY IT (OR ALL THE SELECTED ONES)"
+                : under == null ? Util.NoteName(pitch)
+                : atEnd ? "DRAG: LENGTH OF THE NOTE" : "DRAG: MOVE, RIGHT CLICK: REMOVE";
             if (_ui.Wheel != 0)
             {
                 if (_ui.Ctrl) _tickWidth = Util.Clamp(_tickWidth + _ui.Wheel, 2, 24);
@@ -344,7 +512,7 @@ public sealed partial class App
             }
 
             int h = Util.Max(1, (int)(n.Volume * LoudHeight));
-            _ui.Rect(x, LoudY, Util.Max(2, Util.Min(_tickWidth - 1, 4)), h, n == _note ? Ui.Accent : p.Color);
+            _ui.Rect(x, LoudY, Util.Max(2, Util.Min(_tickWidth - 1, 4)), h, n == _note || IsNotePicked(n) ? Ui.Accent : p.Color);
         }
     }
 
@@ -602,6 +770,8 @@ public sealed partial class App
         Push(to, Capture(step.Pattern, step.Song));
         _note = null;
         _clip = null;
+        _notePicked.Clear();
+        ClearPicked();
         if (step.Pattern != null)
         {
             Pattern p = step.Pattern;
