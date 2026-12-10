@@ -68,7 +68,9 @@ was the bottleneck: VM 0.3–4 ms, FRAME (compose) ~10 ms, SHOW 41 ms (opengl/ll
 11–18 TPS. Changes: Compose goes bottom layer up with SIMD overlays; without a graphics card (llvmpipe, softpipe,
 or SDL software) the host drops the renderer and scales the frame into the window surface itself ("direct",
 `SdlHost.PresentDirect`). `ZTX16_RENDERER` (env var) forces a renderer (`opengl`, `direct`, ...). Ctrl+F1 shows
-VM / FRAME / SHOW ms and the renderer. Waiting for the netbook numbers with "direct".
+VM / FRAME / SHOW ms and the renderer. Result on the netbook with "direct": VM 4.5 ms, FRAME 2.4 ms, SHOW 9–13 ms,
+58–61 TPS. Possible next step if needed: skip showing frames that did not change (most of SHOW is copying the
+scaled frame to X11).
 
 ## Open points
 
