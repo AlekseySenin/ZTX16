@@ -31,7 +31,7 @@ public sealed partial class App
     // Several notes chosen at once: Shift+drag draws a box around them, Ctrl+drag copies them.
     private readonly List<Note> _notePicked = new();
     private readonly List<Note> _baseNotes = new();         // what was selected when Shift+drag began
-    private bool _noteBoxing, _noteCopying;
+    private bool _noteBoxing, _noteCopying, _noteMoving;    // _noteCopying with _noteMoving: the drag moves the selection
     private int _noteAnchorTick, _noteAnchorPitch;
 
     private bool _recording;
@@ -260,6 +260,16 @@ public sealed partial class App
 
             _ui.Hold(917);
             _noteCopying = true;
+            _noteMoving = false;
+            _noteAnchorTick = tick;
+            _noteAnchorPitch = pitch;
+        }
+        else if (over && _ui.LeftHit && under != null && IsNotePicked(under) && _notePicked.Count > 1)
+        {
+            // A plain drag on a selected note moves the whole selection.
+            _ui.Hold(918);
+            _noteCopying = true;
+            _noteMoving = true;
             _noteAnchorTick = tick;
             _noteAnchorPitch = pitch;
         }
@@ -295,11 +305,12 @@ public sealed partial class App
         if (_noteCopying && !_ui.Left)
         {
             _noteCopying = false;
-            CopyNotes(p, tick - _noteAnchorTick, pitch - _noteAnchorPitch);
+            CopyNotes(p, tick - _noteAnchorTick, pitch - _noteAnchorPitch, _noteMoving);
         }
     }
 
-    private void CopyNotes(Pattern p, int ticks, int pitches)
+    // Copies the selected notes (or moves them: the originals go away) by ticks and pitch.
+    private void CopyNotes(Pattern p, int ticks, int pitches, bool move)
     {
         if (ticks == 0 && pitches == 0)
         {
@@ -326,6 +337,14 @@ public sealed partial class App
         }
 
         PushLoop(p);
+        if (move)
+        {
+            for (int i = 0; i < _notePicked.Count; i++)
+            {
+                p.Notes.Remove(_notePicked[i]);
+            }
+        }
+
         _notePicked.Clear();
         _note = null;
         for (int i = 0; i < copies.Count; i++)
@@ -336,7 +355,7 @@ public sealed partial class App
         }
 
         int copied = _notePicked.Count;
-        Status("Copied " + copied.ToString() + " notes");
+        Status((move ? "Moved " : "Copied ") + copied.ToString() + " notes");
     }
 
     // The selection box while Shift is dragged, and outlines where the copies will go while Ctrl is dragged.
@@ -373,7 +392,7 @@ public sealed partial class App
             }
         }
 
-        _ui.Tip = "RELEASE: COPY HERE";
+        _ui.Tip = _noteMoving ? "RELEASE: MOVE HERE" : "RELEASE: COPY HERE";
     }
 
     private void RollMouse(Pattern p, Note? under)
@@ -386,6 +405,7 @@ public sealed partial class App
             _ui.Tip = _ui.Shift ? "SHIFT+DRAG: SELECT SEVERAL NOTES"
                 : _ui.Ctrl ? "CTRL+DRAG A NOTE: COPY IT (OR ALL THE SELECTED ONES)"
                 : under == null ? Util.NoteName(pitch)
+                : IsNotePicked(under) && _notePicked.Count > 1 ? "DRAG: MOVE ALL THE SELECTED NOTES"
                 : atEnd ? "DRAG: LENGTH OF THE NOTE" : "DRAG: MOVE, RIGHT CLICK: REMOVE";
             if (_ui.Wheel != 0)
             {

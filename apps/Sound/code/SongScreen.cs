@@ -13,7 +13,7 @@ public sealed partial class App
     private const int HierarchyHeight = 58;
     private const int ChipsPerRow = 6, ChipStep = (W - 52) / ChipsPerRow;   // loops, sounds and kits below the lanes
 
-    private static readonly string[] Categories = { "LOOPS", "SOUNDS", "KITS" };
+    private static readonly string[] Categories = { "LOOPS", "SOUNDS", "KITS", "TEMPLATE" };
 
     private int _barWidth = 16;
     private int _songBar;                   // first bar shown
@@ -37,7 +37,7 @@ public sealed partial class App
     private readonly List<int> _pickedLane = new();
     private readonly List<Clip> _baseClips = new();         // what was selected when Shift+drag began
     private readonly List<int> _baseLanes = new();
-    private bool _boxing, _copying;
+    private bool _boxing, _copying, _moving;    // _copying with _moving: the drag moves the selection
     private int _anchorTick, _anchorLane;
 
     private void ResetSong()
@@ -302,6 +302,7 @@ public sealed partial class App
         {
             _ui.Tip = _ui.Shift ? "SHIFT+DRAG: SELECT SEVERAL LOOPS"
                 : _ui.Ctrl ? "CTRL+DRAG A LOOP: COPY IT (OR ALL THE SELECTED ONES)"
+                : under != null && IsPicked(under) && _picked.Count > 1 ? "DRAG: MOVE ALL THE SELECTED LOOPS"
                 : under != null ? "DRAG: MOVE, RIGHT EDGE: LENGTH, RIGHT CLICK: REMOVE, DOUBLE CLICK: EDIT" : "CLICK: PLACE THE LOOP " + _pattern;
             if (_ui.RightHit)
             {
@@ -490,6 +491,20 @@ public sealed partial class App
 
                 _ui.Hold(907);
                 _copying = true;
+                _moving = false;
+                _anchorTick = tick;
+                _anchorLane = lane;
+            }
+        }
+        else if (over && _ui.LeftHit && _picked.Count > 1)
+        {
+            // A plain drag on a selected clip moves the whole selection.
+            Clip? c = SongDoc.ClipAt(s.Lanes[lane], tick);
+            if (c != null && IsPicked(c))
+            {
+                _ui.Hold(909);
+                _copying = true;
+                _moving = true;
                 _anchorTick = tick;
                 _anchorLane = lane;
             }
@@ -531,14 +546,15 @@ public sealed partial class App
         if (_copying && !_ui.Left)
         {
             _copying = false;
-            CopyPicked(s, CopyTicks(s, tick), lane - _anchorLane);
+            CopyPicked(s, CopyTicks(s, tick), lane - _anchorLane, _moving);
         }
     }
 
     // How far the copy goes: whole bars.
     private int CopyTicks(SongDoc s, int tick) => Util.Round((tick - _anchorTick) / (float)s.BarTicks) * s.BarTicks;
 
-    private void CopyPicked(SongDoc s, int ticks, int lanes)
+    // Copies the selected clips (or moves them: the originals go away) by whole bars and lanes.
+    private void CopyPicked(SongDoc s, int ticks, int lanes, bool move)
     {
         if (ticks == 0 && lanes == 0)
         {
@@ -568,6 +584,14 @@ public sealed partial class App
         }
 
         PushSong();
+        if (move)
+        {
+            for (int i = 0; i < _picked.Count; i++)
+            {
+                s.Lanes[_pickedLane[i]].Remove(_picked[i]);
+            }
+        }
+
         ClearPicked();
         for (int i = 0; i < starts.Count; i++)
         {
@@ -577,7 +601,7 @@ public sealed partial class App
 
         _clip = null;
         int copied = starts.Count;
-        Status("Copied " + copied.ToString() + " loops");
+        Status((move ? "Moved " : "Copied ") + copied.ToString() + " loops");
     }
 
     // The selection box while Shift is dragged, and outlines where the copies will go while Ctrl is dragged.
@@ -610,7 +634,7 @@ public sealed partial class App
             _ui.Frame(x0, ChannelTop - ((target + 1) * ChannelRow) + 1, x1 - x0, ChannelRow - 2, Ui.Light);
         }
 
-        _ui.Tip = "RELEASE: COPY HERE";
+        _ui.Tip = _moving ? "RELEASE: MOVE HERE" : "RELEASE: COPY HERE";
     }
 
     private void DeleteSelected()
@@ -686,6 +710,12 @@ public sealed partial class App
             }
         }
 
+        if (_category == 3)
+        {
+            TemplateChips();
+            return;
+        }
+
         bool loops = _category == 0, kits = _category == 2;
         int builtIn = Presets.Kits.Length;
         int total = loops ? _library.Patterns.Count : kits ? builtIn + _library.Kits.Count : _library.Patches.Count, shown = 0;
@@ -740,5 +770,57 @@ public sealed partial class App
         }
 
         _chipScroll = _ui.VScroll(905, W - 5, 0, HierarchyHeight, _chipScroll, 5, (total + ChipsPerRow - 1) / ChipsPerRow);
+    }
+
+    // TEMPLATE: the sound templates, grouped by what they play (wave blue, sample pink, wavetable purple). A click adds
+    // the template to the project as a sound and chooses it.
+    private void TemplateChips()
+    {
+        var order = new List<int>();
+        for (int g = 0; g < 3; g++)
+        {
+            for (int i = 0; i < Presets.SoundCount; i++)
+            {
+                if (Presets.Category(i) == g) order.Add(i);
+            }
+        }
+
+        string[] groups = { "WAVE", "SAMPLE", "WAVETABLE" };
+        int[] colors = { Ui.Blue, 8, Ui.Purple };
+        for (int i = 0; i < order.Count; i++)
+        {
+            int slot = i - (_chipScroll * ChipsPerRow);
+            if (slot < 0 || slot >= ChipsPerRow * 5)
+            {
+                continue;
+            }
+
+            int index = order[i], group = Presets.Category(index);
+            string name = Presets.SoundName(index);
+            int x = 46 + ((slot % ChipsPerRow) * ChipStep), y = HierarchyHeight - 10 - ((slot / ChipsPerRow) * 11);
+            _ui.Rect(x, y, ChipStep - 1, 9, colors[group]);
+            _ui.Label(name, x + 2, y + 1, Ui.Back, ChipStep - 4);
+            if (_ui.Over(x, y, ChipStep - 1, 9))
+            {
+                _ui.Tip = name + " (" + groups[group] + "): CLICK ADDS IT TO THE PROJECT'S SOUNDS";
+                if (_ui.LeftHit)
+                {
+                    Patch p = Presets.AddSound(_library, index);
+                    _kit = "";
+                    Select(KindSound, p.Name);
+                    _category = 1;
+                    _chipScroll = 0;
+                    Status("Added the sound " + p.Name + ": it is chosen in SOUNDS");
+                    return;
+                }
+            }
+        }
+
+        if (_ui.Over(44, 0, W - 44, HierarchyHeight))
+        {
+            _chipScroll -= _ui.Wheel;
+        }
+
+        _chipScroll = _ui.VScroll(905, W - 5, 0, HierarchyHeight, _chipScroll, 5, (order.Count + ChipsPerRow - 1) / ChipsPerRow);
     }
 }

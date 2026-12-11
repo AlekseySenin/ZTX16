@@ -531,6 +531,34 @@ public class SoundEditorTests
     }
 
     [Fact]
+    public void DraggingASelectedLoopMovesTheWholeSelection()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabSong);
+        int before = Song(env).Events.Count(e => e.Name is not null);
+        Key_(env, Key.LeftShift, true);
+        env.Drag(30, 210, 300, 70);                         // a box over every clip
+        Key_(env, Key.LeftShift, false);
+        env.Drag(Lane(2, 0).X, Lane(2, 0).Y, Lane(2, 0).X + (8 * 16), Lane(2, 0).Y);     // the bass clip, 8 bars later
+        Save(env);
+        SongDefinition song = Song(env);
+        Assert.Equal(before, song.Events.Count(e => e.Name is not null));                // moved, not copied
+        Assert.Contains(song.Events, e => e.Channel == 2 && e.Name == "bass" && e.At == 128);
+        Assert.DoesNotContain(song.Events, e => e.Channel == 2 && e.Name == "bass" && e.At == 0);
+    }
+
+    [Fact]
+    public void ATemplateIsAddedFromTheSongScreen()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabSong);
+        env.Click(20, 22);                                  // TEMPLATE
+        env.Click(60, 52);                                  // the first one: synbass
+        Save(env);
+        Assert.NotNull(env.Workspace.ReadText("/Hello/instruments/synbass.instrument"));
+    }
+
+    [Fact]
     public void CtrlDragCopiesANoteInThePianoRoll()
     {
         using EnvironmentDriver env = Start();

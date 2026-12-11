@@ -94,6 +94,8 @@ Dropdowns and templates (2026-12-11, later):
   `Presets.SampleOf` says which ready sample a template plays. Wavetable templates (glasstab, hollowtab, pulsetab,
   vocaltab, drawbar) make their 64-step table in the project (`Presets.EnsureTable`). The dropdown groups the
   templates under TEMPLATES: WAVE / SAMPLE / WAVETABLE (`Presets.Category`).
+- SONG has a TEMPLATE category: chips of every template (wave blue, sample pink, wavetable purple); a click adds
+  it as a sound. A plain drag on a selected clip (or note, on LOOP) moves the whole selection.
 - Selected clips on SONG are drawn white (the old orange frame was invisible on orange clips); Shift+drag adds
   to the selection. The same for notes on LOOP.
 
