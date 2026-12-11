@@ -91,7 +91,9 @@ Dropdowns and templates (2026-12-11, later):
   sample lists with "+ ready-made" samples; choosing one adds it to the project first.
 - Sound templates now include basses: fingerbass, pickbass, rockbass (from ready samples), subbass, acidbass,
   squarebass, reesebass (built-in waves), plus vibes, softpiano, choirpad, chiplead, supersaw, brasssynth.
-  `Presets.SampleOf` says which ready sample a template plays.
+  `Presets.SampleOf` says which ready sample a template plays. Wavetable templates (glasstab, hollowtab, pulsetab,
+  vocaltab, drawbar) make their 64-step table in the project (`Presets.EnsureTable`). The dropdown groups the
+  templates under TEMPLATES: WAVE / SAMPLE / WAVETABLE (`Presets.Category`).
 - Selected clips on SONG are drawn white (the old orange frame was invisible on orange clips); Shift+drag adds
   to the selection. The same for notes on LOOP.
 

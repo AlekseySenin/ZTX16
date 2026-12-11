@@ -47,8 +47,16 @@ public sealed partial class App
         if (purpose == DropSound || purpose == DropLoopSound || purpose == DropTrackSound)
         {
             for (int i = 0; i < _library.Patches.Count; i++) _dropItems.Add(_library.Patches[i].Name);
-            _dropItems.Add(Header + "TEMPLATES");
-            for (int i = 0; i < Presets.SoundCount; i++) _dropItems.Add(Mark + Presets.SoundName(i));
+            // The templates in three groups, by what they play.
+            string[] groups = { "WAVE", "SAMPLE", "WAVETABLE" };
+            for (int g = 0; g < 3; g++)
+            {
+                _dropItems.Add(Header + "TEMPLATES: " + groups[g]);
+                for (int i = 0; i < Presets.SoundCount; i++)
+                {
+                    if (Presets.Category(i) == g) _dropItems.Add(Mark + Presets.SoundName(i));
+                }
+            }
         }
         else if (purpose == DropSample || purpose == DropEditSample || purpose == DropTable)
         {

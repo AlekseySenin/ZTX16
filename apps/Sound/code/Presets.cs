@@ -20,6 +20,8 @@ public static class Presets
         "fingerbass", "pickbass", "rockbass", "vibes", "softpiano", "choirpad",
         // made from built-in waves
         "subbass", "acidbass", "squarebass", "reesebass", "chiplead", "supersaw", "brasssynth",
+        // made from wavetables (drawn 64-step waves)
+        "glasstab", "hollowtab", "pulsetab", "vocaltab", "drawbar",
         "jump", "coin", "laser", "explosion", "hit", "powerup", "blip", "step", "alarm", "scream",
     };
 
@@ -68,6 +70,55 @@ public static class Presets
     public static int LoopCount => Loops.Length;
 
     public static string SoundName(int i) => Sounds[i];
+
+    public const int OnWave = 0, OnSample = 1, OnTable = 2;
+
+    /// <summary>What a sound template plays: a built-in wave, a sample or a wavetable.</summary>
+    public static int Category(int i) => IsTable(Sounds[i]) ? OnTable : SampleOf(Sounds[i]).Length > 0 ? OnSample : OnWave;
+
+    private static bool IsTable(string name) => name == "glasstab" || name == "hollowtab" || name == "pulsetab" || name == "vocaltab" || name == "drawbar";
+
+    /// <summary>A template's wavetable in the project (made if missing). Returns its name.</summary>
+    public static string EnsureTable(Library library, string name)
+    {
+        if (library.FindWave(true, name) != null)
+        {
+            return name;
+        }
+
+        var w = new Wave();
+        w.Name = name;
+        w.Table = true;
+        w.Loaded = true;
+        w.Data = new byte[64];
+        for (int i = 0; i < 64; i++)
+        {
+            float t = i / 64f;
+            // Sums of sines: each template is its own mix of overtones.
+            float v = name == "glasstab" ? (Sine(t) * 0.6f) + (Sine(Turn(i, 3)) * 0.3f) + (Sine(Turn(i, 5)) * 0.2f)
+                : name == "hollowtab" ? (Sine(t) * 0.7f) + (Sine(Turn(i, 2)) * 0.35f) + (Sine(Turn(i, 4)) * 0.15f)
+                : name == "pulsetab" ? (i < 16 ? 0.9f : -0.3f)
+                : name == "vocaltab" ? (Sine(t) * 0.5f) + (Sine(Turn(i, 5)) * 0.45f) + (Sine(Turn(i, 6)) * 0.25f)
+                : (Sine(t) * 0.45f) + (Sine(Turn(i, 2)) * 0.3f) + (Sine(Turn(i, 3)) * 0.2f) + (Sine(Turn(i, 4)) * 0.15f) + (Sine(Turn(i, 8)) * 0.1f);
+            w.Data[i] = (byte)(128 + (int)(Util.ClampF(v, -1f, 1f) * 127f));
+        }
+
+        w.Touch();
+        library.Waves.Add(w);
+        return name;
+    }
+
+    // Step i of overtone n, as a part of a turn.
+    private static float Turn(int i, int n) => ((i * n) % 64) / 64f;
+
+    private static float Sine(float turn)
+    {
+        bool second = turn >= 0.5f;
+        float t = (second ? turn - 0.5f : turn) * 2f;
+        float q = t * (1f - t);
+        float v = 16f * q / (5f - (4f * q));
+        return second ? -v : v;
+    }
 
     public static string LoopName(int i) => Strings.Split(Loops[i], '|')[0];
 
@@ -131,6 +182,10 @@ public static class Presets
         if (p.Source == Patch.Sample)
         {
             p.Resource = EnsureSample(library, SampleOf(name));
+        }
+        else if (p.Source == Patch.Table)
+        {
+            p.Resource = EnsureTable(library, name);
         }
 
         p.Name = library.Taken(3, name) ? library.FreeName(3, name) : name;
@@ -257,7 +312,50 @@ public static class Presets
             return p;
         }
 
+        if (IsTable(name))
+        {
+            return TableSound(name);
+        }
+
         return WaveSound(name);
+    }
+
+    private static Patch TableSound(string name)
+    {
+        var p = new Patch();
+        p.Source = Patch.Table;
+        p.Volume = 0.35f;
+        if (name == "glasstab")
+        {
+            Env(p, 0, 0f, 0.8f, 0.3f, 0.6f);
+            Fx(p, 0, 2, 0.7f, 0.6f, 0.3f);
+        }
+        else if (name == "hollowtab")
+        {
+            Env(p, 0, 0.02f, 0f, 1f, 0.2f);
+            Filter(p, 0, 3000f, 0.1f);
+        }
+        else if (name == "pulsetab")
+        {
+            // A thin pulse with a short pluck: game-like.
+            Env(p, 0, 0f, 0.15f, 0.5f, 0.05f);
+            p.Volume = 0.25f;
+        }
+        else if (name == "vocaltab")
+        {
+            Env(p, 0, 0.1f, 0f, 1f, 0.4f);
+            Lfo(p, 0, 0, 5f);
+            p.SetLevel(Patch.Lfo1, Patch.Pitch, 0.15f);
+            Fx(p, 0, 0, 12f, 3f, 0.3f);
+        }
+        else
+        {
+            // drawbar: an organ, held as long as the key.
+            Env(p, 0, 0.01f, 0f, 1f, 0.08f);
+            Fx(p, 0, 0, 10f, 4f, 0.4f);
+        }
+
+        return p;
     }
 
     // Templates made from a ready sample: the sample's own sound, then changed.
