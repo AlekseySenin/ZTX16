@@ -398,6 +398,22 @@ public class SoundEditorTests
     }
 
     [Fact]
+    public void ATracksTestButtonPlaysItsSound()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabSeq);
+        env.Click(70, 226);                                 // NEW: a pattern with the drum kit
+        env.Press(Key.Enter);
+        var input = env.Active.Session.Input;
+        input.Enqueue(ZTX16.Platform.Input.InputEvent.MouseMoved(79, 194));   // the kick track's test button
+        input.Enqueue(ZTX16.Platform.Input.InputEvent.MouseButtonChange(MouseButton.Left, true));
+        Assert.True(Loudness(env, 6) > 1);
+        env.Active.Session.Input.Enqueue(ZTX16.Platform.Input.InputEvent.MouseButtonChange(MouseButton.Left, false));
+        Loudness(env, 10);                                  // the release fades out
+        Assert.True(Loudness(env, 1) < 10);                 // let go: it fades to near silence
+    }
+
+    [Fact]
     public void AKitRecordsIntoASongChannel()
     {
         using EnvironmentDriver env = Start();

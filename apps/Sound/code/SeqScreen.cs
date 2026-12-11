@@ -20,6 +20,11 @@ public sealed partial class App
 
     private void SeqScreen()
     {
+        if (!_ui.Left)
+        {
+            StopTest();
+        }
+
         ItemRow(222, KindLoop, 1, 62);
         Pattern? p = _library.FindPattern(_pattern);
         if (p == null)
@@ -127,8 +132,18 @@ public sealed partial class App
             _dropTrack = t;
         }
 
-        DropField(DropTrackSound, 17, y + 10, 58, t.Patch, _library.FindPatch(t.Patch) == null ? 7 : Ui.Light, "THE SOUND OF THIS TRACK. CLICK: CHOOSE");
-        if (_ui.Button(76, y + 10, 8, ">", false, "NEXT SOUND")) StepTrackSound(p, t, 1);
+        Patch? sound = _library.FindPatch(t.Patch);
+        DropField(DropTrackSound, 17, y + 10, 47, t.Patch, sound == null ? 7 : Ui.Light, "THE SOUND OF THIS TRACK. CLICK: CHOOSE");
+        if (_ui.Button(65, y + 10, 8, ">", false, "NEXT SOUND")) StepTrackSound(p, t, 1);
+
+        // Test: the track's sound at its note and volume, for as long as the button is held.
+        if (_ui.Icon(74, y + 10, 11, 0, _testNote >= 0 && _testTrack == index, "HEAR THIS TRACK (HOLD TO KEEP IT SOUNDING)") && sound != null)
+        {
+            StopTest();
+            _engine.PianoOn(sound, t.Pitch, 7, t.Volume);
+            _testNote = t.Pitch;
+            _testTrack = index;
+        }
         int pitch = _ui.Stepper(0, y + 1, 40, Util.NoteName(t.Pitch), t.Pitch, 0, 127, "THE NOTE OF THIS TRACK");
         float volume = MiniSlider(940 + index, 42, y + 1, 42, "V", t.Volume, "VOLUME OF THIS TRACK (RIGHT CLICK: TYPE IT)");
         if (pitch != t.Pitch || volume != t.Volume)
@@ -203,6 +218,19 @@ public sealed partial class App
         }
 
         p.Choke();
+    }
+
+    private int _testNote = -1, _testTrack = -1;      // the track sounding from its test button
+
+    // The test sound stops when the mouse button is let go.
+    private void StopTest()
+    {
+        if (_testNote >= 0)
+        {
+            _engine.PianoOff(_testNote);
+            _testNote = -1;
+            _testTrack = -1;
+        }
     }
 
     private void StepTrackSound(Pattern p, KitTrack t, int delta)
