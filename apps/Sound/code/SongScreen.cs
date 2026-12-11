@@ -35,6 +35,8 @@ public sealed partial class App
     // Several clips chosen at once: Shift+drag draws a box around them, Ctrl+drag copies them.
     private readonly List<Clip> _picked = new();
     private readonly List<int> _pickedLane = new();
+    private readonly List<Clip> _baseClips = new();         // what was selected when Shift+drag began
+    private readonly List<int> _baseLanes = new();
     private bool _boxing, _copying;
     private int _anchorTick, _anchorLane;
 
@@ -277,7 +279,7 @@ public sealed partial class App
                 continue;
             }
 
-            _ui.Rect(x0, y, x1 - x0, h, ClipColor(c));
+            _ui.Rect(x0, y, x1 - x0, h, IsPicked(c) ? Ui.Light : ClipColor(c));     // selected clips are white
             _ui.Label(c.Name, x0 + 2, y + ((h - 6) / 2), Ui.Back, Util.Max(4, x1 - x0 - 3));
             _ui.Rect(x1 - 1, y, 1, h, Ui.Back);
             if (IsPicked(c))
@@ -464,7 +466,15 @@ public sealed partial class App
             _boxing = true;
             _anchorTick = tick;
             _anchorLane = lane;
-            ClearPicked();
+
+            // Shift adds to what is already selected.
+            _baseClips.Clear();
+            _baseLanes.Clear();
+            for (int i = 0; i < _picked.Count; i++)
+            {
+                _baseClips.Add(_picked[i]);
+                _baseLanes.Add(_pickedLane[i]);
+            }
         }
         else if (over && _ui.LeftHit && _ui.Ctrl)
         {
@@ -498,12 +508,18 @@ public sealed partial class App
             int t0 = Util.Min(_anchorTick, tick), t1 = Util.Max(_anchorTick, tick);
             int l0 = Util.Min(_anchorLane, lane), l1 = Util.Max(_anchorLane, lane);
             ClearPicked();
+            for (int i = 0; i < _baseClips.Count; i++)
+            {
+                _picked.Add(_baseClips[i]);
+                _pickedLane.Add(_baseLanes[i]);
+            }
+
             for (int l = l0; l <= l1; l++)
             {
                 List<Clip> clips = s.Lanes[l];
                 for (int i = 0; i < clips.Count; i++)
                 {
-                    if (clips[i].Start <= t1 && clips[i].End > t0)
+                    if (clips[i].Start <= t1 && clips[i].End > t0 && !IsPicked(clips[i]))
                     {
                         _picked.Add(clips[i]);
                         _pickedLane.Add(l);

@@ -16,6 +16,10 @@ public static class Presets
         "kick", "snare", "clap", "hihat", "openhat", "tom", "crash", "rim", "piano", "guitar", "bass", "strings",
         "synbass", "lead", "pad", "pluck", "bell", "organ", "wobble",
         "epiano", "eguitar", "flute", "brass", "marimba", "choir",
+        // made from the ready samples
+        "fingerbass", "pickbass", "rockbass", "vibes", "softpiano", "choirpad",
+        // made from built-in waves
+        "subbass", "acidbass", "squarebass", "reesebass", "chiplead", "supersaw", "brasssynth",
         "jump", "coin", "laser", "explosion", "hit", "powerup", "blip", "step", "alarm", "scream",
     };
 
@@ -78,6 +82,21 @@ public static class Presets
         "jump", "coin", "laser", "explosion", "hit", "powerup", "blip", "step", "alarm", "scream",
     };
 
+    /// <summary>The ready sample a sound template plays ("" for a sound on a built-in wave).</summary>
+    public static string SampleOf(string name)
+    {
+        if (name == "fingerbass") return "bass";
+        if (name == "pickbass") return "guitar";
+        if (name == "rockbass") return "eguitar";
+        if (name == "vibes") return "marimba";
+        if (name == "softpiano") return "piano";
+        if (name == "choirpad") return "choir";
+        return IsSample(name) ? name : "";
+    }
+
+    /// <summary>The note a ready sample plays as recorded.</summary>
+    public static int BaseNoteOf(string sample) => sample == "guitar" || sample == "eguitar" ? 48 : sample == "bass" ? 36 : 60;
+
     private static bool IsEffect(string name)
     {
         for (int i = 0; i < Effects.Length; i++)
@@ -111,7 +130,7 @@ public static class Presets
         Patch p = Sound(name);
         if (p.Source == Patch.Sample)
         {
-            p.Resource = EnsureSample(library, name);
+            p.Resource = EnsureSample(library, SampleOf(name));
         }
 
         p.Name = library.Taken(3, name) ? library.FreeName(3, name) : name;
@@ -230,12 +249,64 @@ public static class Presets
 
     private static Patch Sound(string name)
     {
+        string sample = SampleOf(name);
+        if (sample.Length > 0)
+        {
+            Patch p = SampleSound(sample);
+            Variant(p, name);
+            return p;
+        }
+
+        return WaveSound(name);
+    }
+
+    // Templates made from a ready sample: the sample's own sound, then changed.
+    private static void Variant(Patch p, string name)
+    {
+        if (name == "fingerbass")
+        {
+            Env(p, 0, 0f, 0f, 1f, 0.1f);
+            Filter(p, 0, 900f, 0.1f);
+        }
+        else if (name == "pickbass")
+        {
+            Env(p, 0, 0f, 0f, 1f, 0.15f);
+            Filter(p, 0, 1500f, 0.2f);
+            p.FxType[0] = 3;
+        }
+        else if (name == "rockbass")
+        {
+            Env(p, 0, 0f, 0f, 1f, 0.12f);
+            Filter(p, 0, 1200f, 0.3f);
+            p.FxType[0] = 3;
+        }
+        else if (name == "vibes")
+        {
+            // LFO 1 makes the volume tremble.
+            Lfo(p, 0, 0, 5f);
+            p.SetLevel(Patch.Lfo1, Patch.Loud, 0.3f);
+            Fx(p, 0, 2, 0.6f, 0.5f, 0.25f);
+        }
+        else if (name == "softpiano")
+        {
+            Env(p, 0, 0.04f, 0f, 1f, 0.5f);
+            Filter(p, 0, 2500f, 0f);
+            Fx(p, 0, 2, 0.7f, 0.5f, 0.3f);
+        }
+        else if (name == "choirpad")
+        {
+            Env(p, 0, 0.5f, 0f, 1f, 1.2f);
+            Fx(p, 1, 0, 15f, 4f, 0.4f);
+        }
+    }
+
+    private static Patch SampleSound(string name)
+    {
         var p = new Patch();
-        if (IsSample(name))
         {
             // Sample sounds: the sample plays at its base note; ADSR 1 lets it ring out.
             p.Source = Patch.Sample;
-            p.BaseNote = name == "guitar" || name == "eguitar" ? 48 : name == "bass" ? 36 : 60;
+            p.BaseNote = BaseNoteOf(name);
             p.Volume = name == "hihat" || name == "openhat" ? 0.5f : 0.8f;
             bool rings = name == "piano" || name == "epiano" || name == "guitar" || name == "eguitar" || name == "marimba" || name == "strings";
             Env(p, 0, 0f, 0f, 1f, rings ? 0.4f : 0.1f);
@@ -265,8 +336,66 @@ public static class Presets
 
             return p;
         }
+    }
 
-        if (name == "synbass")
+    private static Patch WaveSound(string name)
+    {
+        var p = new Patch();
+        if (name == "subbass")
+        {
+            // A plain sine, felt more than heard.
+            Wave(p, 0, 0.6f);
+            Env(p, 0, 0.005f, 0f, 1f, 0.08f);
+        }
+        else if (name == "acidbass")
+        {
+            // A saw through a resonant low-pass that ADSR 2 snaps open at each note.
+            Wave(p, 2, 0.4f);
+            Env(p, 0, 0f, 0.2f, 0.7f, 0.05f);
+            Env(p, 1, 0f, 0.2f, 0f, 0.05f);
+            p.SetLevel(Patch.Adsr2, Patch.CutoffTarget, 12f);
+            Filter(p, 0, 300f, 0.7f);
+        }
+        else if (name == "squarebass")
+        {
+            Wave(p, 4, 0.35f);
+            Env(p, 0, 0f, 0.1f, 0.8f, 0.06f);
+            Filter(p, 0, 800f, 0.2f);
+        }
+        else if (name == "reesebass")
+        {
+            // A saw whose pitch wobbles slowly, thickened by chorus.
+            Wave(p, 2, 0.35f);
+            Env(p, 0, 0.01f, 0f, 1f, 0.15f);
+            Lfo(p, 0, 0, 0.4f);
+            p.SetLevel(Patch.Lfo1, Patch.Pitch, 0.1f);
+            Filter(p, 0, 700f, 0.2f);
+            Fx(p, 0, 0, 12f, 4f, 0.5f);
+        }
+        else if (name == "chiplead")
+        {
+            // A game-console square with a little vibrato.
+            Wave(p, 4, 0.25f);
+            Env(p, 0, 0f, 0.05f, 0.8f, 0.05f);
+            Lfo(p, 0, 0, 6f);
+            p.SetLevel(Patch.Lfo1, Patch.Pitch, 0.15f);
+        }
+        else if (name == "supersaw")
+        {
+            Wave(p, 2, 0.3f);
+            Env(p, 0, 0.02f, 0f, 1f, 0.3f);
+            Fx(p, 0, 0, 15f, 5f, 0.6f);
+            Fx(p, 1, 2, 0.6f, 0.5f, 0.25f);
+        }
+        else if (name == "brasssynth")
+        {
+            Wave(p, 2, 0.35f);
+            Env(p, 0, 0.05f, 0.2f, 0.8f, 0.15f);
+            Env(p, 1, 0.05f, 0.3f, 0.4f, 0.1f);
+            p.SetLevel(Patch.Adsr2, Patch.CutoffTarget, 8f);
+            Filter(p, 0, 800f, 0.2f);
+        }
+        else if (name == "synbass")
         {
             // A saw through a low-pass that ADSR 2 opens at each note.
             Wave(p, 2, 0.45f);

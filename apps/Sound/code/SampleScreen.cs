@@ -36,13 +36,8 @@ public sealed partial class App
     {
         _ui.Rect(0, 34, W, 186, 13);
         if (_ui.Button(1, 222, 8, "<", false, "PREVIOUS SAMPLE OF THE PROJECT")) StepSample(-1);
-        _ui.Rect(10, 222, 76, 9, Ui.Dark);
-        _ui.Label(_editName.Length > 0 ? _editName : _edit.Data.Length > 0 ? "(NEW)" : "(NONE)", 12, 223, Ui.Accent, 73);
-        if (_ui.Over(10, 222, 76, 9))
-        {
-            _ui.Tip = "CLICK: THE PROJECT'S SAMPLES";
-            if (_ui.LeftHit) OpenChooser(KindSample);
-        }
+        DropField(DropEditSample, 10, 222, 76, _editName.Length > 0 ? _editName : _edit.Data.Length > 0 ? "(NEW)" : "", Ui.Accent,
+            "CLICK: CHOOSE A SAMPLE OF THE PROJECT OR A READY-MADE ONE");
 
         if (_ui.Button(87, 222, 8, ">", false, "NEXT SAMPLE OF THE PROJECT")) StepSample(1);
         if (_ui.Icon(98, 222, 18, _micOn ? 2 : 3, _micOn, _micOn ? "STOP RECORDING" : "RECORD FROM THE MICROPHONE"))

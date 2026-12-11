@@ -403,8 +403,9 @@ public sealed partial class App
     {
         int y = 82;
         if (_ui.Button(2, y, 8, "<", false, "PREVIOUS")) StepWave(p, -1);
-        _ui.Rect(11, y, 76, 9, Ui.Dark);
-        _ui.Label(p.Resource.Length == 0 ? "NONE" : p.Resource, 13, y + 1, Ui.Accent, 73);
+        bool sample = p.Source == 1;
+        DropField(sample ? DropSample : DropTable, 11, y, 76, p.Resource, Ui.Accent,
+            sample ? "CLICK: CHOOSE A SAMPLE (THE READY-MADE ONES ARE AT THE END)" : "CLICK: CHOOSE A WAVETABLE");
         if (_ui.Button(88, y, 8, ">", false, "NEXT")) StepWave(p, 1);
         if (p.Source == 1 && _ui.Button(98, y, 42, "IMPORT", false, "IMPORT A WAV FILE")) Tool(4);
         if (p.Source == 2 && _ui.Button(98, y, 42, "NEW", false, "NEW WAVETABLE")) NewTable(p);

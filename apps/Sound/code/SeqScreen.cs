@@ -122,8 +122,12 @@ public sealed partial class App
         _ui.Rect(0, y, 86, TrackRow - 1, index % 2 == 0 ? 13 : 16);
         _ui.Label(TrackKeys[index], 2, y + 11, Ui.Accent);
         if (_ui.Button(8, y + 10, 8, "<", false, "PREVIOUS SOUND")) StepTrackSound(p, t, -1);
-        _ui.Rect(17, y + 10, 58, 9, Ui.Dark);
-        _ui.Label(t.Patch, 19, y + 11, _library.FindPatch(t.Patch) == null ? 7 : Ui.Light, 56);
+        if (_ui.Over(17, y + 10, 58, 9) && _ui.LeftHit)
+        {
+            _dropTrack = t;
+        }
+
+        DropField(DropTrackSound, 17, y + 10, 58, t.Patch, _library.FindPatch(t.Patch) == null ? 7 : Ui.Light, "THE SOUND OF THIS TRACK. CLICK: CHOOSE");
         if (_ui.Button(76, y + 10, 8, ">", false, "NEXT SOUND")) StepTrackSound(p, t, 1);
         int pitch = _ui.Stepper(0, y + 1, 40, Util.NoteName(t.Pitch), t.Pitch, 0, 127, "THE NOTE OF THIS TRACK");
         float volume = MiniSlider(940 + index, 42, y + 1, 42, "V", t.Volume, "VOLUME OF THIS TRACK (RIGHT CLICK: TYPE IT)");
@@ -214,8 +218,14 @@ public sealed partial class App
             if (_library.Patches[i].Name == t.Patch) at = i;
         }
 
+        SetTrackSound(p, t, _library.Patches[(at + delta + count) % count].Name);
+    }
+
+    // A track gets another sound; its hits follow.
+    private void SetTrackSound(Pattern p, KitTrack t, string sound)
+    {
         string old = t.Patch;
-        t.Patch = _library.Patches[(at + delta + count) % count].Name;
+        t.Patch = sound;
         for (int i = 0; i < p.Notes.Count; i++)
         {
             Note n = p.Notes[i];

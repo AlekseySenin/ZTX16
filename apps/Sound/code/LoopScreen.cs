@@ -30,6 +30,7 @@ public sealed partial class App
 
     // Several notes chosen at once: Shift+drag draws a box around them, Ctrl+drag copies them.
     private readonly List<Note> _notePicked = new();
+    private readonly List<Note> _baseNotes = new();         // what was selected when Shift+drag began
     private bool _noteBoxing, _noteCopying;
     private int _noteAnchorTick, _noteAnchorPitch;
 
@@ -70,14 +71,13 @@ public sealed partial class App
     {
         const int Y = 212;
         if (_ui.Button(1, Y, 8, "<", false, "PREVIOUS SOUND")) StepPatch(p, -1);
-        _ui.Rect(10, Y, 56, 9, Ui.Dark);
         Patch? patch = _library.FindPatch(p.Patch);
-        _ui.Label(p.Patch.Length == 0 ? "NO SOUND" : p.Patch, 12, Y + 1, patch == null ? 7 : Ui.Light, 54);
-        if (_ui.Over(10, Y, 56, 9))
+        if (_ui.Over(10, Y, 56, 9) && _ui.RightHit && patch != null)
         {
-            _ui.Tip = "THE SOUND OF THIS LOOP: CLICK TO EDIT IT";
-            if (_ui.LeftHit && patch != null) OpenItem(3, p.Patch);
+            OpenItem(3, p.Patch);
         }
+
+        DropField(DropLoopSound, 10, Y, 56, p.Patch, patch == null ? 7 : Ui.Light, "THE SOUND OF THIS LOOP. CLICK: CHOOSE, RIGHT CLICK: EDIT IT");
 
         if (_ui.Button(67, Y, 8, ">", false, "NEXT SOUND")) StepPatch(p, 1);
         int bars = p.Bars, beats = p.Beats, bpm = Util.Round(p.Bpm);
@@ -193,7 +193,7 @@ public sealed partial class App
             }
 
             int y = RollY + (row * PitchHeight);
-            _ui.Rect(x0, y, x1 - x0 - 1, PitchHeight - 1, n == _note || IsNotePicked(n) ? Ui.Accent : p.Color);
+            _ui.Rect(x0, y, x1 - x0 - 1, PitchHeight - 1, n == _note || IsNotePicked(n) ? PickColor(p) : p.Color);
 
             // The end of the note, where a drag changes its length, in a colour of its own.
             int end = RollX + ((n.End - _rollTick) * _tickWidth);
@@ -222,6 +222,9 @@ public sealed partial class App
         NoteGroupDraw(p);
     }
 
+    // Selected notes: orange, or cyan when the loop itself is orange.
+    private static int PickColor(Pattern p) => p.Color == Ui.Accent ? Ui.Cyan : Ui.Accent;
+
     private bool IsNotePicked(Note n)
     {
         for (int i = 0; i < _notePicked.Count; i++)
@@ -243,7 +246,8 @@ public sealed partial class App
             _noteBoxing = true;
             _noteAnchorTick = tick;
             _noteAnchorPitch = pitch;
-            _notePicked.Clear();
+            _baseNotes.Clear();
+            for (int i = 0; i < _notePicked.Count; i++) _baseNotes.Add(_notePicked[i]);
             _note = null;
         }
         else if (over && _ui.LeftHit && _ui.Ctrl && under != null)
@@ -277,10 +281,11 @@ public sealed partial class App
             int t0 = Util.Min(_noteAnchorTick, tick), t1 = Util.Max(_noteAnchorTick, tick);
             int p0 = Util.Min(_noteAnchorPitch, pitch), p1 = Util.Max(_noteAnchorPitch, pitch);
             _notePicked.Clear();
+            for (int i = 0; i < _baseNotes.Count; i++) _notePicked.Add(_baseNotes[i]);
             for (int i = 0; i < p.Notes.Count; i++)
             {
                 Note n = p.Notes[i];
-                if (n.Start <= t1 && n.End > t0 && n.Pitch >= p0 && n.Pitch <= p1)
+                if (n.Start <= t1 && n.End > t0 && n.Pitch >= p0 && n.Pitch <= p1 && !IsNotePicked(n))
                 {
                     _notePicked.Add(n);
                 }
@@ -512,7 +517,7 @@ public sealed partial class App
             }
 
             int h = Util.Max(1, (int)(n.Volume * LoudHeight));
-            _ui.Rect(x, LoudY, Util.Max(2, Util.Min(_tickWidth - 1, 4)), h, n == _note || IsNotePicked(n) ? Ui.Accent : p.Color);
+            _ui.Rect(x, LoudY, Util.Max(2, Util.Min(_tickWidth - 1, 4)), h, n == _note || IsNotePicked(n) ? PickColor(p) : p.Color);
         }
     }
 

@@ -84,6 +84,17 @@ Sound and graphics editors (2026-12-11):
 - Graphics editor: palette menu → TEMPLATES... (DEFAULT, FOREST, SUNSET, ARCTIC, PASTEL). Every template keeps the
   default palette's role at each index (0 backdrop, 1 black, 2-4 greys, 5 white, 6 dark red, 7 red, ...).
 
+Dropdowns and templates (2026-12-11, later):
+- `apps/Sound/code/Dropdown.cs`: one dropdown for every "choose a value" field (sound on SOUND/LOOP/SEQ, sample
+  and wavetable on SOUND, sample on SAMPLE, loop/song name rows). Click the value: a list opens under it (or above);
+  click an item: chosen; click outside or Esc: closed, nothing changed. Sound lists end with "+ template" items,
+  sample lists with "+ ready-made" samples; choosing one adds it to the project first.
+- Sound templates now include basses: fingerbass, pickbass, rockbass (from ready samples), subbass, acidbass,
+  squarebass, reesebass (built-in waves), plus vibes, softpiano, choirpad, chiplead, supersaw, brasssynth.
+  `Presets.SampleOf` says which ready sample a template plays.
+- Selected clips on SONG are drawn white (the old orange frame was invisible on orange clips); Shift+drag adds
+  to the selection. The same for notes on LOOP.
+
 ## Open points
 
 - The netbook (2026-12-09): 64-bit kernel but a 32-bit (i386) system, so ZTX16 fails with "libstdc++.so.6: cannot

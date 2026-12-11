@@ -595,6 +595,21 @@ public class SoundEditorTests
     }
 
     [Fact]
+    public void AReadySampleIsChosenFromTheDropdown()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabSound);
+        env.Click(60, 97);                                  // SAMPLE source
+        env.Click(150, 120);                                // a click outside a closed list does nothing
+        env.Click(40, 86);                                  // the sample field: the list opens above it
+        env.Click(50, 226);                                 // its third row: "+ kick"
+        Save(env);
+        Assert.NotNull(env.Workspace.ReadBytes("/Hello/samples/kick.wav"));
+        Assert.Contains(Directory.EnumerateFiles(env.Workspace.Resolve("/Hello/instruments", out _)!),
+            f => File.ReadAllText(f).Contains("\"kick\""));
+    }
+
+    [Fact]
     public void TypingANameDoesNotPlayThePiano()
     {
         using EnvironmentDriver env = Start();

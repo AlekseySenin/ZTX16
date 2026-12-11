@@ -1018,6 +1018,12 @@ public sealed partial class App : ICartridge
             return;
         }
 
+        if (_window == WindowDrop)
+        {
+            DropWindow();
+            return;
+        }
+
         int w = 160, x = (W - w) / 2, y = 100, h = 50;
         _ui.Rect(x, y, w, h, Ui.Dark);
         _ui.Frame(x, y, w, h, Ui.Accent);
@@ -1347,13 +1353,9 @@ public sealed partial class App : ICartridge
     {
         if (_ui.Button(x, y, 8, "<", false, "PREVIOUS")) Step(kind, -1);
         string name = CurrentName();
-        _ui.Rect(x + 9, y, w - 18, 9, Ui.Dark);
-        _ui.Label(name.Length > 0 ? name : "(none)", x + 11, y + 1, Ui.Accent, w - 20);
-        if (_ui.Over(x + 9, y, w - 18, 9))
-        {
-            _ui.Tip = "CLICK: LIST";
-            if (_ui.LeftHit) OpenChooser(kind);
-        }
+        _dropKind = kind;
+        if (kind == KindSound) DropField(DropSound, x + 9, y, w - 18, name, Ui.Accent, "CLICK: CHOOSE A SOUND OR ADD A TEMPLATE");
+        else DropField(DropItem, x + 9, y, w - 18, name, Ui.Accent, "CLICK: CHOOSE");
 
         if (_ui.Button(x + w - 8, y, 8, ">", false, "NEXT")) Step(kind, 1);
         if (_ui.Button(x + w + 2, y, 16, "NEW", false)) NewItem(kind);
