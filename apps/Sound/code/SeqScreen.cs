@@ -53,6 +53,12 @@ public sealed partial class App
 
         KitRow(p);
         int bars = p.Bars, shown = 1;
+        if (_engine.Mode == Engine.PlayLoop)
+        {
+            // While playing, the screen shows the bar being played.
+            _seqBar = ((int)_engine.Time % Util.Max(1, p.Length)) / p.BarTicks;
+        }
+
         _seqBar = Util.Clamp(_seqBar, 0, bars - shown);
         for (int t = 0; t < p.Tracks.Count; t++)
         {

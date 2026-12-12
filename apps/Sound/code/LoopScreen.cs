@@ -60,6 +60,16 @@ public sealed partial class App
         }
 
         LoopSettings(p);
+        if (_engine.Mode == Engine.PlayLoop)
+        {
+            // While playing, the roll turns to the next page when the playing line leaves the screen.
+            int at = (int)_engine.Time % Util.Max(1, p.Length), visible = RollWidth / _tickWidth;
+            if (at < _rollTick || at >= _rollTick + visible)
+            {
+                _rollTick = Util.Min(at, Util.Max(0, p.Length - visible));
+            }
+        }
+
         Roll(p);
         Loudness(p);
         _rollTick = _ui.HScroll(911, RollX, 1, RollWidth, _rollTick, RollWidth / _tickWidth, p.Length);

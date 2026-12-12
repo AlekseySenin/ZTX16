@@ -65,6 +65,16 @@ public sealed partial class App
         SongDoc s = _library.Song;
         SongTransport(s);
         int bars = Util.Max(1, (s.Length + s.BarTicks - 1) / s.BarTicks);
+        if (_engine.Mode == Engine.PlaySong)
+        {
+            // While playing, the lanes turn to the next page when the playing line leaves the screen.
+            int bar = (int)_engine.Time / s.BarTicks, visible = Util.Max(1, LaneWidth / _barWidth);
+            if (bar < _songBar || bar >= _songBar + visible)
+            {
+                _songBar = bar;
+            }
+        }
+
         Ruler(s);
         GroupMouse(s);
         for (int c = 0; c < 8; c++)
