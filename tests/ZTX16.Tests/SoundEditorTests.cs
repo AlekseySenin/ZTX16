@@ -168,7 +168,7 @@ public class SoundEditorTests
         env.Tick(30);
         Key_(env, Key.Q, false);
         env.Tick(3);
-        env.Click(29, 226);                                 // stop
+        env.Click(21, 226);                                 // stop
         Save(env);
         SongEvent take = Assert.Single(Song(env).Events, e => e.Channel == 3 && e.Name is not null && e.Name.StartsWith("take"));
         SequenceDefinition loop = SequenceFormat.ParseJson(Text(env, "sequences/" + take.Name + ".sequence"), "take");
@@ -211,12 +211,12 @@ public class SoundEditorTests
     {
         using EnvironmentDriver env = Start();
         Tab(env, TabLoop);
-        env.Click(176, 226);                                // record: starts playing
+        env.Click(163, 226);                                // record: starts playing
         Key_(env, Key.Q, true);                             // C5
         env.Tick(20);
         Key_(env, Key.Q, false);
         env.Tick(3);
-        env.Click(157, 226);                                // stop
+        env.Click(149, 226);                                // stop
         Save(env);
         SequenceDefinition after = SequenceFormat.ParseJson(Text(env, "sequences/arp.sequence"), "arp");
         Assert.Contains(after.Events, e => e.Kind == 0 && e.Note == 72 && e.Gate >= 2);
@@ -423,7 +423,7 @@ public class SoundEditorTests
         Key_(env, Key.Digit2, true);                        // track 2: the snare sounds
         Assert.True(Loudness(env, 6) > 1);
         Key_(env, Key.Digit2, false);
-        env.Click(176, 226);                                // record (it plays too)
+        env.Click(163, 226);                                // record (it plays too)
         env.Tick(5);
         env.Press(Key.Digit2);                              // a snare hit goes in
         env.Click(148, 226);                                // stop
@@ -445,7 +445,7 @@ public class SoundEditorTests
         env.Tick(3);
         Key_(env, Key.X, false);
         env.Tick(10);
-        env.Click(29, 226);                                 // stop
+        env.Click(21, 226);                                 // stop
         Save(env);
         SongEvent take = Assert.Single(Song(env).Events, e => e.Channel == 3 && e.Name is not null && e.Name.StartsWith("take"));
         SequenceDefinition loop = SequenceFormat.ParseJson(Text(env, "sequences/" + take.Name + ".sequence"), "take");
@@ -471,7 +471,7 @@ public class SoundEditorTests
         env.Tick(4);
         Key_(env, Key.W, false);
         env.Tick(4);
-        env.Click(29, 226);                                 // stop
+        env.Click(21, 226);                                 // stop
         Save(env);
         SongEvent take = Assert.Single(Song(env).Events, e => e.Channel == 5 && e.Name is not null);
         Assert.Equal(0, take.At);

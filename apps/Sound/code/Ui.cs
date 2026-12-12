@@ -414,7 +414,7 @@ public sealed class Ui
             Tip = tip;
         }
 
-        int color = icon == 0 ? Green : icon == 1 ? 11 : icon == 2 ? 20 : 7;
+        int color = icon == 0 ? Green : icon == 1 ? 11 : icon == 2 ? 20 : icon == 4 ? 12 : 7;
         Rect(x, y, w, 9, on ? color : over ? Mid : Dark);
         int ink = on ? Back : color, cx = x + (w / 2);
         if (icon == 0)
@@ -432,6 +432,15 @@ public sealed class Ui
         else if (icon == 2)
         {
             Rect(cx - 3, y + 1, 7, 7, ink);
+        }
+        else if (icon == 4)
+        {
+            // Back to the beginning: a bar and a triangle pointing left.
+            Rect(cx - 3, y + 1, 1, 7, ink);
+            for (int i = 0; i < 4; i++)
+            {
+                Rect(cx - 1 + i, y + 4 - i, 1, 1 + (i * 2), ink);
+            }
         }
         else
         {

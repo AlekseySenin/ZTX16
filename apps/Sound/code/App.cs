@@ -1425,13 +1425,21 @@ public sealed partial class App : ICartridge
     private void Transport(int x, int y, bool recording, string recordTip)
     {
         bool playing = _engine.Playing && (_tab == TabLoop || _tab == TabSeq ? _engine.Mode == Engine.PlayLoop : _engine.Mode == Engine.PlaySong);
-        if (_ui.Icon(x, y, 18, playing ? 1 : 0, playing, "PLAY / PAUSE (SPACE)")) PlayPause();
-        if (_ui.Icon(x + 19, y, 18, 2, false, "STOP AND BACK TO THE START (ESC)"))
-        {
-            StopPlaying();
-            _songCursor = 0;
-        }
+        if (_ui.Icon(x, y, 13, playing ? 1 : 0, playing, "PLAY / PAUSE (SPACE)")) PlayPause();
+        if (_ui.Icon(x + 14, y, 13, 2, false, "STOP AND BACK TO THE START MARK (ESC)")) StopPlaying();
+        if (_ui.Icon(x + 28, y, 13, 3, recording, recordTip)) ToggleRecord();
+        if (_ui.Icon(x + 42, y, 13, 4, false, "RESET: STOP, REMOVE THE START MARK, BACK TO THE BEGINNING")) ResetPosition();
+    }
 
-        if (_ui.Icon(x + 38, y, 18, 3, recording, recordTip)) ToggleRecord();
+    // RESET: playing stops, the start mark goes back to the beginning, and the view too.
+    private void ResetPosition()
+    {
+        StopPlaying();
+        _songCursor = 0;
+        _loopCursor = 0;
+        _songBar = 0;
+        _rollTick = 0;
+        _seqBar = 0;
+        Status("Back to the beginning");
     }
 }
