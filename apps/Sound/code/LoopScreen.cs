@@ -16,7 +16,7 @@ public sealed class UndoStep
 /// <summary>The LOOP screen: a piano roll with note loudness, and recording from the piano.</summary>
 public sealed partial class App
 {
-    private const int RollX = 23, RollWidth = W - 29, RollY = 30, RollHeight = 180, PitchHeight = 6, LoudY = 7, LoudHeight = 21;
+    private const int RollX = 23, RollWidth = W - 29, RollY = 30, RollHeight = 168, PitchHeight = 6, LoudY = 7, LoudHeight = 21;
     private const int RollRows = RollHeight / PitchHeight;
 
     private int _tickWidth = 8;
@@ -71,6 +71,8 @@ public sealed partial class App
         }
 
         Roll(p);
+        LoopRuler(p, RollX, RollY + RollHeight + 1, RollWidth, _rollTick, _tickWidth);
+        CursorLine(RollX, RollY, RollHeight, RollWidth, _rollTick, _tickWidth);
         Loudness(p);
         _rollTick = _ui.HScroll(911, RollX, 1, RollWidth, _rollTick, RollWidth / _tickWidth, p.Length);
         _rollLow = _ui.VScroll(912, W - 5, RollY, RollHeight, 128 - RollRows - _rollLow, RollRows, 128);
@@ -234,6 +236,58 @@ public sealed partial class App
 
     // Selected notes: orange, or cyan when the loop itself is orange.
     private static int PickColor(Pattern p) => p.Color == Ui.Accent ? Ui.Cyan : Ui.Accent;
+
+    // Where LOOP and SEQ start playing, in ticks: chosen by a click on the ruler.
+    private int _loopCursor;
+
+    // The ruler above the notes (or steps): bar numbers, and the start mark. A click puts the start there; while the
+    // loop plays, it goes on from there at once.
+    private void LoopRuler(Pattern p, int x, int y, int w, int firstTick, int tickWidth)
+    {
+        _ui.Rect(x, y, w, 8, Ui.Dark);
+
+        // The start mark: a thin bar, drawn first so the bar numbers stay readable over it.
+        bool playing = _engine.Mode == Engine.PlayLoop;
+        int cx = x + ((_loopCursor - firstTick) * tickWidth);
+        if (cx >= x && cx < x + w)
+        {
+            _ui.Rect(cx, y, 2, 8, Ui.Accent);
+        }
+
+        for (int bar = 0; bar * p.BarTicks < p.Length; bar++)
+        {
+            int bx = x + (((bar * p.BarTicks) - firstTick) * tickWidth);
+            if (bx >= x && bx < x + w - 8)
+            {
+                int number = bar + 1;
+                _ui.Label(number.ToString(), bx + 3, y + 1, Ui.Soft);
+            }
+        }
+
+        if (_ui.Over(x, y, w, 8))
+        {
+            _ui.Tip = "CLICK: PLAY FROM HERE";
+            if (_ui.LeftHit)
+            {
+                int tick = firstTick + Util.FloorDiv(_ui.X - x, tickWidth);
+                _loopCursor = Util.Clamp(tick, 0, p.Length - 1);
+                if (playing)
+                {
+                    _engine.StartLoop(p, _loopCursor);
+                }
+            }
+        }
+    }
+
+    // While stopped, a line over the notes shows where playing will start.
+    private void CursorLine(int x, int top, int height, int w, int firstTick, int tickWidth)
+    {
+        int cx = x + ((_loopCursor - firstTick) * tickWidth);
+        if (_engine.Mode != Engine.PlayLoop && cx >= x && cx < x + w)
+        {
+            _ui.Rect(cx, top, 1, height, Ui.Accent);
+        }
+    }
 
     private bool IsNotePicked(Note n)
     {

@@ -65,6 +65,11 @@ public sealed partial class App
             TrackLane(p, t, TracksTop - ((t + 1) * TrackRow));
         }
 
+        // The ruler: a click picks where playing starts; while stopped, a line shows it over the steps.
+        int first = _seqBar * p.BarTicks, gridWidth = p.BarTicks * StepWidth;
+        LoopRuler(p, SeqX, TracksTop + 1, gridWidth, first, StepWidth);
+        CursorLine(SeqX, TracksTop - (p.Tracks.Count * TrackRow), p.Tracks.Count * TrackRow, gridWidth, first, StepWidth);
+
         // The playing position.
         if (_engine.Mode == Engine.PlayLoop && _tab == TabSeq)
         {

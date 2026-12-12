@@ -1411,7 +1411,7 @@ public sealed partial class App : ICartridge
         Pattern? p = _library.FindPattern(_pattern);
         if ((_tab == TabLoop || _tab == TabSeq) && p != null)
         {
-            _engine.StartLoop(p, 0f);
+            _engine.StartLoop(p, _loopCursor < p.Length ? _loopCursor : 0);
         }
     }
 
