@@ -192,6 +192,11 @@ public sealed partial class App : ICartridge
             }
         }
 
+        if (_tab == TabSeq)
+        {
+            DigitTracks(quiet);
+        }
+
         if (_window != WindowNone)
         {
             WindowKeys();

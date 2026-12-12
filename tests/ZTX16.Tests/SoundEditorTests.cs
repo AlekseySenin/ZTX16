@@ -414,6 +414,25 @@ public class SoundEditorTests
     }
 
     [Fact]
+    public void DigitKeysPlayAndRecordTheTracks()
+    {
+        using EnvironmentDriver env = Start();
+        Tab(env, TabSeq);
+        env.Click(70, 226);                                 // NEW: a pattern with the drum kit
+        env.Press(Key.Enter);                               // beat00
+        Key_(env, Key.Digit2, true);                        // track 2: the snare sounds
+        Assert.True(Loudness(env, 6) > 1);
+        Key_(env, Key.Digit2, false);
+        env.Click(176, 226);                                // record (it plays too)
+        env.Tick(5);
+        env.Press(Key.Digit2);                              // a snare hit goes in
+        env.Click(148, 226);                                // stop
+        Save(env);
+        SequenceDefinition beat = SequenceFormat.ParseJson(Text(env, "sequences/beat00.sequence"), "beat00");
+        Assert.Contains(beat.Events, e => (e.Kind == 0 || e.Kind == 3) && e.Instrument == "snare");
+    }
+
+    [Fact]
     public void AKitRecordsIntoASongChannel()
     {
         using EnvironmentDriver env = Start();

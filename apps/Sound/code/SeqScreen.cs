@@ -76,7 +76,7 @@ public sealed partial class App
             _seqBar = _ui.HScroll(931, SeqX + 50, 27, 110, _seqBar, 1, bars);
         }
 
-        _ui.Label("WHITE KEYS PLAY THE TRACKS. A HIT CUTS THE LAST ONE.", 2, 4, Ui.Soft);
+        _ui.Label("WHITE KEYS OR 1-8 PLAY THE TRACKS. A HIT CUTS THE LAST ONE.", 2, 4, Ui.Soft);
     }
 
     private void KitRow(Pattern p)
@@ -397,6 +397,40 @@ public sealed partial class App
     }
 
     // White keys from C of the octave, any octave: C D E F G A B C → tracks 1..8.
+    private static readonly Key[] DigitKeys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8 };
+    private readonly int[] _digitNotes = { -1, -1, -1, -1, -1, -1, -1, -1 };
+
+    // Keys 1-8 play tracks 1-8 on the SEQ screen; while recording, each press also puts a hit where the playing is.
+    private void DigitTracks(bool quiet)
+    {
+        Pattern? p = _library.FindPattern(_pattern);
+        for (int i = 0; i < DigitKeys.Length; i++)
+        {
+            if (_digitNotes[i] >= 0 && !Input.IsKeyDown(DigitKeys[i]))
+            {
+                _engine.PianoOff(_digitNotes[i]);
+                _digitNotes[i] = -1;
+            }
+
+            if (quiet || p == null || i >= p.Tracks.Count || !Input.WasKeyPressed(DigitKeys[i]))
+            {
+                continue;
+            }
+
+            KitTrack t = p.Tracks[i];
+            Patch? sound = _library.FindPatch(t.Patch);
+            if (sound != null && _engine.PianoOn(sound, t.Pitch, 7, t.Volume))
+            {
+                _digitNotes[i] = t.Pitch;
+            }
+
+            if (_recording && _engine.Playing)
+            {
+                KitHit(t);
+            }
+        }
+    }
+
     private int TrackOfNote(int note)
     {
         int offset = note - ((_octave + 1) * 12);
