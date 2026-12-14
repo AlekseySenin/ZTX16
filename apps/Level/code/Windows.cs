@@ -148,11 +148,15 @@ public sealed partial class App
         else if (_namePurpose == NameGroup)
         {
             ActorData? a = Selected();
-            if (a != null && _name != a.Group)
+            if (a != null && !InGroup(a, _name))
             {
                 PushUndo();
-                a.Group = _name;
+                SetInGroup(a, _name, true);
             }
+
+            _window = WindowNone;
+            OpenGroupChooser();
+            return;
         }
         else if (_namePurpose == NameNew)
         {
@@ -442,7 +446,27 @@ public sealed partial class App
         a.Sprite = o.Sprite;
     }
 
-    // ---- the group of an actor ---------------------------------------------------------------------------------------
+    // ---- the groups of an actor --------------------------------------------------------------------------------------
+
+    // An actor's groups are kept as one comma-separated text ("" = none), as the level codec gives them.
+    private static List<string> GroupsOf(ActorData a) => a.Groups.Length > 0 ? Strings.Split(a.Groups, ',') : new List<string>();
+
+    private static bool InGroup(ActorData a, string group) => GroupsOf(a).Contains(group);
+
+    private static void SetInGroup(ActorData a, string group, bool on)
+    {
+        List<string> groups = GroupsOf(a);
+        if (on && !groups.Contains(group))
+        {
+            groups.Add(group);
+        }
+        else if (!on)
+        {
+            groups.Remove(group);
+        }
+
+        a.Groups = Strings.Join(groups, ",");
+    }
 
     // The groups used in the level, sorted; game code finds a group's actors with Level.FindGroup.
     private List<string> Groups()
@@ -453,16 +477,20 @@ public sealed partial class App
             List<ActorData> actors = _layers[l].Actors;
             for (int i = 0; i < actors.Count; i++)
             {
-                string g = actors[i].Group;
-                if (g.Length > 0 && !result.Contains(g))
+                List<string> groups = GroupsOf(actors[i]);
+                for (int j = 0; j < groups.Count; j++)
                 {
-                    int at = 0;
-                    while (at < result.Count && Util.Compare(result[at], g) < 0)
+                    string g = groups[j];
+                    if (!result.Contains(g))
                     {
-                        at++;
-                    }
+                        int at = 0;
+                        while (at < result.Count && Util.Compare(result[at], g) < 0)
+                        {
+                            at++;
+                        }
 
-                    result.Insert(at, g);
+                        result.Insert(at, g);
+                    }
                 }
             }
         }
@@ -477,9 +505,18 @@ public sealed partial class App
             return;
         }
 
+        // Groups that only this window knows yet (just made, the actor then unticked) stay in the list.
+        List<string> groups = Groups();
+        for (int i = 1; i < _choices.Count - 1 && _window == WindowGroup; i++)
+        {
+            if (!groups.Contains(_choices[i]))
+            {
+                groups.Add(_choices[i]);
+            }
+        }
+
         _choices.Clear();
         _choices.Add("");
-        List<string> groups = Groups();
         for (int i = 0; i < groups.Count; i++)
         {
             _choices.Add(groups[i]);
@@ -490,6 +527,7 @@ public sealed partial class App
         _window = WindowGroup;
     }
 
+    // Every group of the level with a box: ticked when the actor belongs to it; a click switches it.
     private void GroupWindow()
     {
         ActorData? a = Selected();
@@ -502,7 +540,7 @@ public sealed partial class App
         int w = 160, rows = 12, rowH = 10, h = (rows * rowH) + 26, x = 60, y = 60;
         _ui.Rect(x, y, w, h, Ui.Dark);
         _ui.Frame(x, y, w, h, Ui.Accent);
-        _ui.Label("GROUP OF " + Strings.ToUpper(a.Id), x + 6, y + h - 10, Ui.Accent, w - 12);
+        _ui.Label("GROUPS OF " + Strings.ToUpper(a.Id), x + 6, y + h - 10, Ui.Accent, w - 12);
         int top = y + h - 14;
         if (_ui.Inside(x, y, w, h))
         {
@@ -513,39 +551,61 @@ public sealed partial class App
         {
             int index = _choiceScroll + k;
             string choice = _choices[index];
-            bool add = index == _choices.Count - 1;
+            bool add = index == _choices.Count - 1, none = index == 0;
             int ry = top - ((k + 1) * rowH);
             bool over = _ui.Inside(x + 4, ry, w - 8, rowH);
             if (over)
             {
-                _ui.Rect(x + 4, ry, w - 8, rowH, Ui.Mid);
+                _ui.Rect(x + 4, ry, w - 8, rowH, Ui.Panel);
             }
 
-            string text = add ? "+ NEW GROUP" : choice.Length > 0 ? choice : "(NO GROUP)";
-            _ui.Label(text, x + 7, ry + 2, add ? Ui.Accent : choice == a.Group ? Ui.Accent : Ui.Light, w - 14);
+            if (add || none)
+            {
+                _ui.Label(add ? "+ NEW GROUP" : "(NO GROUPS)", x + 7, ry + 2, add ? Ui.Accent : a.Groups.Length == 0 ? Ui.Accent : Ui.Light, w - 14);
+            }
+            else
+            {
+                bool member = InGroup(a, choice);
+                _ui.Rect(x + 7, ry + 1, 8, 8, Ui.Back);
+                _ui.Frame(x + 7, ry + 1, 8, 8, member ? Ui.Accent : Ui.Soft);
+                if (member)
+                {
+                    _ui.Rect(x + 9, ry + 3, 4, 4, Ui.Accent);
+                }
+
+                _ui.Label(choice, x + 19, ry + 2, member ? Ui.Accent : Ui.Light, w - 26);
+            }
+
             if (over)
             {
-                _ui.Tip = add ? "A NEW GROUP FOR THIS ACTOR" : "GAME CODE GETS THE ACTORS OF A GROUP WITH LEVEL.FINDGROUP";
+                _ui.Tip = add ? "A NEW GROUP FOR THIS ACTOR" : none ? "TAKE THE ACTOR OUT OF ALL GROUPS" : "CLICK: IN OR OUT OF THIS GROUP. GAME CODE: LEVEL.FINDGROUP";
             }
 
             if (over && _ui.LeftHit)
             {
-                _window = WindowNone;
                 if (add)
                 {
                     StartName(NameGroup);
                 }
-                else if (choice != a.Group)
+                else if (none)
+                {
+                    if (a.Groups.Length > 0)
+                    {
+                        PushUndo();
+                        a.Groups = "";
+                    }
+                }
+                else
                 {
                     PushUndo();
-                    a.Group = choice;
+                    SetInGroup(a, choice, !InGroup(a, choice));
                 }
 
                 return;
             }
         }
 
-        if (_ui.Button(x + w - 46, y + 4, 40, "CANCEL", false)) _window = WindowNone;
+        if (_ui.Button(x + w - 46, y + 4, 40, "DONE", true)) _window = WindowNone;
         if (_ui.Tip.Length > 0)
         {
             _ui.Rect(0, 0, W, StatusH, Ui.Dark);

@@ -25,7 +25,7 @@ public sealed class ActorData
     public string Sprite = "";
     public bool HasCollider;
     public int CX, CY, CW, CH;
-    public string Group = "";            // "" = none
+    public string Groups = "";           // comma-separated group names, "" = none
     public bool ColliderTab;             // the card shows the collider page (editor only)
 
     public ActorData Copy()
@@ -51,7 +51,7 @@ public sealed class ActorData
         a.CY = CY;
         a.CW = CW;
         a.CH = CH;
-        a.Group = Group;
+        a.Groups = Groups;
         a.ColliderTab = ColliderTab;
         return a;
     }
@@ -272,7 +272,7 @@ public sealed partial class App
                 data.Add(a.CY);
                 data.Add(a.CW);
                 data.Add(a.CH);
-                data.Add(a.Group.Length > 0 ? StringIndex(names, index, a.Group) : -1);
+                data.Add(a.Groups.Length > 0 ? StringIndex(names, index, a.Groups) : -1);
             }
         }
 
@@ -339,7 +339,7 @@ public sealed partial class App
                 a.CW = data[p++];
                 a.CH = data[p++];
                 int group = data[p++];
-                a.Group = group >= 0 ? names[group] : "";
+                a.Groups = group >= 0 ? names[group] : "";
                 layer.Actors.Add(a);
             }
 

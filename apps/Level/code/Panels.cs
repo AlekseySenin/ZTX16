@@ -447,8 +447,11 @@ public sealed partial class App
             }
         }
 
-        string group = a.Group.Length > 0 ? Strings.ToUpper(a.Group) : "GROUP";
-        if (_ui.Button(4, y + 1, 28, group, a.Group.Length > 0, "THE ACTOR'S GROUP (GAME CODE: LEVEL.FINDGROUP): CHOOSE ONE OR MAKE A NEW ONE"))
+        List<string> groups = GroupsOf(a);
+        int count = groups.Count;
+        string group = count == 0 ? "GROUP" : count == 1 ? Strings.ToUpper(groups[0]) : count.ToString() + " GRPS";
+        string groupTip = count == 0 ? "THE ACTOR'S GROUPS (GAME CODE: LEVEL.FINDGROUP): NONE YET" : "GROUPS: " + Strings.ToUpper(a.Groups);
+        if (_ui.Button(4, y + 1, 28, group, count > 0, groupTip))
         {
             _actor = ai;
             OpenGroupChooser();

@@ -156,7 +156,11 @@ public sealed class Level
         int group = version >= 2 ? reader.Next() : -1;
         if (group >= 0)
         {
-            actor.Group = reader.String(group);
+            List<string> names = Strings.Split(reader.String(group), ',');
+            for (int i = 0; i < names.Count; i++)
+            {
+                actor.Groups.Add(names[i]);
+            }
         }
 
         return actor;
@@ -275,7 +279,7 @@ public sealed class LevelLayer
     {
         for (int i = 0; i < _actors.Count; i++)
         {
-            if (_actors[i].Group == group)
+            if (_actors[i].InGroup(group))
             {
                 into.Add(_actors[i]);
             }
@@ -320,8 +324,22 @@ public sealed class Actor
     /// <summary>Flip, scale, rotation and pivot used when drawing.</summary>
     public Transform Transform { get; set; }
 
-    /// <summary>Game-defined group name set in the level editor (for example "enemies"), or "" for none.</summary>
-    public string Group { get; set; } = "";
+    /// <summary>The game-defined groups the actor belongs to, set in the level editor (for example "enemies"). Game code may change the list.</summary>
+    public List<string> Groups { get; } = new();
+
+    /// <summary>Whether the actor belongs to the group <paramref name="group"/>.</summary>
+    public bool InGroup(string group)
+    {
+        for (int i = 0; i < Groups.Count; i++)
+        {
+            if (Groups[i] == group)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Whether <see cref="LevelLayer.Rasterize"/> draws the actor.</summary>
     public bool Visible { get; set; } = true;

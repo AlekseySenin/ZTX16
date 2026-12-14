@@ -42,7 +42,7 @@ public sealed record LevelCollider(int X, int Y, int Width, int Height);
 /// <param name="RegionHeight">Height in tiles for <see cref="LevelVisual.TileRegion"/>.</param>
 /// <param name="Sprite">Sprite resource name for <see cref="LevelVisual.Sprite"/>.</param>
 /// <param name="Collider">Collider relative to the position, or null.</param>
-/// <param name="Group">Game-defined group name (for example "enemies"), or null.</param>
+/// <param name="Groups">Game-defined group names (for example "enemies"), comma-separated, or null for none.</param>
 public sealed record LevelActor(
     string Id,
     int X,
@@ -62,7 +62,7 @@ public sealed record LevelActor(
     int RegionHeight = 0,
     string? Sprite = null,
     LevelCollider? Collider = null,
-    string? Group = null);
+    string? Groups = null);
 
 /// <summary>A logical Level Visual Layer.</summary>
 /// <param name="Name">Name, unique in the level.</param>
@@ -97,7 +97,7 @@ public sealed record LevelStream(int[] Data, string[] Strings);
 /// Stream layout: <c>[version = 2, layer count]</c>, then per layer <c>[name, tilemap (-1 = none), width,
 /// height, actor count]</c> followed by <see cref="ActorStride"/> values per actor: <c>id, x, y, flags (1 =
 /// FlipX, 2 = FlipY), scaleX, scaleY, rotation, pivotX, pivotY (float bits), visual, v0, v1, v2, v3 (tile ID,
-/// or region x/y/width/height, or sprite name), has collider, collider x, y, width, height, group (-1 = none)</c>. Version 1 streams have no group value. Names are
+/// or region x/y/width/height, or sprite name), has collider, collider x, y, width, height, groups (one comma-separated string; -1 = none)</c>. Version 1 streams have no groups value. Names are
 /// indices into the string table. Cartridge side: u16 string count and the strings, then i32 value count and
 /// the values.
 /// </remarks>
@@ -202,7 +202,7 @@ public static class LevelFormat
                     Bits(actor.ScaleX), Bits(actor.ScaleY), Bits(actor.Rotation), Bits(actor.PivotX), Bits(actor.PivotY),
                     (int)actor.Visual, .. visual,
                     c is null ? 0 : 1, c?.X ?? 0, c?.Y ?? 0, c?.Width ?? 0, c?.Height ?? 0,
-                    actor.Group is null ? -1 : String(actor.Group),
+                    actor.Groups is null ? -1 : String(actor.Groups),
                 ]);
             }
         }
@@ -261,7 +261,7 @@ public static class LevelFormat
                     RegionHeight: visual == LevelVisual.TileRegion ? v3 : 0,
                     Sprite: visual == LevelVisual.Sprite ? Str(v0) : null,
                     Collider: hasCollider ? new LevelCollider(cx, cy, cw, ch) : null,
-                    Group: group < 0 ? null : Str(group));
+                    Groups: group < 0 ? null : Str(group));
             }
 
             layers[l] = new LevelLayer(name, tilemap < 0 ? null : Str(tilemap), width, height, actors);
@@ -396,6 +396,20 @@ public static class LevelFormat
         }
 
         string? group = actor["group"] is null ? null : SpriteFormat.RequiredString(actor, "group", where);
+        if (actor["groups"] is JsonArray groupList)
+        {
+            var names = new List<string>();
+            for (int g = 0; g < groupList.Count; g++)
+            {
+                names.Add(groupList[g] is JsonValue v && v.TryGetValue(out string? name) ? name : throw new ProjectException($"{where}: 'groups' must be an array of names."));
+            }
+
+            group = names.Count == 0 ? null : string.Join(',', names);
+        }
+        else if (actor["groups"] is not null)
+        {
+            throw new ProjectException($"{where}: 'groups' must be an array of names.");
+        }
         LevelCollider? collider = null;
         if (actor["collider"] is not null)
         {
@@ -453,9 +467,9 @@ public static class LevelFormat
             parts.Add($"\"collider\": [{c.X}, {c.Y}, {c.Width}, {c.Height}]");
         }
 
-        if (actor.Group is not null)
+        if (actor.Groups is not null)
         {
-            parts.Add($"\"group\": {Quote(actor.Group)}");
+            parts.Add($"\"groups\": [{string.Join(", ", actor.Groups.Split(',').Select(Quote))}]");
         }
 
         return "{ " + string.Join(", ", parts) + " }";
@@ -517,9 +531,13 @@ public static class LevelFormat
                         throw new ProjectException($"{at}: unknown visual kind.");
                 }
 
-                if (actor.Group is not null && actor.Group.Length == 0)
+                if (actor.Groups is not null)
                 {
-                    throw new ProjectException($"{at}: a group name must be non-empty.");
+                    string[] names = actor.Groups.Split(',');
+                    if (names.Any(string.IsNullOrEmpty) || names.Distinct(StringComparer.Ordinal).Count() != names.Length)
+                    {
+                        throw new ProjectException($"{at}: group names must be non-empty, without commas, and listed once.");
+                    }
                 }
 
                 if (actor.Collider is { } c && (c.Width < 1 || c.Height < 1))

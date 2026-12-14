@@ -157,8 +157,8 @@ Keys: Ctrl+S save, Ctrl+N new, Ctrl+O open, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D 
 order, V / R / S / P / C tools, G grid, Delete, Home, arrows move the selected actor (Shift: by the grid), PgUp / PgDn
 current layer. Mouse: wheel scrolls, Ctrl+wheel zooms, right drag pans.
 
-Groups: an actor may have a group name (`"group"` in the `.level` file); game code gets a group's actors with
-`Level.FindGroup(name)` and reads one actor's with `Actor.Group`.
+Groups: an actor may belong to several groups (`"groups"` in the `.level` file; the GROUP window ticks them); game code gets a group's actors with
+`Level.FindGroup(name)` and checks one actor with `Actor.InGroup(name)` or `Actor.Groups`.
 
 Platform: `LevelCodec`, syscalls `levels.load`, `levels.strings`, `levels.error`, `levels.save` (SDK
 `ZTX16.Authoring.LevelFiles`); the editor draws actors with `graphics.draw_pixels_transformed`

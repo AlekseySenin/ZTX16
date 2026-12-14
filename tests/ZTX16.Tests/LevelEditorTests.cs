@@ -114,16 +114,25 @@ public class LevelEditorTests
     }
 
     [Fact]
-    public void AGroupIsMadeFromTheActorCard()
+    public void GroupsAreTickedInTheGroupWindow()
     {
         using var env = OpenEditor();
         env.Click(17, 93);                       // GROUP on the first actor card (night1)
-        env.Click(100, 166);                     // + NEW GROUP (after "(NO GROUP)" and "enemies")
+        env.Click(100, 166);                     // + NEW GROUP (after "(NO GROUPS)" and "enemies")
         env.Text("sky");
-        env.Press(Key.Enter);
+        env.Press(Key.Enter);                    // back in the window: night1 is in "sky"
+        env.Click(100, 176);                     // tick "enemies" too
+        env.Click(190, 68);                      // DONE
         env.Press(Key.S, ctrl: true);
         env.Tick();
-        Assert.Equal("sky", Read(env, "/Demo/levels/crypt.level").Layers[0].Actors[0].Group);
+        Assert.Equal("sky,enemies", Read(env, "/Demo/levels/crypt.level").Layers[0].Actors[0].Groups);
+
+        env.Click(17, 93);
+        env.Click(100, 176);                     // untick "enemies"
+        env.Click(190, 68);
+        env.Press(Key.S, ctrl: true);
+        env.Tick();
+        Assert.Equal("sky", Read(env, "/Demo/levels/crypt.level").Layers[0].Actors[0].Groups);
     }
 
     [Fact]
@@ -160,13 +169,15 @@ public class LevelEditorTests
     [Fact]
     public void GroupsLoadIntoTheRuntime()
     {
-        string json = """{ "layers": [ { "name": "a", "width": 1, "height": 1, "actors": [ { "id": "e1", "x": 1, "y": 2, "group": "enemies" }, { "id": "p", "x": 0, "y": 0 } ] } ] }""";
+        string json = """{ "layers": [ { "name": "a", "width": 1, "height": 1, "actors": [ { "id": "e1", "x": 1, "y": 2, "groups": ["enemies", "boss"] }, { "id": "e2", "x": 0, "y": 0, "group": "enemies" }, { "id": "p", "x": 0, "y": 0 } ] } ] }""";
         LevelDefinition level = LevelFormat.ParseJson(json, "t.level");
-        Assert.Equal("enemies", level.Layers[0].Actors[0].Group);
-        Assert.Null(level.Layers[0].Actors[1].Group);
-        Assert.Contains("\"group\": \"enemies\"", LevelFormat.FormatJson(level));
+        Assert.Equal("enemies,boss", level.Layers[0].Actors[0].Groups);
+        Assert.Equal("enemies", level.Layers[0].Actors[1].Groups);
+        Assert.Null(level.Layers[0].Actors[2].Groups);
+        Assert.Contains("\"groups\": [\"enemies\", \"boss\"]", LevelFormat.FormatJson(level));
         LevelDefinition back = LevelFormat.FromStream(LevelFormat.ToStream(level), "t");
         Assert.Equal(level.Layers[0].Actors, back.Layers[0].Actors);
+        Assert.Throws<ProjectException>(() => LevelFormat.ParseJson(json.Replace("\"boss\"", "\"enemies\""), "t.level"));
     }
 
     [Fact]

@@ -11,7 +11,7 @@ namespace ZTX16.Platform.Authoring;
 /// 256 pixels), actor count, then per actor: ID (string index), x, y, flags (1 FlipX, 2 FlipY), scale X, scale Y,
 /// rotation, pivot X, pivot Y (thousandths), visual (0 none, 1 tile, 2 tile region, 3 sprite), four visual values
 /// (tile ID; or region tile x, tile y, width, height in tiles; or the sprite's string index), collider flag (0 none,
-/// 1 a collider), collider x, y, width, height, group (string index or -1).
+/// 1 a collider), collider x, y, width, height, groups (string index of the comma-separated names, or -1).
 /// </remarks>
 internal static class LevelCodec
 {
@@ -61,7 +61,7 @@ internal static class LevelCodec
                     Milli(actor.ScaleX), Milli(actor.ScaleY), Milli(actor.Rotation), Milli(actor.PivotX), Milli(actor.PivotY),
                     (int)actor.Visual, .. visual,
                     c is null ? 0 : 1, c?.X ?? 0, c?.Y ?? 0, c?.Width ?? 0, c?.Height ?? 0,
-                    actor.Group is null ? -1 : String(actor.Group),
+                    actor.Groups is null ? -1 : String(actor.Groups),
                 ]);
             }
         }
@@ -114,7 +114,7 @@ internal static class LevelCodec
                         RegionHeight: visual == LevelVisual.TileRegion ? v3 : 0,
                         Sprite: visual == LevelVisual.Sprite ? Str(v0) : null,
                         Collider: hasCollider ? new LevelCollider(cx, cy, cw, ch) : null,
-                        Group: group < 0 ? null : Str(group));
+                        Groups: group < 0 ? null : Str(group));
                 }
 
                 layers[l] = new LevelLayer(name, tilemap < 0 ? null : Str(tilemap), width, height, actors);
