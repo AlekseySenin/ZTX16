@@ -156,7 +156,7 @@ Layout (the user's mockup, adapted to 384×256):
 | CHOOSE GLYPH bar | Above the list: the button, and the selected slot's glyph number (`G33`; `+2` when two more slots share it) |
 | Glyph list (lower left) | Tab, ASCII 32..126, then slots 128..255: glyph picture, slot number, name (the character, `U+XXXX` or UNMAPPED), glyph number or NO GLYPH |
 | Tilemap (right) | The font's tilemap with its own scroll bar; the selected glyph is framed |
-| Text preview (lower right) | Click and type: the text is laid out as the renderer does (advances, line height, word wrap) in one colour; X1 / X2 size; characters the font does not map are counted and underlined red. It starts with "The quick brown fox jumps over the lazy dog. SPHINX OF BLACK QUARTZ JUDGE MY VOW. 0123456789" |
+| Text preview (lower right) | Click and type: a click puts the caret, Backspace / Delete erase, arrows / Home / End move the caret, Enter makes a new line, the wheel scrolls and the view follows the caret; the text is laid out as the renderer does (advances, line height, word wrap) in one colour; X1 / X2 size; characters the font does not map are counted and underlined red. It starts with "The quick brown fox jumps over the lazy dog. SPHINX OF BLACK QUARTZ JUDGE MY VOW. 0123456789" |
 | Status bar (bottom) | The explanation of the control under the mouse, messages, or the keys |
 
 **Glyph numbers.** Glyph cells are counted from the top-left corner of the tilemap, left to right, then down

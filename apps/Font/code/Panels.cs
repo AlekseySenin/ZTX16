@@ -893,7 +893,31 @@ public sealed partial class App
             }
         }
 
-        int missing = DrawSample();
+        // A click in the text puts the caret there; the wheel scrolls; the view follows the caret after keys.
+        if (over && _ui.LeftHit && _typing && _ui.X < PreviewX + PreviewW - 16)
+        {
+            int lineH = Util.Max(1, _line) * _previewScale;
+            int clickLine = _sampleTop + ((PreviewY + PreviewH - 2 - _ui.Y) / lineH);
+            _caret = LayOutSample(false, _ui.X - (PreviewX + 3), clickLine);
+        }
+
+        LayOutSample(false, -1, -1);
+        int rows = SampleRows();
+        if (over && _ui.Wheel != 0)
+        {
+            _sampleTop -= _ui.Wheel;
+            _followCaret = false;
+        }
+
+        if (_followCaret)
+        {
+            if (_caretLine < _sampleTop) _sampleTop = _caretLine;
+            if (_caretLine >= _sampleTop + rows) _sampleTop = _caretLine - rows + 1;
+            _followCaret = false;
+        }
+
+        _sampleTop = Util.Clamp(_sampleTop, 0, Util.Max(0, _sampleLines - rows));
+        int missing = LayOutSample(true, -1, -1);
         // How many characters the font does not map, under the size button.
         if (missing > 0)
         {
@@ -906,14 +930,18 @@ public sealed partial class App
         }
     }
 
-    // Lays the sample out the way the text renderer does (advances, line height, wrapping at the panel's width)
-    // and draws it in one colour. Returns the number of characters the font does not map.
-    private int DrawSample()
+    // Lays the sample out the way the text renderer does (advances, line height, wrapping at the panel's width).
+    // With draw, it draws the lines from _sampleTop down in one colour, and the caret while typing. It always finds
+    // the caret's line (_caretLine, _caretX) and the number of lines (_sampleLines); with a click line (>= 0) it
+    // returns the text index the click puts the caret at, else the number of characters the font does not map.
+    private int LayOutSample(bool draw, int clickX, int clickLine)
     {
         int s = _previewScale, left = PreviewX + 3, width = PreviewW - 22;
-        int top = PreviewY + PreviewH - 2, pw = GlyphW(), ph = GlyphH();
-        int penX = 0, line = 0, missing = 0;
+        int top = PreviewY + PreviewH - 2, pw = GlyphW(), ph = GlyphH(), lineH = Util.Max(1, _line) * s;
+        int penX = 0, line = 0, missing = 0, hit = -1, lineEnd = -1;
         bool wrapped = false;
+        _caretLine = 0;
+        _caretX = 0;
         for (int i = 0; i < _sample.Length; i++)
         {
             int previous = i > 0 ? _sample[i - 1] : 10;
@@ -921,6 +949,17 @@ public sealed partial class App
             int point = NextPoint(_sample, ref i);
             if (point == 10)
             {
+                if (start == _caret)
+                {
+                    _caretLine = line;
+                    _caretX = penX;
+                }
+
+                if (line == clickLine && hit < 0)
+                {
+                    hit = start;
+                }
+
                 line++;
                 penX = 0;
                 wrapped = false;
@@ -945,38 +984,50 @@ public sealed partial class App
                 wrapped = true;
             }
 
-            if (space && penX == 0 && wrapped)
-            {
-                continue;
-            }
-
             int adv = _adv[slot];
-            if (penX > 0 && (penX + adv) * s > width)
+            bool dropped = space && penX == 0 && wrapped;
+            if (!dropped && penX > 0 && (penX + adv) * s > width)
             {
                 line++;
                 penX = 0;
                 wrapped = true;
-                if (space)
+                dropped = space;
+            }
+
+            if (start == _caret)
+            {
+                _caretLine = line;
+                _caretX = penX;
+            }
+
+            if (line == clickLine)
+            {
+                if (hit < 0 && clickX < (penX * s) + ((dropped ? 0 : adv) * s / 2))
                 {
-                    continue;
+                    hit = start;
                 }
+
+                lineEnd = i + 1;
             }
 
-            int y = top - ((line + 1) * _line * s);
-            if (y < PreviewY + 1)
+            if (dropped)
             {
-                break;
+                continue;
             }
 
-            int tile = _tiles[slot];
-            if (tile >= 0)
+            int y = top - ((line - _sampleTop + 1) * lineH);
+            if (draw && line >= _sampleTop && y >= PreviewY + 1)
             {
-                Graphics.DrawPixels(Ui.Layer, left + (penX * s), y, _mono, 256, (tile % 64) * 4, (tile / 64) * 4, pw, Util.Min(ph, top - y), s, true);
-            }
+                int tile = _tiles[slot];
+                if (tile >= 0)
+                {
+                    Graphics.DrawPixels(Ui.Layer, left + (penX * s), y, _mono, 256, (tile % 64) * 4, (tile / 64) * 4, pw, Util.Min(ph, top - y), s, true);
+                }
 
-            if (unmapped)
-            {
-                _ui.Rect(left + (penX * s), y - 1, Util.Max(1, adv * s), 1, 7);
+                if (unmapped)
+                {
+                    _ui.Rect(left + (penX * s), y - 1, Util.Max(1, adv * s), 1, 7);
+                }
             }
 
             penX += adv;
@@ -986,17 +1037,34 @@ public sealed partial class App
             }
         }
 
-        if (_typing && (_blink / 15) % 2 == 0)
+        if (_caret >= _sample.Length)
         {
-            int y = top - ((line + 1) * _line * s);
+            _caretLine = line;
+            _caretX = penX;
+        }
+
+        _sampleLines = line + 1;
+        if (draw && _typing && (_blink / 15) % 2 == 0 && _caretLine >= _sampleTop)
+        {
+            int y = top - ((_caretLine - _sampleTop + 1) * lineH);
             if (y >= PreviewY + 1)
             {
-                _ui.Rect(left + (penX * s), y, 1, Util.Max(4, Util.Min(_line, ph) * s), Ui.Accent);
+                _ui.Rect(left + (_caretX * s), y, 1, Util.Max(4, Util.Min(_line, ph) * s), Ui.Accent);
             }
+        }
+
+        if (clickLine >= 0)
+        {
+            if (hit >= 0) return hit;
+            if (clickLine < line && lineEnd >= 0) return lineEnd;
+            return _sample.Length;
         }
 
         return missing;
     }
+
+    // How many text lines the preview shows.
+    private int SampleRows() => Util.Max(1, (PreviewH - 3) / (Util.Max(1, _line) * _previewScale));
 
     // The code point at i; a surrogate pair moves i onto its second half.
     private static int NextPoint(string text, ref int i)
@@ -1037,37 +1105,83 @@ public sealed partial class App
 
     private void PreviewKeys(string typed)
     {
+        _caret = Util.Clamp(_caret, 0, _sample.Length);
+        int before = _caret, length = _sample.Length;
         for (int i = 0; i < typed.Length; i++)
         {
-            if (typed[i] >= ' ' && _sample.Length < 300)
+            if (typed[i] >= ' ' && _sample.Length < MaxSample)
             {
-                _sample = _sample + Strings.Sub(typed, i, 1);
+                InsertSample(Strings.Sub(typed, i, 1));
             }
-        }
-
-        if (Input.WasKeyTyped(Key.Backspace) && _sample.Length > 0)
-        {
-            int cut = 1;
-            int last = _sample[_sample.Length - 1];
-            if (last >= 0xDC00 && last <= 0xDFFF && _sample.Length > 1)
-            {
-                cut = 2;
-            }
-
-            _sample = Strings.Sub(_sample, 0, _sample.Length - cut);
         }
 
         if (Input.WasKeyPressed(Key.Enter) || Input.WasKeyPressed(Key.KeypadEnter))
         {
             char newline = (char)10;
             string text = newline.ToString();
-            _sample = _sample + text;
+            InsertSample(text);
+        }
+
+        if (Input.WasKeyTyped(Key.Backspace) && _caret > 0)
+        {
+            int from = PreviousPoint(_caret);
+            _sample = Strings.Sub(_sample, 0, from) + Strings.Sub(_sample, _caret);
+            _caret = from;
+        }
+
+        if (Input.WasKeyTyped(Key.Delete) && _caret < _sample.Length)
+        {
+            int to = NextPointIndex(_caret);
+            _sample = Strings.Sub(_sample, 0, _caret) + Strings.Sub(_sample, to);
+        }
+
+        if (Input.WasKeyTyped(Key.Left) && _caret > 0) _caret = PreviousPoint(_caret);
+        if (Input.WasKeyTyped(Key.Right) && _caret < _sample.Length) _caret = NextPointIndex(_caret);
+        if (Input.WasKeyTyped(Key.Home))
+        {
+            while (_caret > 0 && _sample[_caret - 1] != 10) _caret--;
+        }
+
+        if (Input.WasKeyTyped(Key.End))
+        {
+            while (_caret < _sample.Length && _sample[_caret] != 10) _caret++;
         }
 
         if (Input.WasKeyPressed(Key.Escape))
         {
             _typing = false;
         }
+
+        if (_caret != before || _sample.Length != length)
+        {
+            _followCaret = true;
+        }
+    }
+
+    private void InsertSample(string text)
+    {
+        _sample = Strings.Sub(_sample, 0, _caret) + text + Strings.Sub(_sample, _caret);
+        _caret += text.Length;
+    }
+
+    // The index of the code point before i (a surrogate pair counts as one).
+    private int PreviousPoint(int i)
+    {
+        int at = i - 1;
+        if (at > 0 && _sample[at] >= 0xDC00 && _sample[at] <= 0xDFFF && _sample[at - 1] >= 0xD800 && _sample[at - 1] <= 0xDBFF)
+        {
+            at--;
+        }
+
+        return at;
+    }
+
+    // The index after the code point at i.
+    private int NextPointIndex(int i)
+    {
+        int at = i;
+        NextPoint(_sample, ref at);
+        return at + 1;
     }
 
     // ---- the Unicode character of a custom slot ----------------------------------------------------------------

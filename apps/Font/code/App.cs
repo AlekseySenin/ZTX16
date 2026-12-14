@@ -26,6 +26,7 @@ public sealed partial class App : ICartridge
     private const int Slots = 256, FirstCustom = 128, Custom = 128;
     private const int MissingSlot = 63;     // '?': what the renderer draws for an unmapped character (interim policy)
     private const int MaxUndo = 30;
+    private const int MaxSample = 2000;   // characters of preview text
 
     // The printable ASCII characters, slot 32 first (the UI font draws them).
     private const string Ascii = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
@@ -71,6 +72,11 @@ public sealed partial class App : ICartridge
     private bool _choosing;             // CHOOSE GLYPH: a typed glyph number or a click on the tilemap gives the slot a glyph
     private string _chooseText = "";
     private string _sample = "The quick brown fox jumps over the lazy dog. SPHINX OF BLACK QUARTZ JUDGE MY VOW. 0123456789";
+    private int _caret = 100000;        // text index of the preview caret (clamped to the text)
+    private int _caretLine, _caretX;    // where the caret is laid out (line, pixels)
+    private int _sampleTop;             // the first preview line shown
+    private int _sampleLines = 1;
+    private bool _followCaret = true;   // scroll the preview to the caret
     private int _previewScale = 1;
 
     // Undo.
@@ -357,7 +363,7 @@ public sealed partial class App : ICartridge
     private string Hint()
     {
         if (_fontPath.Length == 0) return _status;
-        if (_typing) return "TYPE TO TRY THE FONT. ENTER: NEW LINE. ESC OR A CLICK ELSEWHERE: DONE";
+        if (_typing) return "TYPE TO TRY THE FONT. BACKSPACE DELETE: ERASE. ARROWS HOME END: CARET. ENTER: NEW LINE. ESC: DONE";
         if (_assigning) return "TYPE THE CHARACTER THIS SLOT DRAWS. DELETE: UNMAP. ESC: CANCEL";
         if (_choosing) return "TYPE A GLYPH NUMBER AND ENTER, OR CLICK A GLYPH ON THE TILEMAP. ESC: CANCEL";
         return "B E F I S: TOOLS  H V: FLIP  CTRL+C V  CTRL+Z Y  UP DOWN: GLYPH  L.ALT+SHIFT: LAYOUT";

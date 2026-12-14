@@ -192,3 +192,50 @@ public class SharedPaletteTests
         Assert.Equal(new Platform.Graphics.Color(7, 0, 7), env.Active.Session.Graphics.Palette.GetColor(5));
     }
 }
+
+public class FontEditorPreviewTests
+{
+    private static int Red(EnvironmentDriver env)
+    {
+        var layer = env.Active.Session.Graphics.Layers[0];
+        int count = 0;
+        for (int y = 14; y < 52; y++)
+        {
+            for (int x = 122; x < 380; x++)
+            {
+                if (layer.GetPixel(x, y) == 7) count++;
+            }
+        }
+
+        return count;
+    }
+
+    [Fact]
+    public void ThePreviewTextCanBeTypedAndErasedAtTheCaret()
+    {
+        using EnvironmentDriver env = new();
+        env.Workspace.CreateDirectory("/Hello/code");
+        Assert.Equal("", env.Workspace.WriteText("/Hello/ztx16.project.json", """{ "name": "Hello", "gameId": "dev.ztx16.hello", "version": "1.0.0" }"""));
+        Assert.True(env.Environment.SwitchTo("font"));
+        env.Environment.AfterTick();
+        env.Tick(2);
+        env.Click(5, 249);                                // NEW
+        env.Text("pixel");
+        env.Press(Key.Enter);
+
+        env.Click(200, 30);                               // the preview: typing
+        env.Press(Key.End);
+        env.Text("Ж");                                    // not in the font: counted and underlined red
+        env.Tick();
+        Assert.True(Red(env) > 0);
+        env.Press(Key.Backspace);
+        env.Tick();
+        Assert.Equal(0, Red(env));
+
+        env.Text("Ж");
+        env.Press(Key.Left);
+        env.Press(Key.Delete);                            // erases the character after the caret
+        env.Tick();
+        Assert.Equal(0, Red(env));
+    }
+}
