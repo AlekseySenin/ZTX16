@@ -20,6 +20,36 @@ public sealed class RuntimeFont
     /// <summary>Line height in pixels.</summary>
     public int LineHeight => Definition.LineHeight;
 
+    private Dictionary<int, int>? _slots;
+
+    /// <summary>
+    /// The glyph slot that renders a Unicode code point: ASCII directly, other characters through the font's own
+    /// table of custom slots. A character the font does not map gets <see cref="TextRenderer.MissingSlot"/>.
+    /// </summary>
+    internal int Slot(int codePoint)
+    {
+        if (codePoint is >= 0 and < FontFormat.FirstCustomSlot)
+        {
+            return codePoint;
+        }
+
+        if (_slots is null)
+        {
+            var slots = new Dictionary<int, int>();
+            for (int i = 0; i < FontFormat.CustomSlots; i++)
+            {
+                if (Definition.Unicode[i] != 0)
+                {
+                    slots[Definition.Unicode[i]] = FontFormat.FirstCustomSlot + i;
+                }
+            }
+
+            _slots = slots;
+        }
+
+        return _slots.TryGetValue(codePoint, out int slot) ? slot : TextRenderer.MissingSlot;
+    }
+
     /// <summary>The built-in system font: 8×8 monospaced glyphs for ASCII 32..126, line height 9.</summary>
     public static RuntimeFont System { get; } = SystemFont.Create();
 }
@@ -27,7 +57,8 @@ public sealed class RuntimeFont
 /// <summary>
 /// Lays out and renders text with bitmap fonts. The text stream carries two commands:
 /// New Line (<c>'\n'</c>) and Set Color (<c>'\u0001'</c> followed by one character whose code is the
-/// ColorIndex). Characters map to the 256-code ZTX16 character set; codes above 255 render as '?'.
+/// ColorIndex). Text is Unicode: it is read as code points (a surrogate pair is one character), and each one is
+/// looked up in the font: ASCII goes to slots 0..127, other characters to the custom slot the font maps them to.
 /// </summary>
 /// <remarks>
 /// Positions follow the ZTX16 convention: the given point is the lower-left corner of the first line,
@@ -38,6 +69,12 @@ internal static class TextRenderer
 {
     public const char SetColor = '\u0001';
     private const int Unbounded = 0;
+
+    /// <summary>
+    /// The slot drawn for a character the font does not map. Interim: the spec leaves the missing-glyph policy open,
+    /// and until it is decided the renderer keeps its old behaviour, a '?'. Only this constant needs to change.
+    /// </summary>
+    public const int MissingSlot = '?';
 
     /// <summary>Draws text. A <paramref name="maxWidth"/> or <paramref name="maxHeight"/> of 0 means unbounded.</summary>
     public static void Draw(GraphicsLayer layer, RuntimeFont font, string text, int x, int y, int color, int maxWidth, int maxHeight, bool wordWrap)
@@ -120,14 +157,16 @@ internal static class TextRenderer
                 continue;
             }
 
-            int code = Code(c);
             bool isSpace = c is ' ' or '\t';
+            bool wordStart = i == 0 || text[i - 1] is ' ' or '\t' or '\n';
+            int start = i;
+            int code = font.Slot(CodePoint(text, ref i));
 
             if (maxWidth > 0)
             {
-                if (wordWrap && !isSpace && (i == 0 || text[i - 1] is ' ' or '\t' or '\n'))
+                if (wordWrap && !isSpace && wordStart)
                 {
-                    int wordWidth = WordWidth(text, i, advances);
+                    int wordWidth = WordWidth(font, text, start);
                     if (penX > 0 && penX + wordWidth > maxWidth)
                     {
                         line++;
@@ -166,8 +205,9 @@ internal static class TextRenderer
         }
     }
 
-    private static int WordWidth(string text, int start, int[] advances)
+    private static int WordWidth(RuntimeFont font, string text, int start)
     {
+        int[] advances = font.Definition.Advances;
         int width = 0;
         for (int i = start; i < text.Length && text[i] is not (' ' or '\t' or '\n'); i++)
         {
@@ -177,13 +217,24 @@ internal static class TextRenderer
                 continue;
             }
 
-            width += advances[Code(text[i])];
+            width += advances[font.Slot(CodePoint(text, ref i))];
         }
 
         return width;
     }
 
-    private static int Code(char c) => c <= 255 ? c : '?';
+    /// <summary>The code point at <paramref name="i"/>; a surrogate pair moves <paramref name="i"/> onto its second half.</summary>
+    private static int CodePoint(string text, ref int i)
+    {
+        char c = text[i];
+        if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+        {
+            i++;
+            return char.ConvertToUtf32(c, text[i]);
+        }
+
+        return c;
+    }
 
     private static void DrawGlyph(GraphicsLayer layer, byte[] tilemap, int tile, int width, int height, int x, int y, int color)
     {
@@ -228,6 +279,21 @@ internal static class SystemFont
         0x0F063E66663B0000, 0x78303E33336E0000, 0x000F06666E3B0000, 0x001F301E033E0000, 0x00182C0C0C3E0C08, 0x006E333333330000, 0x000C1E3333330000, 0x00367F7F6B630000,
         0x0063361C36630000, 0x1F303E3333330000, 0x003F260C193F0000, 0x00380C0C070C0C38, 0x0018181800181818, 0x00070C0C380C0C07, 0x0000000000003B6E,
     ];
+
+    /// <summary>The glyph rows of ASCII 32..126: 8 per glyph, top row first, bit 0 the leftmost pixel.</summary>
+    public static int[] Rows()
+    {
+        int[] rows = new int[Glyphs.Length * 8];
+        for (int i = 0; i < Glyphs.Length; i++)
+        {
+            for (int row = 0; row < 8; row++)
+            {
+                rows[(i * 8) + row] = (int)((Glyphs[i] >> (row * 8)) & 0xFF);
+            }
+        }
+
+        return rows;
+    }
 
     public static RuntimeFont Create()
     {

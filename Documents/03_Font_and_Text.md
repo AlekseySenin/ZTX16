@@ -1,98 +1,208 @@
-# ZTX16 — Font and Text API
+# ZTX16 — Font and Text
 
-## Font resource
+This document describes the Font system and the Font Editor. Section 8 lists the questions that are still open: an
+open question is not a requirement, and the implementation must not quietly answer it.
 
-Font is a separate bitmap resource.
+## 1. Goals
 
-Font bitmap data uses the existing Tilemap model. There is no separate bitmap storage format for glyphs.
+- Several character sets without a fixed platform-wide extended table for every language.
+- A stable ASCII-compatible range, plus a range each font defines for itself.
+- Text stays Unicode text; fonts decide how to draw it.
+- A Font Editor to draw glyphs, manage the glyph set, see the tilemap and preview text.
 
-All glyphs in a Font share one common Glyph size, expressed in Tiles, such as 1×1, 1×2 or 2×2 Tiles.
+## 2. Glyph slots and the Unicode mapping
 
-A Glyph is identified by the Tile Index at which its bitmap region begins in the Font Tilemap.
+### 2.1 Slots
 
-## Character mapping
+Every Font has 256 Glyph Slots:
 
-Character Index and Glyph Index are distinct.
+| Slots | Meaning |
+|---|---|
+| `0–127` | Fixed ASCII-compatible range |
+| `128–255` | Custom Glyph Slots; the font chooses what they mean |
 
-Font contains a character-to-glyph table.
+The meaning of slots `0–127` is fixed by the platform. A font cannot redefine them.
 
-Multiple characters may reference the same Glyph. A Font may contain only one unique Glyph if desired.
+Slots `128–255` have no platform-wide meaning. A font may use them for any characters a project needs: Ukrainian or
+other Cyrillic letters, Hiragana and Katakana, selected Kanji, Georgian, symbols. The same slot may stand for
+different characters in different fonts.
 
-Unused characters may reference an empty Glyph.
+### 2.2 Per-font Unicode mapping
 
-Every character still has its own Advance X.
+Each Font owns the mapping from Unicode characters to its custom slots:
 
-Space and Tab are ordinary characters, not special object types.
+`Unicode character → Glyph Slot → glyph graphics`
 
-## Character set
+One font may map slot `128` to `А`, another font may map slot `128` to `あ`. The mapping is stored in the font, so the
+font describes itself when it moves between projects or machines. It belongs neither to the Input System nor to a
+platform-wide code page.
 
-The base ZTX16 character set contains 256 codes.
+A custom slot may be left unmapped. Two slots of one font may not map the same character.
 
-The first 128 codes are ASCII-compatible. The extended 128 codes are platform-defined and may contain Cyrillic, Katakana and other selected characters.
+### 2.3 Text is Unicode
 
-Exact allocation is an implementation/data-definition task, not a Unicode model.
+Text is Unicode text, never a sequence of slot numbers. The renderer reads text as code points: UTF-8 bytes and
+UTF-16 surrogate halves are not characters, so a character outside the 16-bit range counts as one character. Each code
+point is looked up in the font used for rendering: ASCII goes to slots `0–127`, other characters to the custom slot the
+font maps them to.
 
-Unicode is not part of the base runtime text model.
+So the same text can be drawn with different fonts, and changing a font's mapping does not require rewriting text.
 
-## Typography
+Unicode normalization, combining marks and grapheme clusters are not specified (section 8). There is no text-shaping
+system.
 
-Each character has:
+### 2.4 Input is a separate system
 
-- Glyph reference;
-- Advance X in pixels.
+- The Input System decides which character a key or input method produces.
+- The Font decides which glyph draws a Unicode character.
+- Physical key positions are never inferred from glyph slots.
 
-Font also has Line Height, independent of Glyph height.
+A keyboard layout may produce a Cyrillic letter; the font then looks that letter up in its own mapping. Keyboard layout
+behaviour does not belong in the Font or the Font Editor.
 
-Baseline positioning and advanced typography are outside the base API.
+### 2.5 Missing glyphs
 
-Advance is independent of bitmap width, allowing monospaced and proportional fonts.
+The policy for a character the font does not map is **open** (section 8).
 
-## Glyph color
+Interim behaviour, kept from before the mapping existed: the renderer draws the font's `?` glyph. It is one constant in
+the renderer (`TextRenderer.MissingSlot`), so a decided policy changes only that place. The Font Editor's preview marks
+such characters with a red underline.
 
-Base Glyphs are single-color bitmap shapes.
+## 3. Font resource
 
-Font does not store display colors per pixel.
+A Font contains:
 
-The Text Renderer supplies ColorIndex for visible glyph pixels.
+- the name of the Tilemap that holds its glyph bitmaps;
+- a common Glyph size in Tiles (1..8 × 1..8 Tiles of 4×4 pixels, e.g. 2×2 for 8×8 pixels);
+- Line Height in pixels;
+- for each of the 256 slots: the tile of its glyph (or none) and its Advance X in pixels;
+- for each custom slot `128–255`: the Unicode character it draws (or none).
 
-## Text commands
+Glyph bitmaps use the Tilemap model; there is no separate bitmap format. A glyph is the region of the Font's Tilemap,
+of the common Glyph size, whose lower-left tile is the slot's tile. Several slots may use the same glyph. Unused slots
+have no glyph.
 
-The base text stream has two control commands:
+Advance X is independent of the bitmap width, so fonts can be monospaced or proportional. Line Height is independent
+of the glyph height. Baselines and advanced typography are outside the base model.
 
-- New Line
-- Set Color
+### 3.1 Project file (`fonts/<name>.font`)
 
-Reset Color is not a separate command.
+```json
+{
+  "tilemap": "pixel",
+  "glyphWidth": 2, "glyphHeight": 2,
+  "lineHeight": 9, "advance": 8,
+  "ranges": [ { "first": 32, "last": 126, "tile": 3968 } ],
+  "characters": [
+    { "char": "i", "advance": 4 },
+    { "code": 128, "unicode": "А", "tile": 40 },
+    { "code": 129, "unicode": "Б", "tile": 42 }
+  ]
+}
+```
 
-Tab remains a normal character.
+- `ranges` place consecutive slots on the sheet, left to right from `tile`, wrapping to the next glyph row below.
+- `characters` set one slot: `char` (an ASCII character) or `code` (the slot number), then `tile`, `advance` and, for
+  custom slots only, `unicode` (exactly one character, written as itself).
+- The build rejects: `unicode` on an ASCII slot, an ASCII character in `unicode`, one character on two slots, a glyph
+  that does not fit the tilemap.
+- In a cartridge, the Unicode table follows the per-slot data. Font data built before the table existed still loads
+  (no custom slot is mapped).
 
-Control commands are embedded in the text stream rather than represented by separate TextCommand objects.
+## 4. Glyph colour
 
-## Rendering
+Glyphs are one-colour shapes: any non-zero tilemap pixel is part of the glyph. The font stores no display colours.
+The Text Renderer draws visible glyph pixels in the ColorIndex it is given.
 
-Text renders into a selected Graphics Layer.
+## 5. Text commands
 
-Three conceptual modes exist:
+The text stream has two control commands, embedded in the text:
 
-1. Unbounded sequential rendering.
-2. Width-constrained rendering.
-3. Rectangle-constrained rendering.
+- New Line (`\n`);
+- Set Color (`\u0001` followed by one character whose code is the ColorIndex).
 
-`WordWrap` is a Boolean renderer property.
+There is no Reset Color command. Space and Tab are ordinary characters (slots 32 and 9) with their own advances.
 
-When enabled, wrapping attempts to preserve whole words using Space/Tab. A word longer than the available width may be split character-by-character.
+## 6. Rendering
 
-Rectangle-constrained rendering stops when text reaches the lower boundary of the rectangle.
+Text renders into a Graphics Layer, in three modes:
 
-Text uses the normal Graphics coordinate convention and rasterization model.
+1. unbounded;
+2. width-constrained;
+3. rectangle-constrained: the first line sits at the top of the box, and rendering stops at the first line that would
+   cross the bottom edge.
 
-## Editor requirements
+`WordWrap` is a Boolean renderer property. With it, a word that does not fit starts a new line (words are separated by
+Space and Tab), spaces at the start of a wrapped line are dropped, and a word longer than the width is split.
 
-Font Editor must support:
+Text uses the normal Graphics coordinates: the given point is the lower-left corner of the first line, and following
+lines go down by Line Height.
 
-- Font resource creation/editing;
-- individual Glyph bitmap editing;
-- character-to-glyph mapping;
-- Advance X;
-- Line Height;
-- text preview using actual ZTX16 rendering semantics.
+The built-in system font has 8×8 glyphs for ASCII 32..126 and maps no custom slots.
+
+## 7. Font Editor (F6)
+
+A system app (`apps/Font`). It edits one font of a project at a time.
+
+Layout (the user's mockup, adapted to 384×256):
+
+| Area | What it does |
+|---|---|
+| Top bar | NEW, OPEN, SAVE, SAVE AS, IMPORT, EXPORT; the font name (`*` when unsaved); the glyph size in tiles and the line height |
+| Glyph canvas (upper left) | The selected slot's glyph, zoomed to fit, with a pixel grid (tile edges brighter) and the advance as a green line |
+| Properties row | Advance (− / + or the wheel); the slot's character: ASCII slots show it, custom slots show `U+XXXX` (click, then type the character; right click unmaps); the ink colour |
+| Tool strip | BR brush, ER eraser, FL fill, PK pipette, SL select; FH / FV flip; CP copy; PS paste |
+| Glyph list (lower left) | Tab, ASCII 32..126, then slots 128..255: glyph picture, slot number, name (the character, `U+XXXX` or UNMAPPED), NO GLYPH when it has none |
+| Tilemap (right) | The font's tilemap with its own scroll bar; the selected glyph is framed |
+| Text preview (lower right) | Click and type: the text is laid out as the renderer does (advances, line height, word wrap) in one colour; X1 / X2 size; characters the font does not map are counted and underlined red |
+| Status bar (bottom) | The explanation of the control under the mouse, messages, or the keys |
+
+How it works:
+
+- NEW asks for a name and makes `fonts/<name>.font` with its own tilemap `tilemaps/<name>.png`, starting from the
+  built-in 8×8 glyphs for ASCII 32..126 (laid out from the top-left corner, 32 to a row). Custom slots start empty and
+  unmapped.
+- OPEN lists the fonts of every project. `EDIT name.font` in the Console opens a font directly.
+- SAVE writes the font and its tilemap (with the project's `palettes/default.pal`). SAVE AS writes the font under a new
+  name; it keeps using the same tilemap.
+- IMPORT puts a PNG onto the tilemap from its top-left corner (colours mapped to the palette); EXPORT writes the
+  tilemap as a PNG. Both use the host's file dialogs.
+- Tilemap: a click selects the slot whose glyph is there; a right click moves the selected slot's glyph to the glyph
+  cell under the mouse (cells counted from the top-left corner; with Shift, any tile). A slot without a glyph has a
+  GIVE IT A PLACE button: the next empty glyph-sized place on the tilemap.
+- Brush: left draws in the ink colour, right erases. Fill: left fills with ink, right with nothing. The pipette takes
+  the ink from the glyph. The select tool drags a rectangle; flip, copy and Delete use the selection or else the whole
+  glyph; paste goes to the selection's corner or the glyph's.
+- Editing a glyph that several slots share changes it for all of them (the canvas says so).
+- A custom slot's character: click the field and type it. If another slot already had that character, it moves here
+  (the status line says from where). ASCII characters cannot be mapped to custom slots.
+- Keys: B E F I S tools, H / V flip, Delete clears, Ctrl+C / Ctrl+V, Ctrl+Z / Ctrl+Y undo and redo (30 steps, glyph
+  pixels and font settings), Ctrl+S save, Ctrl+N new, Ctrl+O open, Up / Down / PgUp / PgDn / Home / End move through the
+  list, Esc clears the selection, then leaves.
+- Changing the glyph size keeps every glyph's lower-left tile; it is refused if a glyph would no longer fit.
+
+Platform side: the authoring syscalls `fonts.load`, `fonts.save` (checked as the build checks), `fonts.tilemap`,
+`fonts.error` and `fonts.system_glyphs` (SDK class `Fonts`), with the font as one flat integer array (`FontCodec`).
+
+## 8. Open questions
+
+These are design questions for a later pass, not implementation tasks:
+
+1. **Missing glyphs:** the required fallback (now: the `?` glyph, as an interim).
+2. **Glyph sizes:** must all glyphs keep one size (as now), or may each glyph have its own?
+3. **Tilemap sharing:** should a font always own its tilemap (NEW makes one), or may it share a tilemap with other
+   graphics (the format allows it)?
+4. **Glyph names:** is a separate descriptive name needed besides the character?
+5. **Duplicate mappings:** may several Unicode characters use one slot? (Now: one character per slot, one slot per
+   character; several slots may share one glyph.)
+6. **Preview:** more settings than size (spacing, colours, wrapping width)?
+7. **Glyph list:** ordering and filtering (by mapped / unmapped / without glyph)?
+8. **Import / export:** other formats (BDF, a glyph sheet with a mapping) besides the tilemap PNG?
+9. **Normalization:** is NFC required, and how are combining marks handled?
+
+## 9. Non-goals
+
+- Keyboard layouts and physical key positions.
+- A universal extended character table for slots `128–255`.
+- Storing ordinary text as slot numbers.
+- Text shaping or a typography engine.

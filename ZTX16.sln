@@ -41,6 +41,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Help", "apps\Help\Help.cspr
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sound", "apps\Sound\Sound.csproj", "{48683D0E-40E0-4854-AB06-B6692599A414}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Font", "apps\Font\Font.csproj", "{0B05BBB2-D9EA-4001-BD32-14DD453887A7}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -231,6 +233,18 @@ Global
 		{48683D0E-40E0-4854-AB06-B6692599A414}.Release|x64.Build.0 = Release|Any CPU
 		{48683D0E-40E0-4854-AB06-B6692599A414}.Release|x86.ActiveCfg = Release|Any CPU
 		{48683D0E-40E0-4854-AB06-B6692599A414}.Release|x86.Build.0 = Release|Any CPU
+		{0B05BBB2-D9EA-4001-BD32-14DD453887A7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0B05BBB2-D9EA-4001-BD32-14DD453887A7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0B05BBB2-D9EA-4001-BD32-14DD453887A7}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{0B05BBB2-D9EA-4001-BD32-14DD453887A7}.Debug|x64.Build.0 = Debug|Any CPU
+		{0B05BBB2-D9EA-4001-BD32-14DD453887A7}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{0B05BBB2-D9EA-4001-BD32-14DD453887A7}.Debug|x86.Build.0 = Debug|Any CPU
+		{0B05BBB2-D9EA-4001-BD32-14DD453887A7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0B05BBB2-D9EA-4001-BD32-14DD453887A7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0B05BBB2-D9EA-4001-BD32-14DD453887A7}.Release|x64.ActiveCfg = Release|Any CPU
+		{0B05BBB2-D9EA-4001-BD32-14DD453887A7}.Release|x64.Build.0 = Release|Any CPU
+		{0B05BBB2-D9EA-4001-BD32-14DD453887A7}.Release|x86.ActiveCfg = Release|Any CPU
+		{0B05BBB2-D9EA-4001-BD32-14DD453887A7}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -17,7 +17,7 @@ The following are conceptually closed for the initial implementation:
 - Sprite composition model;
 - per-draw PixelOffset and Transform;
 - bitmap Font model;
-- 256-code ZTX16 Character Set;
+- 256 glyph slots per Font: 0..127 fixed ASCII, 128..255 custom slots mapped to Unicode by each Font;
 - Animation / AnimationPlayback separation;
 - 60 Hz runtime tick and no catch-up;
 - Machine API scope;

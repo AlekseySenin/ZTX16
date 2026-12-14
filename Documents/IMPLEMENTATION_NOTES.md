@@ -710,7 +710,7 @@ structs, which the VM does not support; C# 12 uses arrays.
 
 - Host keys in the environment (also out of a running cartridge, which is then stopped): **F1 help**, **F2 Console**,
   **F3 code editor**, **F4 graphics editor**, **F5 sound editor**, **F6 font editor** (F12 still = Console). A system
-  app that is not installed yet (sound, font) sends the user to the Console with a note (`AppEnvironment.Notify`).
+  app that is not installed yet sends the user to the Console with a note (`AppEnvironment.Notify`).
 - The code editor's own keys moved off the function keys: **Ctrl+B** compile, **Ctrl+F5** compile and run,
   **Ctrl+F3 / Ctrl+Shift+F3** find next / previous.
 - `apps/Help` (system app `help`, F1): the API reference — types on the left, the selected type with its members

@@ -422,6 +422,11 @@ public sealed class AuthoringContext
 
     internal string SoundError { get; set; } = string.Empty;
 
+    /// <summary>Tilemap name and error of the last font operation.</summary>
+    internal string FontTilemap { get; set; } = string.Empty;
+
+    internal string FontError { get; set; } = string.Empty;
+
     internal int ImportWidth { get; set; }
 
     internal int ImportHeight { get; set; }

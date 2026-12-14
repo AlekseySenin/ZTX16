@@ -1,15 +1,25 @@
 # Session context (for continuing on another machine)
 
-Last updated: 2026-12-05. Branch: `editors`. Main branch: `main`.
+Last updated: 2026-12-14. Branch: `editors`. Main branch: `main`.
 
 ## What ZTX16 is
 
 A fantasy computer: a 384×256 screen (by default), 8 audio channels, a typed-stack VM that runs cartridges compiled from C# with
 Roslyn. .NET 10, SDL3 (only in `src/ZTX16.Host`). The environment has system apps, each one a cartridge in `apps/`:
-Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F5). Design documents are in
+Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F5), Font editor (F6). Design documents are in
 `Documents/` (00…19); `Documents/IMPLEMENTATION_NOTES.md` says how things are actually built.
 
 ## Done in the latest sessions
+
+Font system and Font editor (F6, `apps/Font/code`), 2026-12-14, from the user's spec and mockup:
+- 256 glyph slots: 0..127 fixed ASCII, 128..255 custom; each font maps its custom slots to Unicode characters
+  (`"unicode"` in `.font` entries; `FontDefinition.Unicode`, `SlotOf`). Text is Unicode: the renderer reads code points
+  (surrogate pairs = one character) and looks them up in the font. Unmapped characters draw the `?` glyph: an interim
+  policy, the spec leaves it open (`TextRenderer.MissingSlot`).
+- Editor: canvas, tools (brush, eraser, fill, pipette, select, flip, copy, paste), slot list, tilemap, text preview,
+  NEW (from the built-in 8x8 ASCII glyphs), OPEN, SAVE, SAVE AS, IMPORT/EXPORT of the tilemap PNG, undo.
+  Platform: `FontCodec`, syscalls `fonts.*` (SDK `Fonts`). Full description: `Documents/03_Font_and_Text.md`.
+- Open design questions (missing glyph policy, glyph sizes, normalization, ...) are listed there, section 8.
 
 Graphics editor (F4):
 - tilemap and work area with a swap button (Tab); tile copy/paste;

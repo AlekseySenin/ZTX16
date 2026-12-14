@@ -13,7 +13,7 @@ namespace ZTX16.Platform.Execution;
 internal static class AuthoringSyscalls
 {
     /// <summary>Name prefixes of the authoring syscalls.</summary>
-    public static readonly string[] Prefixes = ["workspace.", "projects.", "apps.", "code.", "images.", "assets.", "sounds."];
+    public static readonly string[] Prefixes = ["workspace.", "projects.", "apps.", "code.", "images.", "assets.", "sounds.", "fonts."];
 
     /// <summary>True if <paramref name="name"/> is an authoring syscall.</summary>
     public static bool IsAuthoring(string name) => Prefixes.Any(name.StartsWith);
@@ -338,6 +338,19 @@ internal static class AuthoringSyscalls
             ToI32(a[2]), c.ReadInt32Array(a[3]) ?? [])));
         bind("assets.save_animation", (c, a) => c.NewString(AssetCodec.SaveAnimation(Ws(), Text(c, a[0]), Text(c, a[1]),
             ToI32(a[2]), c.ReadInt32Array(a[3]) ?? [], c.ReadInt32Array(a[4]) ?? [])));
+
+        // Fonts: font resources of the font editor, and the built-in glyphs a new font starts from.
+        bind("fonts.load", (c, a) =>
+        {
+            int[]? data = FontCodec.Load(Ws(), Text(c, a[0]), out string tilemap, out string error);
+            context!.FontTilemap = tilemap;
+            context.FontError = error;
+            return data is null ? 0 : c.NewInt32Array(data);
+        });
+        bind("fonts.tilemap", (c, _) => c.NewString(context!.FontTilemap));
+        bind("fonts.error", (c, _) => c.NewString(context!.FontError));
+        bind("fonts.save", (c, a) => c.NewString(FontCodec.Save(Ws(), Text(c, a[0]), Text(c, a[1]), c.ReadInt32Array(a[2]) ?? [])));
+        bind("fonts.system_glyphs", (c, _) => c.NewInt32Array(FontCodec.SystemGlyphs()));
 
         // Sounds: audio resources of the sound editor, live audio from unsaved data, import and export.
         bind("sounds.load", (c, a) =>

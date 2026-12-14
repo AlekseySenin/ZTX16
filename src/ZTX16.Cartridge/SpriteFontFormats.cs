@@ -144,7 +144,33 @@ public static class SpriteFormat
 /// <param name="LineHeight">Distance between lines in pixels.</param>
 /// <param name="GlyphTiles">For each of the 256 character codes, the tile ID of its glyph's lower-left tile, or -1.</param>
 /// <param name="Advances">For each character code, the pen advance in pixels.</param>
-public sealed record FontDefinition(string Tilemap, int GlyphWidth, int GlyphHeight, int LineHeight, int[] GlyphTiles, int[] Advances);
+public sealed record FontDefinition(string Tilemap, int GlyphWidth, int GlyphHeight, int LineHeight, int[] GlyphTiles, int[] Advances)
+{
+    /// <summary>
+    /// The Unicode code point of each custom slot 128..255 (index 0 is slot 128), or 0 when the slot is unmapped.
+    /// Slots 0..127 are always ASCII and are not listed here.
+    /// </summary>
+    public int[] Unicode { get; init; } = new int[FontFormat.CustomSlots];
+
+    /// <summary>The slot that renders a Unicode code point, or -1 when this font does not map it.</summary>
+    public int SlotOf(int codePoint)
+    {
+        if (codePoint is >= 0 and < FontFormat.FirstCustomSlot)
+        {
+            return codePoint;
+        }
+
+        for (int i = 0; i < Unicode.Length; i++)
+        {
+            if (Unicode[i] == codePoint)
+            {
+                return FontFormat.FirstCustomSlot + i;
+            }
+        }
+
+        return -1;
+    }
+}
 
 /// <summary>
 /// Font resources. Project side (<c>.font</c>): JSON with <c>tilemap</c>, <c>glyphWidth</c>/<c>glyphHeight</c>
@@ -155,12 +181,23 @@ public sealed record FontDefinition(string Tilemap, int GlyphWidth, int GlyphHei
 /// A range <c>{ "first": 32, "last": 126, "tile": 3968 }</c> places glyphs left to right starting at tile 3968
 /// (the top-left tile of the sheet), wrapping at the right edge to the next glyph row below, the way font
 /// sheets are drawn. Override example: <c>{ "char": "i", "advance": 4 }</c> or <c>{ "code": 200, "tile": 5 }</c>.
-/// Character codes are the 256-code ZTX16 character set.
+/// Codes are glyph slots: 0..127 are fixed ASCII, 128..255 are custom slots whose Unicode character the font
+/// itself names: <c>{ "code": 128, "unicode": "А", "tile": 40 }</c>. A custom slot without <c>unicode</c> is
+/// unmapped. Two slots may not name the same character.
 /// </remarks>
 public static class FontFormat
 {
-    /// <summary>Number of character codes.</summary>
+    /// <summary>Number of glyph slots.</summary>
     public const int Codes = 256;
+
+    /// <summary>The first custom slot; slots below it are ASCII.</summary>
+    public const int FirstCustomSlot = 128;
+
+    /// <summary>Number of custom slots (128..255).</summary>
+    public const int CustomSlots = Codes - FirstCustomSlot;
+
+    // Characters are written as themselves (А, あ), not as \u escapes, so the file stays readable.
+    private static readonly JsonSerializerOptions UnicodeJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>Largest glyph side in tiles (32 pixels).</summary>
     public const int MaxGlyphTiles = 8;
@@ -178,6 +215,7 @@ public static class FontFormat
 
         int[] tiles = Enumerable.Repeat(-1, Codes).ToArray();
         int[] advances = Enumerable.Repeat(advance, Codes).ToArray();
+        int[] unicode = new int[CustomSlots];
 
         if (root["ranges"] is JsonArray ranges)
         {
@@ -214,12 +252,37 @@ public static class FontFormat
                 CheckCode(code, file);
                 tiles[code] = SpriteFormat.OptionalInt(entry, "tile", tiles[code], file);
                 advances[code] = SpriteFormat.OptionalInt(entry, "advance", advances[code], file);
+                if (entry["unicode"] is JsonValue u && u.TryGetValue(out string? character))
+                {
+                    if (code < FirstCustomSlot)
+                    {
+                        throw new ProjectException($"{file}: slot {code} is ASCII; only slots {FirstCustomSlot}..{Codes - 1} take a \"unicode\" character.");
+                    }
+
+                    unicode[code - FirstCustomSlot] = SingleCodePoint(character, file);
+                }
             }
         }
 
-        var font = new FontDefinition(tilemap, glyphWidth, glyphHeight, lineHeight, tiles, advances);
+        var font = new FontDefinition(tilemap, glyphWidth, glyphHeight, lineHeight, tiles, advances) { Unicode = unicode };
         Validate(font, file);
         return font;
+    }
+
+    /// <summary>The code point of a one-character string (a surrogate pair counts as one character).</summary>
+    private static int SingleCodePoint(string text, string file)
+    {
+        if (text.Length == 1 && !char.IsSurrogate(text[0]))
+        {
+            return text[0];
+        }
+
+        if (text.Length == 2 && char.IsSurrogatePair(text[0], text[1]))
+        {
+            return char.ConvertToUtf32(text[0], text[1]);
+        }
+
+        throw new ProjectException($"{file}: \"unicode\" must be exactly one character, not \"{text}\".");
     }
 
     /// <summary>Formats project JSON (every mapped character listed explicitly, so the result is lossless).</summary>
@@ -233,14 +296,16 @@ public static class FontFormat
         var entries = new List<string>();
         for (int code = 0; code < Codes; code++)
         {
-            if (font.GlyphTiles[code] < 0 && font.Advances[code] == commonAdvance)
+            int mapped = code >= FirstCustomSlot ? font.Unicode[code - FirstCustomSlot] : 0;
+            if (font.GlyphTiles[code] < 0 && font.Advances[code] == commonAdvance && mapped == 0)
             {
                 continue;
             }
 
+            string unicode = mapped != 0 ? $", \"unicode\": {JsonSerializer.Serialize(char.ConvertFromUtf32(mapped), UnicodeJson)}" : string.Empty;
             string tile = font.GlyphTiles[code] >= 0 ? $", \"tile\": {font.GlyphTiles[code]}" : string.Empty;
             string advance = font.Advances[code] != commonAdvance ? $", \"advance\": {font.Advances[code]}" : string.Empty;
-            entries.Add($"    {{ \"code\": {code}{tile}{advance} }}");
+            entries.Add($"    {{ \"code\": {code}{unicode}{tile}{advance} }}");
         }
 
         return text.Append(string.Join(",\n", entries)).Append("\n  ]\n}\n").ToString();
@@ -259,6 +324,12 @@ public static class FontFormat
         {
             writer.Write((short)font.GlyphTiles[code]);
             writer.Write((byte)font.Advances[code]);
+        }
+
+        // The Unicode table of the custom slots follows; data written before it existed ends here.
+        for (int i = 0; i < CustomSlots; i++)
+        {
+            writer.Write(font.Unicode[i]);
         }
 
         writer.Flush();
@@ -280,7 +351,16 @@ public static class FontFormat
                 advances[code] = reader.ReadByte();
             }
 
-            var font = new FontDefinition(tilemap, glyphWidth, glyphHeight, lineHeight, tiles, advances);
+            int[] unicode = new int[CustomSlots];
+            if (reader.BaseStream.Position < reader.BaseStream.Length)
+            {
+                for (int i = 0; i < CustomSlots; i++)
+                {
+                    unicode[i] = reader.ReadInt32();
+                }
+            }
+
+            var font = new FontDefinition(tilemap, glyphWidth, glyphHeight, lineHeight, tiles, advances) { Unicode = unicode };
             Validate(font, $"Font '{name}'");
             return font;
         }
@@ -308,6 +388,26 @@ public static class FontFormat
         if (font.LineHeight is < 1 or > 255)
         {
             throw new ProjectException($"{where}: lineHeight must be 1..255 pixels.");
+        }
+
+        var seen = new HashSet<int>();
+        for (int i = 0; i < CustomSlots; i++)
+        {
+            int point = font.Unicode[i];
+            if (point == 0)
+            {
+                continue;
+            }
+
+            if (point < FirstCustomSlot || point > 0x10FFFF || point is >= 0xD800 and <= 0xDFFF)
+            {
+                throw new ProjectException($"{where}: slot {FirstCustomSlot + i} maps U+{point:X4}, which is not a character a custom slot can take (ASCII stays in slots 0..127).");
+            }
+
+            if (!seen.Add(point))
+            {
+                throw new ProjectException($"{where}: U+{point:X4} is mapped to more than one slot.");
+            }
         }
 
         for (int code = 0; code < Codes; code++)

@@ -264,6 +264,33 @@ public static class Assets
 }
 
 /// <summary>
+/// Font resources for the font editor as one flat integer array: glyph width, glyph height (tiles), line height,
+/// 256 glyph tiles (-1: none), 256 advances, then the Unicode code points of the custom slots 128..255 (0: unmapped).
+/// </summary>
+public static class Fonts
+{
+    /// <summary>Loads a <c>.font</c> file, or null (see <see cref="Error"/>).</summary>
+    [Syscall("fonts.load")]
+    public static int[]? Load(string path) => throw new NotInVmException();
+
+    /// <summary>The tilemap name of the last loaded font.</summary>
+    [Syscall("fonts.tilemap")]
+    public static string Tilemap() => throw new NotInVmException();
+
+    /// <summary>The last load error.</summary>
+    [Syscall("fonts.error")]
+    public static string Error() => throw new NotInVmException();
+
+    /// <summary>Writes a <c>.font</c> file (checked as the build checks it). Returns an error message or "".</summary>
+    [Syscall("fonts.save")]
+    public static string Save(string path, string tilemap, int[] data) => throw new NotInVmException();
+
+    /// <summary>The built-in 8×8 glyphs of ASCII 32..126: 8 rows each, top row first, bit 0 the leftmost pixel.</summary>
+    [Syscall("fonts.system_glyphs")]
+    public static int[] SystemGlyphs() => throw new NotInVmException();
+}
+
+/// <summary>
 /// Audio resources for the sound editor as flat integer arrays (fractions × 10000) plus a text, live audio from
 /// unsaved data, and import/export through the file dialogs. Layouts are described in <c>SoundCodec</c>.
 /// </summary>

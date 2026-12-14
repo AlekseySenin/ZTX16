@@ -81,6 +81,9 @@ Responsibilities:
 
 It may reuse isolated graphics editing primitives such as a pixel brush or color picker.
 
+Implemented as the system app `apps/Font` (F6); its layout, tools and keys are described in `03_Font_and_Text.md`,
+section 7.
+
 ## 5. Sound / Music Editor
 
 One application with three conceptual modes:
