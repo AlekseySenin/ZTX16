@@ -113,6 +113,7 @@ public sealed partial class App
             note = " (its tilemap " + _tilemap + ".png is new: SAVE writes it)";
         }
 
+        LoadLayout();
         RebuildMono();
         ClearHistory();
         _dirty = false;
@@ -158,6 +159,13 @@ public sealed partial class App
         if (error.Length > 0)
         {
             Status("The font is saved, its tilemap not: " + error);
+            return;
+        }
+
+        error = SaveLayout();
+        if (error.Length > 0)
+        {
+            Status("The font is saved, its keyboard layout not: " + error);
             return;
         }
 
@@ -570,6 +578,12 @@ public sealed partial class App
         if (_window == WindowOpen)
         {
             OpenWindow();
+            return;
+        }
+
+        if (_window == WindowKeys)
+        {
+            KeysWindow();
             return;
         }
 

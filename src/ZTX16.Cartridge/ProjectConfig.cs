@@ -70,6 +70,7 @@ public sealed partial class ProjectConfig
         [ResourceTypes.Category(ResourceType.Song)] = "songs",
         [ResourceTypes.Category(ResourceType.Level)] = "levels",
         [ResourceTypes.Category(ResourceType.Region)] = "regions",
+        [ResourceTypes.Category(ResourceType.Layout)] = "layouts",
     };
 
     /// <summary>Creates the standard config for a new project.</summary>
@@ -189,6 +190,7 @@ public static class ResourceTypes
         ResourceType.Song => "songs",
         ResourceType.Level => "levels",
         ResourceType.Region => "regions",
+        ResourceType.Layout => "layouts",
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 
@@ -209,6 +211,7 @@ public static class ResourceTypes
         ResourceType.Animation => ".anim",
         ResourceType.Level => ".level",
         ResourceType.Region => ".region",
+        ResourceType.Layout => ".layout",
         ResourceType.Sample => ".wav",
         ResourceType.Wavetable => ".wavetable",
         ResourceType.Instrument => ".instrument",

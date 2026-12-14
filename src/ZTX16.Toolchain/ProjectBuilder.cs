@@ -152,6 +152,7 @@ public static class ProjectBuilder
         ResourceType.Font => FontFormat.Encode(FontFormat.ParseJson(File.ReadAllText(resource.FullPath), resource.RelativePath)),
         ResourceType.Animation => AnimationFormat.Encode(AnimationFormat.ParseJson(File.ReadAllText(resource.FullPath), resource.RelativePath)),
         ResourceType.Region => RegionFormat.Encode(RegionFormat.ParseJson(File.ReadAllText(resource.FullPath), resource.RelativePath)),
+        ResourceType.Layout => LayoutFormat.Encode(LayoutFormat.ParseJson(File.ReadAllText(resource.FullPath), resource.RelativePath)),
         ResourceType.Level => LevelFormat.Encode(LevelFormat.ParseJson(File.ReadAllText(resource.FullPath), resource.RelativePath)),
         ResourceType.Sample => SampleFormat.Encode(SampleFormat.FromWav(File.ReadAllBytes(resource.FullPath), resource.RelativePath)),
         ResourceType.Wavetable => WavetableFormat.Encode(WavetableFormat.ParseJson(File.ReadAllText(resource.FullPath), resource.RelativePath)),

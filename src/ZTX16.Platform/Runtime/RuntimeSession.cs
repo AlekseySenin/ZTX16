@@ -23,6 +23,7 @@ public sealed class RuntimeSession
         Graphics = new GraphicsSystem(screenWidth, screenHeight);
         Resources = resources ?? ResourceStore.Empty;
         Storage = storage ?? new Storage.StorageSystem();
+        Input.Layout.Use(Resources.DefaultLayout());
     }
 
     /// <summary>Machine API.</summary>

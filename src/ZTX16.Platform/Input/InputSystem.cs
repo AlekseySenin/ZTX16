@@ -35,6 +35,9 @@ public sealed class InputSystem
     /// <summary>Gamepad slots. Check <see cref="Gamepad.IsConnected"/> before use.</summary>
     public IReadOnlyList<Gamepad> Gamepads { get; }
 
+    /// <summary>The alternative keyboard layout and its switch (system apps of the environment share one).</summary>
+    public KeyboardLayout Layout { get; internal set; } = new();
+
     /// <summary>True (the default) while the host draws the system mouse arrow over the display.</summary>
     public bool CursorVisible { get; set; } = true;
 
@@ -71,13 +74,29 @@ public sealed class InputSystem
         switch (e.Kind)
         {
             case InputEventKind.Key:
+                bool wasDown = Keyboard.IsDown(e.Key);
                 Keyboard.SetKey(e.Key, e.Down);
+                if (e.Down && !wasDown)
+                {
+                    SwitchLayout(e.Key);
+                    TypeWithLayout(e.Key);
+                }
+
                 break;
             case InputEventKind.KeyRepeat:
                 Keyboard.RepeatKey(e.Key);
+                if (Keyboard.IsDown(e.Key))
+                {
+                    TypeWithLayout(e.Key);
+                }
+
                 break;
             case InputEventKind.Text:
-                Keyboard.AddText(e.Text ?? string.Empty);
+                if (!Layout.Active)
+                {
+                    Keyboard.AddText(e.Text ?? string.Empty); // with the alternative layout, keys type instead
+                }
+
                 break;
             case InputEventKind.MouseMove:
                 Mouse.SetPosition(e.X, e.Y);
@@ -104,6 +123,38 @@ public sealed class InputSystem
             default:
                 throw new InvalidOperationException($"Unhandled input event kind {e.Kind}.");
         }
+    }
+
+    // Left Alt + Shift (either pressed second) switches the alternative layout on and off. Right Alt is not part of
+    // it: Right Alt + Shift is a typing level.
+    private void SwitchLayout(Key key)
+    {
+        bool shift = key is Key.LeftShift or Key.RightShift;
+        bool alt = key == Key.LeftAlt;
+        if (Layout.Layout is not null && ((shift && Keyboard.IsDown(Key.LeftAlt)) || (alt && (Keyboard.IsDown(Key.LeftShift) || Keyboard.IsDown(Key.RightShift)))))
+        {
+            Layout.On = !Layout.On;
+        }
+    }
+
+    // With the alternative layout on, a typing key adds its character. Ctrl (but not the Ctrl that comes with AltGr)
+    // and Left Alt make shortcuts, not text.
+    private void TypeWithLayout(Key key)
+    {
+        if (!Layout.Active)
+        {
+            return;
+        }
+
+        bool rightAlt = Keyboard.IsDown(Key.RightAlt);
+        bool ctrl = Keyboard.IsDown(Key.LeftControl) || Keyboard.IsDown(Key.RightControl);
+        if (Keyboard.IsDown(Key.LeftAlt) || (ctrl && !rightAlt))
+        {
+            return;
+        }
+
+        bool shift = Keyboard.IsDown(Key.LeftShift) || Keyboard.IsDown(Key.RightShift);
+        Keyboard.AddText(Layout.Type(key, shift, rightAlt));
     }
 
     private Gamepad? GetSlot(int slot) => (uint)slot < GamepadSlotCount ? _gamepads[slot] : null;

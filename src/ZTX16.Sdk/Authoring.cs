@@ -264,6 +264,32 @@ public static class Assets
 }
 
 /// <summary>
+/// Alternative keyboard layouts for the editors as one flat integer array: per key its <see cref="Key"/> value and the
+/// code points of its four levels (plain, Shift, Right Alt, Right Alt + Shift; 0 for none).
+/// </summary>
+public static class Layouts
+{
+    /// <summary>Loads a <c>.layout</c> file, or null (see <see cref="Error"/>).</summary>
+    [Syscall("layouts.load")]
+    public static int[]? Load(string path) => throw new NotInVmException();
+
+    /// <summary>The last load error.</summary>
+    [Syscall("layouts.error")]
+    public static string Error() => throw new NotInVmException();
+
+    /// <summary>Writes a <c>.layout</c> file (keys without characters are left out). Returns an error message or "".</summary>
+    [Syscall("layouts.save")]
+    public static string Save(string path, int[] data) => throw new NotInVmException();
+
+    /// <summary>
+    /// Makes a layout file the alternative layout of the system apps (Left Alt + Shift switches it on and off; ""
+    /// removes it). Returns an error message or "".
+    /// </summary>
+    [Syscall("layouts.use")]
+    public static string Use(string path) => throw new NotInVmException();
+}
+
+/// <summary>
 /// Font resources for the font editor as one flat integer array: glyph width, glyph height (tiles), line height,
 /// 256 glyph tiles (-1: none), 256 advances, then the Unicode code points of the custom slots 128..255 (0: unmapped).
 /// </summary>

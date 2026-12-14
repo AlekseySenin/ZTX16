@@ -23,6 +23,17 @@ Font system and Font editor (F6, `apps/Font/code`), 2026-12-14, from the user's 
   Platform: `FontCodec`, syscalls `fonts.*` (SDK `Fonts`). Full description: `Documents/03_Font_and_Text.md`.
 - Open design questions (missing glyph policy, glyph sizes, normalization, ...) are listed there, section 8.
 
+Alternative keyboard layout, 2026-12-14:
+- Resource type `Layout` (`layouts/<name>.layout`, `LayoutFormat`): per typing key 4 levels (plain, Shift, Right Alt,
+  Right Alt+Shift). `KeyboardLayout` in the Input System; Left Alt+Shift toggles it; while on, text is made from key
+  presses and host text events are dropped. SDK `Input.IsAlternativeLayout()`. Description: `Documents/07_Input.md`.
+- A cartridge uses its `default` layout (else the first); the system apps share one (`AppEnvironment.Layout`), set by
+  the Font editor (`layouts.use`). Font editor: KEY field + keyboard window (`apps/Font/code/Keys.cs`), saved as
+  `layouts/<font>.layout`. Platform: `LayoutCodec`, syscalls `layouts.*` (SDK `Layouts`).
+- Sample `samples/UkrainianText`: an 8x8 Ukrainian font (Cyrillic in slots 128..194, № too) and a ЙЦУКЕН layout
+  (Right Alt+U = ґ). The same font and layout were copied into the user's workspace project `test`, and its old
+  `testfont` was deleted.
+
 Graphics editor (F4):
 - tilemap and work area with a swap button (Tab); tile copy/paste;
 - TRANSFORM tool (move, scale);

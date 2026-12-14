@@ -114,6 +114,12 @@ public sealed class AppEnvironment
     private readonly Func<string, LoadedProgram> _loadSystemApp;
     private readonly Func<string, LoadedProgram> _loadCartridge;
     private readonly int _sampleRate;
+
+    // The alternative keyboard layout of the system apps (one switch for all of them), set by an editor.
+    private readonly Input.KeyboardLayout _layout = new();
+
+    /// <summary>The alternative keyboard layout the system apps share.</summary>
+    internal Input.KeyboardLayout Layout => _layout;
     private AppSession? _user;
     private AppSession? _next;
 
@@ -211,6 +217,11 @@ public sealed class AppEnvironment
         CloseUser();
         var session = new RuntimeSession(loaded.Program, _sampleRate, loaded.Resources, loaded.Storage, loaded.ScreenWidth, loaded.ScreenHeight);
         var app = new AppSession(Path.GetFileName(cartridgePath), false, session, loaded.Title, from);
+        if (session.Input.Layout.Layout is null)
+        {
+            session.Input.Layout = _layout;           // a cartridge without its own layout keeps the editors' one
+        }
+
         try
         {
             session.Initialize();
@@ -348,6 +359,7 @@ public sealed class AppEnvironment
         var session = new RuntimeSession(loaded.Program, _sampleRate, loaded.Resources, loaded.Storage, loaded.ScreenWidth, loaded.ScreenHeight);
         var app = new AppSession(name.ToLowerInvariant(), true, session, loaded.Title, launcher);
         session.Authoring = new AuthoringContext(this, app);
+        session.Input.Layout = _layout;
         _system[app.Name] = app;
         session.Initialize();
         return app;

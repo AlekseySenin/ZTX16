@@ -45,6 +45,7 @@ public static class ProjectExtractor
                 ResourceType.Animation => System.Text.Encoding.UTF8.GetBytes(AnimationFormat.FormatJson(AnimationFormat.Decode(resource.Data, resource.Name))),
                 ResourceType.Level => System.Text.Encoding.UTF8.GetBytes(LevelFormat.FormatJson(LevelFormat.Decode(resource.Data, resource.Name))),
                 ResourceType.Region => System.Text.Encoding.UTF8.GetBytes(RegionFormat.FormatJson(RegionFormat.Decode(resource.Data, resource.Name))),
+                ResourceType.Layout => System.Text.Encoding.UTF8.GetBytes(LayoutFormat.FormatJson(LayoutFormat.Decode(resource.Data, resource.Name))),
                 ResourceType.Sample => SampleFormat.ToWav(SampleFormat.Decode(resource.Data, resource.Name)),
                 ResourceType.Wavetable => System.Text.Encoding.UTF8.GetBytes(WavetableFormat.FormatJson(WavetableFormat.Decode(resource.Data, resource.Name))),
                 ResourceType.Instrument => System.Text.Encoding.UTF8.GetBytes(InstrumentFormat.FormatJson(InstrumentFormat.Decode(resource.Data, resource.Name))),

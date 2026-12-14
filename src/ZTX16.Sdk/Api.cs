@@ -169,11 +169,19 @@ public static class Input
     public static bool WasKeyTyped(Key key) => throw new NotInVmException();
 
     /// <summary>
-    /// Text typed this tick, following the host keyboard layout (empty if none). Characters outside the ZTX16
-    /// character set are delivered too; the built-in font draws them as '?'.
+    /// Text typed this tick (empty if none): Unicode characters from the host keyboard layout, or from the
+    /// alternative layout while it is on (see <see cref="IsAlternativeLayout"/>). A font draws a character it does
+    /// not map with its '?' glyph.
     /// </summary>
     [Syscall("input.text")]
     public static string GetText() => throw new NotInVmException();
+
+    /// <summary>
+    /// True while the alternative keyboard layout types the text. Left Alt + Shift switches it on and off; the
+    /// layout is the cartridge's Layout resource (<c>default</c>, or else the first by name).
+    /// </summary>
+    [Syscall("input.alternative_layout")]
+    public static bool IsAlternativeLayout() => throw new NotInVmException();
 
     /// <summary>Mouse X in display pixels.</summary>
     public static int MouseX
@@ -268,6 +276,9 @@ public enum ResourceType
 
     /// <summary>Tile Region: a named rectangle of tiles in a tilemap.</summary>
     Region = 12,
+
+    /// <summary>Alternative keyboard layout: the characters the typing keys produce (Alt+Shift switches to it).</summary>
+    Layout = 13,
 }
 
 /// <summary>Read-only access to the resources packaged in the cartridge, addressed by type and name.</summary>

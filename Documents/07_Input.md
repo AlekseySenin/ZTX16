@@ -52,6 +52,36 @@ The reference naming follows physical US-QWERTY positions.
 
 Keyboard gameplay input and text input are separate systems.
 
+## Alternative keyboard layout
+
+A cartridge can have a second keyboard layout for typing text: a **Layout** resource (`layouts/<name>.layout`,
+category `layouts`). **Left Alt + Shift** switches between the host's own layout and the alternative one;
+`Input.IsAlternativeLayout()` says which is on.
+
+While the alternative layout is on, text comes from the layout key by key, and the host's text events are dropped:
+
+- each typing key (A..Z, the digits, `- = [ ] \ ; ' `` , . /`) has four levels: plain, Shift, Right Alt (AltGr),
+  Right Alt + Shift;
+- an empty plain or Shift level types the US-QWERTY character of the key; an empty Right Alt level types nothing;
+- Space types a space; Ctrl (except the Ctrl Windows sends with AltGr) and Left Alt give no text;
+- key state (`IsKeyDown` and friends) does not change: keys stay physical positions.
+
+```json
+{ "keys": [
+  { "key": "U", "plain": "г", "shift": "Г", "alt": "ґ", "altShift": "Ґ" },
+  { "key": "Digit3", "shift": "№" }
+] }
+```
+
+Keys are named as in the `Key` enum. A character is one Unicode character. A key may be listed once.
+
+Which layout is used: the cartridge's `default` layout, else its first layout by name. A cartridge without layouts
+and the system apps share one layout of the environment (the Font editor sets it to the open font's layout, see
+`03_Font_and_Text.md`). On Windows, Alt+Shift may also switch the OS layout; that does not matter while the
+alternative layout is on, since the OS text is not used then. Caps Lock does not change the layout's letters.
+
+The sample `samples/UkrainianText` has a Ukrainian font and a ЙЦУКЕН layout (Right Alt + U types ґ).
+
 ## Mouse
 
 Base mouse data:

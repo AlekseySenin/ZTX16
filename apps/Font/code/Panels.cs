@@ -404,11 +404,11 @@ public sealed partial class App
             _dirty = true;
         }
 
-        int fx = CanvasX + 48, fw = 56;
+        int fx = CanvasX + 48, fw = 30;
         if (_slot < FirstCustom)
         {
             _ui.Rect(fx, PropsY, fw, 9, Ui.Dark);
-            _ui.Label("ASCII " + SlotName(_slot), fx + 2, PropsY + 1, Ui.Soft, fw - 2);
+            _ui.Label(SlotName(_slot), fx + 3, PropsY + 1, Ui.Soft, fw - 2);
             if (_ui.Over(fx, PropsY, fw, 9))
             {
                 _ui.Tip = "SLOTS 0-127 ARE ASCII: THEIR CHARACTER IS FIXED";
@@ -422,11 +422,11 @@ public sealed partial class App
             if (_assigning)
             {
                 _ui.Frame(fx, PropsY, fw, 9, Ui.Accent);
-                _ui.Label((_blink / 15) % 2 == 0 ? "TYPE A CHAR" : "", fx + 3, PropsY + 1, Ui.Accent);
+                _ui.Label((_blink / 15) % 2 == 0 ? "TYPE" : "", fx + 3, PropsY + 1, Ui.Accent);
             }
             else
             {
-                _ui.Label(point != 0 ? Util.CodeName(point) : "SET CHAR", fx + 3, PropsY + 1, point != 0 ? Ui.Light : Ui.Accent);
+                _ui.Label(point != 0 ? Util.CodeName(point) : "CHAR", fx + 2, PropsY + 1, point != 0 ? Ui.Light : Ui.Accent);
             }
 
             if (over)
@@ -445,6 +445,8 @@ public sealed partial class App
                 }
             }
         }
+
+        KeyField(CanvasX + 79, 26);
 
         // The ink colour of the brush and the fill.
         int sx = CanvasX + 107;
@@ -857,6 +859,17 @@ public sealed partial class App
         if (over && _ui.Tip.Length == 0)
         {
             _ui.Tip = "TEXT PREVIEW WITH THIS FONT: CLICK AND TYPE. UNMAPPED CHARACTERS: RED UNDERLINE";
+        }
+
+        // The alternative layout is on: what is typed comes from the font's keyboard layout.
+        if (Input.IsAlternativeLayout())
+        {
+            _ui.Rect(PreviewX + PreviewW - 15, PreviewY + PreviewH - 20, 14, 9, Ui.Accent);
+            _ui.Label("ALT", PreviewX + PreviewW - 14, PreviewY + PreviewH - 19, Ui.Back);
+            if (_ui.Over(PreviewX + PreviewW - 15, PreviewY + PreviewH - 20, 14, 9))
+            {
+                _ui.Tip = "THE ALTERNATIVE KEYBOARD LAYOUT IS ON (LEFT ALT+SHIFT SWITCHES IT)";
+            }
         }
 
         int missing = DrawSample();

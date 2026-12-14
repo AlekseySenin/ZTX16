@@ -139,6 +139,10 @@ public sealed partial class App : ICartridge
         {
             NameKeys(typed);
         }
+        else if (_window == WindowKeys)
+        {
+            KeysWindowKeys();
+        }
         else if (_window == WindowNone)
         {
             if (_assigning)
@@ -356,7 +360,7 @@ public sealed partial class App : ICartridge
         if (_typing) return "TYPE TO TRY THE FONT. ENTER: NEW LINE. ESC OR A CLICK ELSEWHERE: DONE";
         if (_assigning) return "TYPE THE CHARACTER THIS SLOT DRAWS. DELETE: UNMAP. ESC: CANCEL";
         if (_choosing) return "TYPE A GLYPH NUMBER AND ENTER, OR CLICK A GLYPH ON THE TILEMAP. ESC: CANCEL";
-        return "B E F I S: TOOLS  H V: FLIP  CTRL+C V: COPY PASTE  CTRL+Z Y: UNDO REDO  UP DOWN: GLYPH";
+        return "B E F I S: TOOLS  H V: FLIP  CTRL+C V  CTRL+Z Y  UP DOWN: GLYPH  L.ALT+SHIFT: LAYOUT";
     }
 
     private void Status(string text)
@@ -383,6 +387,8 @@ public sealed partial class App : ICartridge
         {
             _uni[i] = 0;
         }
+
+        ClearLayout();
 
         for (int i = 0; i < _pixels.Length; i++)
         {
@@ -481,7 +487,7 @@ public sealed partial class App : ICartridge
     private void PushUndo()
     {
         _undoPixels.Add(CopyBytes(_pixels));
-        _undoData.Add(FontData());
+        _undoData.Add(Snapshot());
         if (_undoPixels.Count > MaxUndo)
         {
             _undoPixels.RemoveAt(0);
@@ -503,7 +509,7 @@ public sealed partial class App : ICartridge
         }
 
         toPixels.Add(CopyBytes(_pixels));
-        toData.Add(FontData());
+        toData.Add(Snapshot());
         int last = fromPixels.Count - 1;
         byte[] pixels = fromPixels[last];
         for (int i = 0; i < _pixels.Length; i++)
@@ -511,7 +517,7 @@ public sealed partial class App : ICartridge
             _pixels[i] = pixels[i];
         }
 
-        UseFontData(fromData[last]);
+        UseSnapshot(fromData[last]);
         fromPixels.RemoveAt(last);
         fromData.RemoveAt(last);
         RebuildMono();

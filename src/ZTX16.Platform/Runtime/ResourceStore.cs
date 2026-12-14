@@ -78,6 +78,22 @@ public sealed class ResourceStore
         return sprite;
     }
 
+    /// <summary>
+    /// The cartridge's alternative keyboard layout: the one named <c>default</c>, otherwise the first by name; null
+    /// when the cartridge has none.
+    /// </summary>
+    public LayoutDefinition? DefaultLayout()
+    {
+        IReadOnlyList<string> names = Names(ResourceType.Layout);
+        if (names.Count == 0)
+        {
+            return null;
+        }
+
+        string name = names.Contains("default") ? "default" : names[0];
+        return LayoutFormat.Decode(_data[(ResourceType.Layout, name)], name);
+    }
+
     /// <summary>A Tile Region resource definition.</summary>
     /// <exception cref="ArgumentException">The region does not exist.</exception>
     public RegionDefinition Region(string name)

@@ -58,7 +58,8 @@ system.
 - Physical key positions are never inferred from glyph slots.
 
 A keyboard layout may produce a Cyrillic letter; the font then looks that letter up in its own mapping. Keyboard layout
-behaviour does not belong in the Font or the Font Editor.
+behaviour does not belong in the Font: it is a separate Layout resource of the Input System (`07_Input.md`). The Font
+Editor only offers a menu that writes the layout file named after the font.
 
 ### 2.5 Missing glyphs
 
@@ -150,7 +151,7 @@ Layout (the user's mockup, adapted to 384×256):
 |---|---|
 | Top bar | NEW, OPEN, SAVE, SAVE AS, IMPORT, EXPORT; the font name (`*` when unsaved); the glyph size (shown only); the line height |
 | Glyph canvas (upper left) | The selected slot's glyph, zoomed to fit, with a pixel grid (tile edges brighter) and the advance as a green line |
-| Properties row | Advance (− / + or the wheel); the slot's character: ASCII slots show it, custom slots show `U+XXXX` (click, then type the character; right click unmaps); the ink colour |
+| Properties row | Advance (− / + or the wheel); the slot's character: ASCII slots show it, custom slots show `U+XXXX` (click, then type the character; right click unmaps); KEY: the key that types the character with the alternative layout; the ink colour |
 | Tool strip | Picture buttons: brush, eraser, fill, pipette, select; flip left-right, flip up-down; copy; paste |
 | CHOOSE GLYPH bar | Above the list: the button, and the selected slot's glyph number (`G33`; `+2` when two more slots share it) |
 | Glyph list (lower left) | Tab, ASCII 32..126, then slots 128..255: glyph picture, slot number, name (the character, `U+XXXX` or UNMAPPED), glyph number or NO GLYPH |
@@ -188,6 +189,12 @@ How it works:
 - Editing a glyph that several slots share changes it for all of them (the canvas says so).
 - A custom slot's character: click the field and type it. If another slot already had that character, it moves here
   (the status line says from where). ASCII characters cannot be mapped to custom slots.
+- **KEY** (the alternative keyboard layout): the field shows the key that types the slot's character (`U`, `S+U` with
+  Shift, `A+U` with Right Alt, `AS+U` with both) or KEY. A click opens a keyboard window: tabs PLAIN, SHIFT, R.ALT,
+  R.ALT+SHIFT and the keys with the characters they type on that level (drawn in the font). Click a key (or press it;
+  holding Shift / Right Alt picks the level) to put the character there; a right click clears a key; a character is on
+  one key only. SAVE writes the layout as `layouts/<font>.layout` (none when empty), and the editor uses it at once:
+  Left Alt + Shift switches it on (the preview shows ALT). Undo covers the layout too.
 - Keys: B E F I S tools, H / V flip, Delete clears, Ctrl+C / Ctrl+V, Ctrl+Z / Ctrl+Y undo and redo (30 steps, glyph
   pixels and font settings), Ctrl+S save, Ctrl+N new, Ctrl+O open, Up / Down / PgUp / PgDn / Home / End move through the
   list, Esc clears the selection, then leaves.
@@ -213,7 +220,7 @@ These are design questions for a later pass, not implementation tasks:
 
 ## 9. Non-goals
 
-- Keyboard layouts and physical key positions.
+- Keyboard layouts inside the font (a layout is a separate Input resource, see 2.4).
 - A universal extended character table for slots `128–255`.
 - Storing ordinary text as slot numbers.
 - Text shaping or a typography engine.

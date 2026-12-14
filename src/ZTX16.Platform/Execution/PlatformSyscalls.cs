@@ -89,6 +89,7 @@ internal static class PlatformSyscalls
         Bind("input.key_released", a => FromBool(input.Keyboard[(Key)ToI32(a[0])].Released));
         Bind("input.key_typed", a => FromBool(input.Keyboard.WasTyped((Key)ToI32(a[0]))));
         BindWithContext("input.text", (c, _) => c.NewString(input.Keyboard.Text));
+        Bind("input.alternative_layout", _ => FromBool(input.Layout.Active));
 
         // Mouse
         Bind("input.mouse_x", _ => input.Mouse.X);

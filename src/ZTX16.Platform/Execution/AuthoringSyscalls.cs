@@ -13,7 +13,7 @@ namespace ZTX16.Platform.Execution;
 internal static class AuthoringSyscalls
 {
     /// <summary>Name prefixes of the authoring syscalls.</summary>
-    public static readonly string[] Prefixes = ["workspace.", "projects.", "apps.", "code.", "images.", "assets.", "sounds.", "fonts."];
+    public static readonly string[] Prefixes = ["workspace.", "projects.", "apps.", "code.", "images.", "assets.", "sounds.", "fonts.", "layouts."];
 
     /// <summary>True if <paramref name="name"/> is an authoring syscall.</summary>
     public static bool IsAuthoring(string name) => Prefixes.Any(name.StartsWith);
@@ -351,6 +351,35 @@ internal static class AuthoringSyscalls
         bind("fonts.error", (c, _) => c.NewString(context!.FontError));
         bind("fonts.save", (c, a) => c.NewString(FontCodec.Save(Ws(), Text(c, a[0]), Text(c, a[1]), c.ReadInt32Array(a[2]) ?? [])));
         bind("fonts.system_glyphs", (c, _) => c.NewInt32Array(FontCodec.SystemGlyphs()));
+
+        // Layouts: alternative keyboard layouts; the editors' own typing can use one.
+        bind("layouts.load", (c, a) =>
+        {
+            int[]? data = LayoutCodec.Load(Ws(), Text(c, a[0]), out string error);
+            context!.FontError = error;
+            return data is null ? 0 : c.NewInt32Array(data);
+        });
+        bind("layouts.error", (c, _) => c.NewString(context!.FontError));
+        bind("layouts.save", (c, a) => c.NewString(LayoutCodec.Save(Ws(), Text(c, a[0]), c.ReadInt32Array(a[1]) ?? [])));
+        bind("layouts.use", (c, a) =>
+        {
+            string path = Text(c, a[0]);
+            if (path.Length == 0)
+            {
+                Env().Layout.Use(null);
+                return c.NewString("");
+            }
+
+            ZTX16.Cartridge.LayoutDefinition? layout = LayoutCodec.Parse(Ws(), path, out string error);
+            if (layout is not null)
+            {
+                bool on = Env().Layout.On;
+                Env().Layout.Use(layout);
+                Env().Layout.On = on;
+            }
+
+            return c.NewString(error);
+        });
 
         // Sounds: audio resources of the sound editor, live audio from unsaved data, import and export.
         bind("sounds.load", (c, a) =>
