@@ -11,6 +11,7 @@ public sealed partial class App
 
     private int _tool = ToolBrush;
     private int _ink = Ui.Light;
+    private int _paper = Ui.Back;    // the background the font is shown on
     private int _lastX, _lastY;
     private int _selX, _selY, _selW, _selH;         // selection in glyph pixels (width 0: none)
     private int _anchorX, _anchorY;
@@ -45,7 +46,8 @@ public sealed partial class App
         int pw = GlyphW(), ph = GlyphH(), z = Zoom();
         int cx = CanvasX + ((CanvasW - (pw * z)) / 2), cy = CanvasY + ((CanvasH - (ph * z)) / 2);
         int x0 = (tile % 64) * 4, y0 = (tile / 64) * 4;
-        Graphics.DrawPixels(Ui.Layer, cx, cy, _pixels, 256, x0, y0, pw, ph, z, false);
+        _ui.Rect(cx, cy, pw * z, ph * z, _paper);
+        Graphics.DrawPixels(Ui.Layer, cx, cy, _mono, 256, x0, y0, pw, ph, z, true);
         if (z >= 4)
         {
             for (int i = 1; i < pw; i++)
@@ -119,6 +121,7 @@ public sealed partial class App
                 if (v != 0)
                 {
                     _ink = v;
+                    RebuildMono();
                 }
 
                 _tool = ToolBrush;
@@ -207,7 +210,7 @@ public sealed partial class App
 
         int i = Index(gx, gy);
         _pixels[i] = (byte)value;
-        _mono[i] = value != 0 ? (byte)Ui.Light : (byte)0;
+        _mono[i] = value != 0 ? (byte)_ink : (byte)0;
         _dirty = true;
     }
 
@@ -446,17 +449,33 @@ public sealed partial class App
             }
         }
 
-        KeyField(CanvasX + 79, 26);
+        KeyField(CanvasX + 79, 22);
 
-        // The ink colour of the brush and the fill.
-        int sx = CanvasX + 107;
-        _ui.Rect(sx, PropsY, 9, 9, _ink);
-        _ui.Frame(sx, PropsY, 9, 9, Ui.Light);
-        if (_ui.Over(sx, PropsY, 9, 9))
+        // The ink (the colour every glyph on the screen is shown in, and the brush's) and the paper behind them.
+        int sx = CanvasX + 103;
+        _ui.Rect(sx, PropsY, 7, 9, _ink);
+        _ui.Frame(sx, PropsY, 7, 9, Ui.Light);
+        if (_ui.Over(sx, PropsY, 7, 9))
         {
-            _ui.Tip = "INK: CLICK NEXT, RIGHT CLICK PREVIOUS. TEXT IS DRAWN IN ONE COLOUR ANYWAY";
-            if (_ui.LeftHit) _ink = _ink >= 31 ? 1 : _ink + 1;
-            if (_ui.RightHit) _ink = _ink <= 1 ? 31 : _ink - 1;
+            _ui.Tip = "INK: THE COLOUR OF THE FONT ON THE SCREEN. CLICK NEXT, RIGHT CLICK PREVIOUS";
+            int ink = _ink;
+            if (_ui.LeftHit) ink = ink >= 31 ? 1 : ink + 1;
+            if (_ui.RightHit) ink = ink <= 1 ? 31 : ink - 1;
+            if (ink != _ink)
+            {
+                _ink = ink;
+                RebuildMono();
+            }
+        }
+
+        int bx = sx + 8;
+        _ui.Rect(bx, PropsY, 7, 9, _paper);
+        _ui.Frame(bx, PropsY, 7, 9, Ui.Mid);
+        if (_ui.Over(bx, PropsY, 7, 9))
+        {
+            _ui.Tip = "PAPER: THE BACKGROUND OF THE FONT ON THE SCREEN. CLICK NEXT, RIGHT CLICK PREVIOUS";
+            if (_ui.LeftHit) _paper = _paper >= 31 ? 0 : _paper + 1;
+            if (_ui.RightHit) _paper = _paper <= 0 ? 31 : _paper - 1;
         }
     }
 
@@ -692,7 +711,8 @@ public sealed partial class App
             int tile = _tiles[slot];
             if (tile >= 0)
             {
-                Graphics.DrawPixels(Ui.Layer, ListX + 2, y + 1, _pixels, 256, (tile % 64) * 4, (tile / 64) * 4, pw, ph, 1, true);
+                _ui.Rect(ListX + 2, y + 1, pw, ph, _paper);
+                Graphics.DrawPixels(Ui.Layer, ListX + 2, y + 1, _mono, 256, (tile % 64) * 4, (tile / 64) * 4, pw, ph, 1, true);
             }
 
             int ty = y + ((rowH - 7) / 2);
@@ -738,7 +758,8 @@ public sealed partial class App
 
         _mapScroll = _ui.VScroll(MapScrollId, MapX + MapW + 1, MapY, MapH, _mapScroll, MapH, 256);
         int bottom = MapBottom();
-        Graphics.DrawPixels(Ui.Layer, MapX, MapY, _pixels, 256, 0, bottom, MapW, MapH, 1, false);
+        _ui.Rect(MapX, MapY, MapW, MapH, _paper);
+        Graphics.DrawPixels(Ui.Layer, MapX, MapY, _mono, 256, 0, bottom, MapW, MapH, 1, true);
 
         // The selected glyph's place.
         int tile = _tiles[_slot];
@@ -840,7 +861,7 @@ public sealed partial class App
     private void PreviewPanel()
     {
         bool over = _ui.Over(PreviewX, PreviewY, PreviewW, PreviewH);
-        _ui.Rect(PreviewX, PreviewY, PreviewW, PreviewH, Ui.Back);
+        _ui.Rect(PreviewX, PreviewY, PreviewW, PreviewH, _paper);
         _ui.Frame(PreviewX, PreviewY, PreviewW, PreviewH, _typing ? Ui.Accent : over ? Ui.Mid : Ui.Dark);
         if (_ui.Button(PreviewX + PreviewW - 15, PreviewY + PreviewH - 10, 14, _previewScale == 1 ? "X1" : "X2", false, "PREVIEW SIZE"))
         {

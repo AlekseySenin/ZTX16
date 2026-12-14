@@ -120,6 +120,14 @@ public sealed class AppEnvironment
 
     /// <summary>The alternative keyboard layout the system apps share.</summary>
     internal Input.KeyboardLayout Layout => _layout;
+
+    /// <summary>The app whose palette every system app uses (the Graphics editor's palette is the one being edited).</summary>
+    public const string PaletteApp = "graphics";
+
+    private Graphics.Palette? _palette;
+
+    /// <summary>The palette the system apps share: the Graphics editor's, once it has run (null before).</summary>
+    public Graphics.Palette? SharedPalette => _palette;
     private AppSession? _user;
     private AppSession? _next;
 
@@ -299,6 +307,8 @@ public sealed class AppEnvironment
             _next = null;
         }
 
+        SharePalette();
+
         return Active is not null;
     }
 
@@ -347,6 +357,21 @@ public sealed class AppEnvironment
         }
 
         Active = null;
+    }
+
+    // The Graphics editor's palette goes to the other system apps (a user cartridge keeps its own).
+    private void SharePalette()
+    {
+        if (_system.TryGetValue(PaletteApp, out AppSession? graphics))
+        {
+            _palette ??= new Graphics.Palette();
+            _palette.CopyFrom(graphics.Session.Graphics.Palette);
+        }
+
+        if (_palette is not null && Active is { IsSystem: true } active && active != graphics)
+        {
+            active.Session.Graphics.SetPalette(_palette);
+        }
     }
 
     private AppSession? Shell => _system.GetValueOrDefault(ShellApp);

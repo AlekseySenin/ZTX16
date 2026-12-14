@@ -167,3 +167,28 @@ public class FontEditorLayoutTests
         Assert.Equal(new LayoutKey((int)Key.U, 0, 0, 'ґ', 0), Assert.Single(layout.Keys));
     }
 }
+
+public class SharedPaletteTests
+{
+    [Fact]
+    public void TheSystemAppsUseTheGraphicsEditorsPalette()
+    {
+        using EnvironmentDriver env = new();
+        Assert.True(env.Environment.SwitchTo("font"));
+        env.Environment.AfterTick();
+        env.Tick(2);
+        Assert.Null(env.Environment.SharedPalette);
+
+        Assert.True(env.Environment.SwitchTo("graphics"));
+        env.Environment.AfterTick();
+        env.Tick(2);
+        env.Active.Session.Graphics.Palette.SetColor(5, new Platform.Graphics.Color(7, 0, 7));
+        env.Tick();
+
+        Assert.True(env.Environment.SwitchTo("font"));
+        env.Environment.AfterTick();
+        env.Tick();
+        Assert.Equal("font", env.Active.Name);
+        Assert.Equal(new Platform.Graphics.Color(7, 0, 7), env.Active.Session.Graphics.Palette.GetColor(5));
+    }
+}

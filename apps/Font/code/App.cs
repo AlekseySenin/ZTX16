@@ -438,7 +438,7 @@ public sealed partial class App : ICartridge
     {
         for (int i = 0; i < _pixels.Length; i++)
         {
-            _mono[i] = _pixels[i] != 0 ? (byte)Ui.Light : (byte)0;
+            _mono[i] = _pixels[i] != 0 ? (byte)_ink : (byte)0;
         }
     }
 

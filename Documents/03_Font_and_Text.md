@@ -151,7 +151,7 @@ Layout (the user's mockup, adapted to 384×256):
 |---|---|
 | Top bar | NEW, OPEN, SAVE, SAVE AS, IMPORT, EXPORT; the font name (`*` when unsaved); the glyph size (shown only); the line height |
 | Glyph canvas (upper left) | The selected slot's glyph, zoomed to fit, with a pixel grid (tile edges brighter) and the advance as a green line |
-| Properties row | Advance (− / + or the wheel); the slot's character: ASCII slots show it, custom slots show `U+XXXX` (click, then type the character; right click unmaps); KEY: the key that types the character with the alternative layout; the ink colour |
+| Properties row | Advance (− / + or the wheel); the slot's character: ASCII slots show it, custom slots show `U+XXXX` (click, then type the character; right click unmaps); KEY: the key that types the character with the alternative layout; INK and PAPER: the colours every glyph on the screen (canvas, list, tilemap, preview) is shown in, the ink also the brush's |
 | Tool strip | Picture buttons: brush, eraser, fill, pipette, select; flip left-right, flip up-down; copy; paste |
 | CHOOSE GLYPH bar | Above the list: the button, and the selected slot's glyph number (`G33`; `+2` when two more slots share it) |
 | Glyph list (lower left) | Tab, ASCII 32..126, then slots 128..255: glyph picture, slot number, name (the character, `U+XXXX` or UNMAPPED), glyph number or NO GLYPH |

@@ -33,6 +33,8 @@ Alternative keyboard layout, 2026-12-14:
 - Sample `samples/UkrainianText`: an 8x8 Ukrainian font (Cyrillic in slots 128..194, № too) and a ЙЦУКЕН layout
   (Right Alt+U = ґ). The same font and layout were copied into the user's workspace project `test`, and its old
   `testfont` was deleted.
+- All system apps use the Graphics editor's palette (`AppEnvironment.SharePalette` after every tick). The Font editor
+  shows every glyph in its INK colour on its PAPER colour (two swatches in the properties row).
 
 Graphics editor (F4):
 - tilemap and work area with a swap button (Tab); tile copy/paste;

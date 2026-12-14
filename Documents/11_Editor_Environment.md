@@ -157,6 +157,10 @@ Required conceptual workflows include:
 
 Editors should make these transitions natural without requiring repeated manual reopening.
 
+All system apps show the same palette: the one loaded or edited in the Graphics editor (F4). Once the Graphics
+editor has run, the environment copies its palette to whichever system app is active (`AppEnvironment.SharedPalette`);
+before that, each app uses its own default palette. A user cartridge always keeps its own palette.
+
 ## 9. Custom editors
 
 Third-party developers may replace standard editors through project workflow/configuration.
