@@ -6,7 +6,7 @@ namespace ZTX16Graphics;
 /// <summary>
 /// Animation timeline editing: a selected range of frames (SEL and a drag, Shift+drag or a right drag on the timeline), stretched or
 /// compressed by dragging its last frame (the keyframes inside scale from the range's first frame, the ones after it
-/// shift), and the playback speed, 1..1000 % (slider, or the wheel over it for single steps).
+/// shift), keyframes dragged one by one, and the playback speed, 1..1000 % (slider, or the wheel over it for single steps).
 /// </summary>
 public sealed partial class Editor
 {
@@ -28,9 +28,12 @@ public sealed partial class Editor
 
     private bool _selTool;                  // SEL: a left drag on the timeline selects a range
 
+    // A keyframe dragged along the timeline (its index; -1 none). It stays between its neighbours; the first stays at 0.
+    private int _keyDrag = -1;
+
     private int TimelineFrameAt(int mx) => _timelineScroll + FloorDiv(mx - TimelineX, CellWidth);
 
-    private bool TimelineDragging() => _stretching || _rangeSelecting || _scrubbing;
+    private bool TimelineDragging() => _stretching || _rangeSelecting || _scrubbing || _keyDrag >= 0;
 
     // A press or the wheel on the timeline.
     private void TimelinePress(int mx, bool leftPressed, int wheel)
@@ -50,10 +53,21 @@ public sealed partial class Editor
             _rangeStart = Max(0, f);
             _rangeEnd = _rangeStart;
         }
+        else if (leftPressed && KeyAt(f) > 0)
+        {
+            _hasRange = false;
+            _keyDrag = KeyAt(f);
+            _frame = f;
+            _playing = false;
+        }
         else if (leftPressed)
         {
             _hasRange = false;
             _scrubbing = true;
+            if (KeyAt(f) == 0)
+            {
+                Status("The first keyframe stays at frame 0");
+            }
         }
 
         if (TimelineDragging())
@@ -79,6 +93,10 @@ public sealed partial class Editor
         {
             Stretch(Max(_rangeStart, f - _stretchGrab));
         }
+        else if (_keyDrag >= 0)
+        {
+            MoveKey(f);
+        }
         else
         {
             _frame = f;
@@ -93,6 +111,7 @@ public sealed partial class Editor
         _rangeSelecting = false;
         _stretching = false;
         _scrubbing = false;
+        _keyDrag = -1;
     }
 
     private void FinishRangeSelect()
@@ -113,6 +132,29 @@ public sealed partial class Editor
 
         _stretching = false;
         _scrubbing = false;
+        _keyDrag = -1;
+    }
+
+    // Moves the dragged keyframe to frame f, kept after the previous keyframe and before the next one.
+    private void MoveKey(int f)
+    {
+        int k = _keyDrag;
+        if (k <= 0 || k >= _keyPos.Count)
+        {
+            return;
+        }
+
+        int low = _keyPos[k - 1] + 1;
+        int to = k < _keyPos.Count - 1 ? Min(Max(f, low), _keyPos[k + 1] - 1) : Max(f, low);
+        if (to != _keyPos[k])
+        {
+            _keyPos[k] = to;
+            _assetModified = true;
+        }
+
+        _frame = to;
+        int key = k;
+        Status("Keyframe " + key.ToString() + " at frame " + to.ToString());
     }
 
     private int AnimEnd() => LastKey() + _animTail;    // exclusive

@@ -647,6 +647,33 @@ public class GraphicsEditorTests
     }
 
     [Fact]
+    public void AKeyframeIsDraggedAlongTheTimeline()
+    {
+        using EnvironmentDriver env = Start();
+        NewMenu(env, 3);
+        DragTiles(env, 1, 0, 0, 0);
+        TypeName(env, "walk");
+        env.Press(Key.Enter);
+        for (int i = 0; i < 5; i++)
+        {
+            env.Click(66, 36);                              // next frame → 5
+        }
+
+        env.Click(10, 25);                                  // SWAP
+        env.Click(Sprite(0, 0).X, Sprite(0, 0).Y);
+        env.Click(Tile(7, 0).X, Tile(7, 0).Y);              // keyframe at 5
+        env.Drag(FrameX(5), 52, FrameX(2), 52);             // moved to 2
+        Save(env);
+        AnimationDefinition walk = AnimationFormat.ParseJson(env.Workspace.ReadText("/Art/animations/walk.anim")!, "walk");
+        Assert.Equal(new[] { 2, 1 }, walk.Frames.Select(f => f.Duration));
+
+        env.Drag(FrameX(2), 52, FrameX(0), 52);             // not onto the first keyframe: it stops at 1
+        Save(env);
+        walk = AnimationFormat.ParseJson(env.Workspace.ReadText("/Art/animations/walk.anim")!, "walk");
+        Assert.Equal(new[] { 1, 1 }, walk.Frames.Select(f => f.Duration));
+    }
+
+    [Fact]
     public void SelButtonSelectsFramesAndTheStretchContinuesOutsideThePanel()
     {
         using EnvironmentDriver env = Start();

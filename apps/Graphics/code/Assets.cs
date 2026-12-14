@@ -1542,7 +1542,7 @@ public sealed partial class Editor
             if (In(mx, my, TimelineX, TimelineY, TimelineCells * CellWidth, TimelineHeight))
             {
                 int frame = _timelineScroll + ((mx - TimelineX) / CellWidth);
-                return "FRAME " + frame.ToString() + (KeyAt(frame) >= 0 ? " (KEY)" : "") + "";
+                return "FRAME " + frame.ToString() + (KeyAt(frame) > 0 ? " (KEY: DRAG TO MOVE IT)" : KeyAt(frame) == 0 ? " (KEY)" : "");
             }
 
             if (InSpeedRow(mx, my)) return "PLAYBACK SPEED 1..1000% (WHEEL: 1, SHIFT: 10)";

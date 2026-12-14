@@ -759,7 +759,7 @@ structs, which the VM does not support; C# 12 uses arrays.
   - MAP: pixel editing only. RGN: SELECT (rectangle tool), SAVE; the region is the main screen's area.
   - SPR: SELECT (re-picks the sprite's tiles from a rectangle), SWAP (click a sprite tile in the main screen, then a
     tilemap tile), SAVE. The main screen shows the composed sprite (painting happens in MAP or RGN).
-  - ANIM: timeline (one cell per tick, scroll with the wheel or the bar under it, click/drag to scrub; keyframes,
+  - ANIM: timeline (one cell per tick, scroll with the wheel or the bar under it, click/drag to scrub, drag a keyframe (not the first) to move it between its neighbours; keyframes,
     frame 0, the played range), transport: previous frame (also below 0, no keyframe), stop/reset, play/pause
     (first to last keyframe, one tick per frame), to the end, next frame, LP loop; then SWAP, DEL (delete the
     keyframe), SAVE. SWAP on a frame without a keyframe creates one with the current tile state; a keyframe made at
