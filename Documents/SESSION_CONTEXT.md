@@ -6,10 +6,19 @@ Last updated: 2026-12-14. Branch: `editors`. Main branch: `main`.
 
 A fantasy computer: a 384×256 screen (by default), 8 audio channels, a typed-stack VM that runs cartridges compiled from C# with
 Roslyn. .NET 10, SDL3 (only in `src/ZTX16.Host`). The environment has system apps, each one a cartridge in `apps/`:
-Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F5), Font editor (F6). Design documents are in
+Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F5), Font editor (F6), Level editor (F7). Design documents are in
 `Documents/` (00…19); `Documents/IMPLEMENTATION_NOTES.md` says how things are actually built.
 
 ## Done in the latest sessions
+
+Level editor (F7, `apps/Level/code`), 2026-12-14, from the user's mockup: layers tab, objects tab (tile regions,
+tilemap areas, sprites), actor cards with TRANSFORM / COLLIDER pages, view with zoom, grid, scroll bars, undo.
+Description: `Documents/11_Editor_Environment.md`, section 6. Platform: `LevelCodec`, syscalls `levels.*` (SDK
+`LevelFiles`), `graphics.draw_pixels_transformed`. Not done from the mockup: IMPORT / EXPORT buttons.
+Sample `samples/LevelDemo`: the user's old character CoolDude (from `temp assets/PixelArt`, idle and walk frames) as
+the player; GrimmReaper, ZombeyDude, ZombieGirl, SpaceZombie, FatRobot as enemies (single frames: the PSDs are read
+only as their merged image); ground, walls and backgrounds drawn for it (`tilemaps/world.png`). Two levels with
+5 layers each: 2 backgrounds, ground, player, enemies.
 
 Font system and Font editor (F6, `apps/Font/code`), 2026-12-14, from the user's spec and mockup:
 - 256 glyph slots: 0..127 fixed ASCII, 128..255 custom; each font maps its custom slots to Unicode characters

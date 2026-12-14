@@ -464,6 +464,10 @@ public sealed class AuthoringContext
 
     internal string FontError { get; set; } = string.Empty;
 
+    internal string LevelStrings { get; set; } = string.Empty;
+
+    internal string LevelError { get; set; } = string.Empty;
+
     internal int ImportWidth { get; set; }
 
     internal int ImportHeight { get; set; }

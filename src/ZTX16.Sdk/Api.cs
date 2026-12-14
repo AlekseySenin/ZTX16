@@ -87,6 +87,15 @@ public static class Graphics
     public static void DrawPixels(int layer, int x, int y, byte[] pixels, int stride, int sourceX, int sourceY, int width, int height,
         int scale, bool skipZero) => throw new NotInVmException();
 
+    /// <summary>
+    /// Draws a rectangle of a ColorIndex array (as <see cref="DrawPixels"/>) with a transform, like
+    /// <see cref="DrawTilesTransformed"/>: <paramref name="flags"/> 1 = FlipX, 2 = FlipY; scale; rotation in degrees
+    /// counter-clockwise; normalized pivot that lands on (x, y). Index 0 is transparent.
+    /// </summary>
+    [Syscall("graphics.draw_pixels_transformed")]
+    public static void DrawPixelsTransformed(int layer, int x, int y, byte[] pixels, int stride, int sourceX, int sourceY, int width, int height,
+        int flags, float scaleX, float scaleY, float rotation, float pivotX, float pivotY) => throw new NotInVmException();
+
     /// <summary>Recreates a layer with a size in screens (ScreenWidth × ScreenHeight each); the new buffer is cleared.</summary>
     [Syscall("graphics.resize_layer")]
     public static void ResizeLayer(int layer, int widthInScreens, int heightInScreens) => throw new NotInVmException();

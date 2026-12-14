@@ -734,7 +734,7 @@ internal sealed unsafe class SdlHost : IDisposable
                 return true;
 
             // Function keys switch between the environment's apps (also out of a running cartridge):
-            // F1 help, F2 Console, F3 code editor, F4 graphics editor, F5 sound editor, F6 font editor.
+            // F1 help, F2 Console, F3 code editor, F4 graphics editor, F5 sound editor, F6 font editor, F7 level editor.
             // Ctrl+F1 shows or hides the ticks-per-second counter.
             case SDL_Scancode.SDL_SCANCODE_F1 when (SDL_GetModState() & SDL_Keymod.SDL_KMOD_CTRL) != 0:
                 _showTps = !_showTps;
@@ -752,6 +752,8 @@ internal sealed unsafe class SdlHost : IDisposable
                 return SwitchApp("sound", "sound editor");
             case SDL_Scancode.SDL_SCANCODE_F6 when _environment is not null:
                 return SwitchApp("font", "font editor");
+            case SDL_Scancode.SDL_SCANCODE_F7 when _environment is not null:
+                return SwitchApp("level", "level editor");
 
             case SDL_Scancode.SDL_SCANCODE_F10 when !_fullscreen:
                 _scale = _scale >= 4 ? 1 : _scale + 1;

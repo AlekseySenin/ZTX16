@@ -264,6 +264,32 @@ public static class Assets
 }
 
 /// <summary>
+/// Levels for the level editor as one flat integer array and a list of strings (one per line). The array: layer count,
+/// then per layer name, tilemap (string indices, -1 for none), width, height (screens), actor count, then per actor 20
+/// values: ID, x, y, flags (1 FlipX, 2 FlipY), scale X, scale Y, rotation, pivot X, pivot Y (thousandths), visual
+/// (0 none, 1 tile, 2 region, 3 sprite), four visual values (tile; region x, y, w, h in tiles; sprite string index),
+/// collider flag and collider x, y, width, height.
+/// </summary>
+public static class LevelFiles
+{
+    /// <summary>Loads a <c>.level</c> file, or null (see <see cref="Error"/>); the strings come from <see cref="Strings"/>.</summary>
+    [Syscall("levels.load")]
+    public static int[]? Load(string path) => throw new NotInVmException();
+
+    /// <summary>The strings of the last loaded level, one per line.</summary>
+    [Syscall("levels.strings")]
+    public static string Strings() => throw new NotInVmException();
+
+    /// <summary>The last load error.</summary>
+    [Syscall("levels.error")]
+    public static string Error() => throw new NotInVmException();
+
+    /// <summary>Writes a <c>.level</c> file (checked as the build checks it). Returns an error message or "".</summary>
+    [Syscall("levels.save")]
+    public static string Save(string path, int[] data, string strings) => throw new NotInVmException();
+}
+
+/// <summary>
 /// Alternative keyboard layouts for the editors as one flat integer array: per key its <see cref="Key"/> value and the
 /// code points of its four levels (plain, Shift, Right Alt, Right Alt + Shift; 0 for none).
 /// </summary>

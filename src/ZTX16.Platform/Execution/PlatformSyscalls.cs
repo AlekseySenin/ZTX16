@@ -65,6 +65,18 @@ internal static class PlatformSyscalls
             Layer(a[0]).DrawPixels(pixels, ToI32(a[4]), ToI32(a[5]), ToI32(a[6]), ToI32(a[7]), ToI32(a[8]), ToI32(a[1]), ToI32(a[2]), ToI32(a[9]), ToI32(a[10]) != 0);
             return 0;
         });
+        BindWithContext("graphics.draw_pixels_transformed", (c, a) =>
+        {
+            byte[] pixels = c.ReadByteArray(a[3]) ?? throw new ArgumentNullException(nameof(a), "Pixel array is null.");
+            int stride = ToI32(a[4]), sx = ToI32(a[5]), sy = ToI32(a[6]), w = ToI32(a[7]), h = ToI32(a[8]);
+            if (stride < 1 || sx < 0 || sy < 0 || w < 1 || h < 1 || sx + w > stride || (long)(sy + h) * stride > pixels.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(a), $"Pixel rectangle ({sx}, {sy}, {w}×{h}) must lie inside the array.");
+            }
+
+            Rasterizer.Draw(Layer(a[0]), w, h, (u, v) => pixels[((sy + v) * stride) + sx + u], ToI32(a[1]), ToI32(a[2]), Transform(a, 9));
+            return 0;
+        });
         Bind("graphics.layer_width", a => Layer(a[0]).Width);
         Bind("graphics.layer_height", a => Layer(a[0]).Height);
         Bind("graphics.clear_layers", _ => { graphics.ClearLayers(); return 0; });

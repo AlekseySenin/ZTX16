@@ -13,7 +13,7 @@ namespace ZTX16.Platform.Execution;
 internal static class AuthoringSyscalls
 {
     /// <summary>Name prefixes of the authoring syscalls.</summary>
-    public static readonly string[] Prefixes = ["workspace.", "projects.", "apps.", "code.", "images.", "assets.", "sounds.", "fonts.", "layouts."];
+    public static readonly string[] Prefixes = ["workspace.", "projects.", "apps.", "code.", "images.", "assets.", "sounds.", "fonts.", "layouts.", "levels."];
 
     /// <summary>True if <paramref name="name"/> is an authoring syscall.</summary>
     public static bool IsAuthoring(string name) => Prefixes.Any(name.StartsWith);
@@ -353,6 +353,16 @@ internal static class AuthoringSyscalls
         bind("fonts.system_glyphs", (c, _) => c.NewInt32Array(FontCodec.SystemGlyphs()));
 
         // Layouts: alternative keyboard layouts; the editors' own typing can use one.
+        bind("levels.load", (c, a) =>
+        {
+            int[]? data = LevelCodec.Load(Ws(), Text(c, a[0]), out string strings, out string error);
+            context!.LevelStrings = strings;
+            context.LevelError = error;
+            return data is null ? 0 : c.NewInt32Array(data);
+        });
+        bind("levels.strings", (c, _) => c.NewString(context!.LevelStrings));
+        bind("levels.error", (c, _) => c.NewString(context!.LevelError));
+        bind("levels.save", (c, a) => c.NewString(LevelCodec.Save(Ws(), Text(c, a[0]), c.ReadInt32Array(a[1]) ?? [], Text(c, a[2]))));
         bind("layouts.load", (c, a) =>
         {
             int[]? data = LayoutCodec.Load(Ws(), Text(c, a[0]), out string error);

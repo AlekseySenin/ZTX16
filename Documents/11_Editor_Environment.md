@@ -126,6 +126,34 @@ Properties should conceptually expose:
 
 There are no semantic Actor types.
 
+Implemented as the system app `apps/Level` (F7). It edits `levels/<name>.level` files of the first project in the
+workspace (OPEN lists the levels of every project).
+
+Screen:
+
+- top bar: NEW, OPEN, SAVE, SAVE AS, the level name; the project and the current layer on the right;
+- left panel, tabs LAYERS and OBJECTS, then a divider that can be dragged, then the actors of the current layer;
+  - LAYERS: NEW + (a layer above the current one), one card per layer, top layer first: name (click to rename),
+    tilemap (locked while the layer has actors), SIZE in screens of 256 px (1..16), O/- shows or hides it in the view,
+    + / - move it, X deletes it;
+  - OBJECTS: what can be placed on the current layer: a TILEMAP AREA (PICK chooses a rectangle of tiles), the tile
+    regions of the layer's tilemap and all sprites of the project. Click one, then click the view (PLACE tool);
+  - actor cards: preview, SELECT, ID (click to rename), page TRANSFORM (POS, ROT, H/V flip, MID pivot, SCL) or page
+    COLLIDER (ACTIVE/NONE, FIT to the visual, POS, SIZE). Number cells change by dragging or by typing;
+- right: tool row (SELECT, PLACE, COLLIDER, zoom 50/100/200 %, SNAP grid, COLL shows colliders, ONLY shows only the
+  current layer, HOME), the view with scroll bars, a status line.
+
+Keys: Ctrl+S save, Ctrl+N new, Ctrl+O open, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Ctrl+Up / Down actor draw
+order, V / P / C tools, G grid, Delete, Home, arrows move the selected actor (Shift: by the grid), PgUp / PgDn
+current layer. Mouse: wheel scrolls, Ctrl+wheel zooms, right drag pans.
+
+Platform: `LevelCodec`, syscalls `levels.load`, `levels.strings`, `levels.error`, `levels.save` (SDK
+`ZTX16.Authoring.LevelFiles`); the editor draws actors with `graphics.draw_pixels_transformed`
+(`Graphics.DrawPixelsTransformed`: flips, scale, rotation and pivot like level actors).
+
+Sample: `samples/LevelDemo` — two scenes (`meadow`, `crypt`), each with two background layers, a ground layer with
+colliders, a player layer and an enemies layer; a small platformer runs over them (Tab switches the scene).
+
 ## 7. Editor session state
 
 Each editor is a persistent application session.

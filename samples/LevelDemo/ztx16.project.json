@@ -1,0 +1,15 @@
+{
+  "name": "Level Demo",
+  "gameId": "dev.ztx16.leveldemo",
+  "version": "1.0.0",
+  "language": { "name": "csharp" },
+  "directories": {
+    "code": "code",
+    "palettes": "palettes",
+    "tilemaps": "tilemaps",
+    "sprites": "sprites",
+    "regions": "regions",
+    "animations": "animations",
+    "levels": "levels"
+  }
+}

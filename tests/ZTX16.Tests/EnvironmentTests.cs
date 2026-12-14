@@ -91,6 +91,9 @@ internal sealed class EnvironmentDriver : IDisposable
     private static readonly Lazy<byte[]> FontCartridge = new(() =>
         CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Font"), ProjectFixtures.CoreDirectory)));
 
+    private static readonly Lazy<byte[]> LevelCartridge = new(() =>
+        CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Level"), ProjectFixtures.CoreDirectory)));
+
     private static readonly Lazy<byte[]> CodeCartridge = new(() =>
         CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Code"), ProjectFixtures.CoreDirectory)));
 
@@ -102,8 +105,8 @@ internal sealed class EnvironmentDriver : IDisposable
     public EnvironmentDriver()
     {
         Workspace = new Workspace(Path.Combine(_root.Path, "workspace"));
-        Environment = new AppEnvironment(Workspace, new Tools(), ["code", "console", "font", "graphics", "help", "sound"],
-            name => Load(name == "code" ? CodeCartridge.Value : name == "graphics" ? GraphicsCartridge.Value : name == "help" ? HelpCartridge.Value : name == "sound" ? SoundCartridge.Value : name == "font" ? FontCartridge.Value : ConsoleCartridge.Value),
+        Environment = new AppEnvironment(Workspace, new Tools(), ["code", "console", "font", "graphics", "help", "level", "sound"],
+            name => Load(name == "code" ? CodeCartridge.Value : name == "graphics" ? GraphicsCartridge.Value : name == "help" ? HelpCartridge.Value : name == "sound" ? SoundCartridge.Value : name == "font" ? FontCartridge.Value : name == "level" ? LevelCartridge.Value : ConsoleCartridge.Value),
             path => Load(File.ReadAllBytes(path)), 48000);
         Environment.Dialogs = Dialogs;
         Environment.Microphone = Microphone;
@@ -868,8 +871,8 @@ public class HelpAndFunctionKeyTests
         using var env = new EnvironmentDriver();
         env.Environment.SwitchTo("code");
         env.Environment.AfterTick();
-        Assert.False(env.Environment.SwitchTo("level"));  // no level editor yet
-        env.Environment.Notify("The level editor is not installed yet.");
+        Assert.False(env.Environment.SwitchTo("nothing"));  // not installed
+        env.Environment.Notify("The nothing app is not installed yet.");
         env.Environment.AfterTick();
         Assert.Equal("console", env.Active.Name);
     }

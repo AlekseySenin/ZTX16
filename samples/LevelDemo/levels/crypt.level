@@ -1,0 +1,86 @@
+{
+  "layers": [
+    {
+      "name": "night",
+      "tilemap": "world",
+      "width": 2,
+      "height": 1,
+      "actors": [
+        { "id": "night1", "x": 0, "y": 0, "region": [16, 22, 16, 16], "scale": [4, 4] },
+        { "id": "night2", "x": 256, "y": 0, "region": [16, 22, 16, 16], "scale": [4, 4] },
+        { "id": "moon", "x": 360, "y": 200, "region": [56, 46, 4, 4], "scale": [2, 2] }
+      ]
+    },
+    {
+      "name": "castle",
+      "tilemap": "world",
+      "width": 2,
+      "height": 1,
+      "actors": [
+        { "id": "wall1", "x": 0, "y": 32, "region": [32, 22, 16, 16], "scale": [2, 2] },
+        { "id": "wall2", "x": 128, "y": 32, "region": [32, 22, 16, 16], "scale": [2, 2] },
+        { "id": "wall3", "x": 256, "y": 32, "region": [32, 22, 16, 16], "scale": [2, 2] },
+        { "id": "wall4", "x": 384, "y": 32, "region": [32, 22, 16, 16], "scale": [2, 2] },
+        { "id": "pillar1", "x": 20, "y": 32, "region": [8, 38, 4, 12] },
+        { "id": "pillar2", "x": 130, "y": 32, "region": [8, 38, 4, 12] },
+        { "id": "pillar3", "x": 240, "y": 32, "region": [8, 38, 4, 12] },
+        { "id": "pillar4", "x": 350, "y": 32, "region": [8, 38, 4, 12] },
+        { "id": "pillar5", "x": 460, "y": 32, "region": [8, 38, 4, 12] },
+        { "id": "torch1", "x": 75, "y": 110, "region": [48, 50, 2, 4] },
+        { "id": "torch2", "x": 185, "y": 110, "region": [48, 50, 2, 4] },
+        { "id": "torch3", "x": 295, "y": 110, "region": [48, 50, 2, 4] },
+        { "id": "torch4", "x": 405, "y": 110, "region": [48, 50, 2, 4] }
+      ]
+    },
+    {
+      "name": "ground",
+      "tilemap": "world",
+      "width": 2,
+      "height": 1,
+      "actors": [
+        { "id": "floor1", "x": 0, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor2", "x": 32, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor3", "x": 64, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor4", "x": 96, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor5", "x": 128, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor6", "x": 160, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor7", "x": 192, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor8", "x": 224, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor9", "x": 256, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor10", "x": 288, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor11", "x": 320, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor12", "x": 352, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor13", "x": 384, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor14", "x": 416, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor15", "x": 448, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "floor16", "x": 480, "y": 0, "region": [0, 42, 8, 8], "collider": [0, 0, 32, 32] },
+        { "id": "step1", "x": 150, "y": 32, "region": [44, 50, 4, 4], "collider": [0, 0, 16, 16] },
+        { "id": "step2", "x": 166, "y": 32, "region": [44, 50, 4, 4], "collider": [0, 0, 16, 16] },
+        { "id": "step3", "x": 166, "y": 48, "region": [44, 50, 4, 4], "collider": [0, 0, 16, 16] },
+        { "id": "ledge1", "x": 240, "y": 90, "region": [32, 52, 8, 2], "collider": [0, 0, 32, 8] },
+        { "id": "ledge2", "x": 300, "y": 130, "region": [32, 52, 8, 2], "collider": [0, 0, 32, 8] },
+        { "id": "wall_left", "x": -16, "y": 32, "region": [44, 50, 4, 4], "collider": [0, 0, 16, 224] }
+      ]
+    },
+    {
+      "name": "player",
+      "tilemap": "world",
+      "width": 2,
+      "height": 1,
+      "actors": [
+        { "id": "hero", "x": 30, "y": 32, "sprite": "hero", "collider": [1, 0, 10, 18] }
+      ]
+    },
+    {
+      "name": "enemies",
+      "tilemap": "world",
+      "width": 2,
+      "height": 1,
+      "actors": [
+        { "id": "reaper1", "x": 260, "y": 98, "sprite": "reaper", "flipX": true, "collider": [1, 0, 10, 18] },
+        { "id": "space_zombie1", "x": 400, "y": 32, "sprite": "space_zombie", "flipX": true, "collider": [1, 0, 10, 18] },
+        { "id": "reaper2", "x": 470, "y": 32, "sprite": "reaper", "flipX": true, "collider": [1, 0, 10, 18] }
+      ]
+    }
+  ]
+}
