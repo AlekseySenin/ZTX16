@@ -123,6 +123,10 @@ public static class Apps
     [Syscall("apps.request")]
     public static string Request() => throw new NotInVmException();
 
+    /// <summary>How many times this app has become the active one; a change means the user came back to it.</summary>
+    [Syscall("apps.activations")]
+    public static int Activations() => throw new NotInVmException();
+
     /// <summary>The next message from the environment for this app ("" if none), e.g. why a cartridge stopped.</summary>
     [Syscall("apps.message")]
     public static string Message() => throw new NotInVmException();

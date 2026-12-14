@@ -42,6 +42,7 @@ public sealed record LevelCollider(int X, int Y, int Width, int Height);
 /// <param name="RegionHeight">Height in tiles for <see cref="LevelVisual.TileRegion"/>.</param>
 /// <param name="Sprite">Sprite resource name for <see cref="LevelVisual.Sprite"/>.</param>
 /// <param name="Collider">Collider relative to the position, or null.</param>
+/// <param name="Group">Game-defined group name (for example "enemies"), or null.</param>
 public sealed record LevelActor(
     string Id,
     int X,
@@ -60,7 +61,8 @@ public sealed record LevelActor(
     int RegionWidth = 0,
     int RegionHeight = 0,
     string? Sprite = null,
-    LevelCollider? Collider = null);
+    LevelCollider? Collider = null,
+    string? Group = null);
 
 /// <summary>A logical Level Visual Layer.</summary>
 /// <param name="Name">Name, unique in the level.</param>
@@ -92,20 +94,20 @@ public sealed record LevelStream(int[] Data, string[] Strings);
 /// [x, y, width, height] relative to the actor position; <c>scale</c> may also be a single number.
 /// </summary>
 /// <remarks>
-/// Stream layout: <c>[version = 1, layer count]</c>, then per layer <c>[name, tilemap (-1 = none), width,
+/// Stream layout: <c>[version = 2, layer count]</c>, then per layer <c>[name, tilemap (-1 = none), width,
 /// height, actor count]</c> followed by <see cref="ActorStride"/> values per actor: <c>id, x, y, flags (1 =
 /// FlipX, 2 = FlipY), scaleX, scaleY, rotation, pivotX, pivotY (float bits), visual, v0, v1, v2, v3 (tile ID,
-/// or region x/y/width/height, or sprite name), has collider, collider x, y, width, height</c>. Names are
+/// or region x/y/width/height, or sprite name), has collider, collider x, y, width, height, group (-1 = none)</c>. Version 1 streams have no group value. Names are
 /// indices into the string table. Cartridge side: u16 string count and the strings, then i32 value count and
 /// the values.
 /// </remarks>
 public static class LevelFormat
 {
     /// <summary>Stream format version.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     /// <summary>Values per actor in the stream.</summary>
-    public const int ActorStride = 19;
+    public const int ActorStride = 20;
 
     /// <summary>Maximum layer width or height in screens.</summary>
     public const int MaxLayerScreens = 16;
@@ -200,6 +202,7 @@ public static class LevelFormat
                     Bits(actor.ScaleX), Bits(actor.ScaleY), Bits(actor.Rotation), Bits(actor.PivotX), Bits(actor.PivotY),
                     (int)actor.Visual, .. visual,
                     c is null ? 0 : 1, c?.X ?? 0, c?.Y ?? 0, c?.Width ?? 0, c?.Height ?? 0,
+                    actor.Group is null ? -1 : String(actor.Group),
                 ]);
             }
         }
@@ -227,7 +230,8 @@ public static class LevelFormat
     {
         int[] d = stream.Data;
         int p = 0;
-        if (Next() != Version)
+        int version = Next();
+        if (version != 1 && version != Version)
         {
             throw new ProjectException($"{where}: unsupported level data version.");
         }
@@ -248,6 +252,7 @@ public static class LevelFormat
                 int v0 = Next(), v1 = Next(), v2 = Next(), v3 = Next();
                 bool hasCollider = Next() != 0;
                 int cx = Next(), cy = Next(), cw = Next(), ch = Next();
+                int group = version >= 2 ? Next() : -1;
                 actors[a] = new LevelActor(id, x, y, (flags & 1) != 0, (flags & 2) != 0, sx, sy, rotation, px, py, visual,
                     TileId: visual == LevelVisual.Tile ? v0 : 0,
                     RegionX: visual == LevelVisual.TileRegion ? v0 : 0,
@@ -255,7 +260,8 @@ public static class LevelFormat
                     RegionWidth: visual == LevelVisual.TileRegion ? v2 : 0,
                     RegionHeight: visual == LevelVisual.TileRegion ? v3 : 0,
                     Sprite: visual == LevelVisual.Sprite ? Str(v0) : null,
-                    Collider: hasCollider ? new LevelCollider(cx, cy, cw, ch) : null);
+                    Collider: hasCollider ? new LevelCollider(cx, cy, cw, ch) : null,
+                    Group: group < 0 ? null : Str(group));
             }
 
             layers[l] = new LevelLayer(name, tilemap < 0 ? null : Str(tilemap), width, height, actors);
@@ -389,6 +395,7 @@ public static class LevelFormat
             sprite = SpriteFormat.RequiredString(actor, "sprite", where);
         }
 
+        string? group = actor["group"] is null ? null : SpriteFormat.RequiredString(actor, "group", where);
         LevelCollider? collider = null;
         if (actor["collider"] is not null)
         {
@@ -397,7 +404,7 @@ public static class LevelFormat
         }
 
         return new LevelActor(id, x, y, flipX, flipY, scaleX, scaleY, rotation, pivotX, pivotY, visual, tile,
-            region[0], region[1], region[2], region[3], sprite, collider);
+            region[0], region[1], region[2], region[3], sprite, collider, group);
     }
 
     private static string FormatActor(LevelActor actor)
@@ -444,6 +451,11 @@ public static class LevelFormat
         if (actor.Collider is { } c)
         {
             parts.Add($"\"collider\": [{c.X}, {c.Y}, {c.Width}, {c.Height}]");
+        }
+
+        if (actor.Group is not null)
+        {
+            parts.Add($"\"group\": {Quote(actor.Group)}");
         }
 
         return "{ " + string.Join(", ", parts) + " }";
@@ -503,6 +515,11 @@ public static class LevelFormat
                         break;
                     default:
                         throw new ProjectException($"{at}: unknown visual kind.");
+                }
+
+                if (actor.Group is not null && actor.Group.Length == 0)
+                {
+                    throw new ProjectException($"{at}: a group name must be non-empty.");
                 }
 
                 if (actor.Collider is { } c && (c.Width < 1 || c.Height < 1))

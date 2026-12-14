@@ -66,6 +66,11 @@ Resources remain separate runtime resource types.
 
 The editor should support navigation between related resources.
 
+The implemented editor (F4) has the tabs MAP, RGN, SPR, ANIM (choose or create a file of that kind) and ALL: every
+tile region, sprite and animation of the project that uses the open tilemap; a click opens it. The level editor's
+EDIT button opens a layer's tilemap here (`Apps.Launch("graphics", path)`); an app can tell that the user came back
+to it with `Apps.Activations()`.
+
 ## 4. Font Editor
 
 Dedicated typography-oriented application.
@@ -136,23 +141,32 @@ Screen:
   - LAYERS: NEW + (a layer above the current one), one card per layer, top layer first: name (click to rename),
     tilemap (locked while the layer has actors), SIZE in screens of 256 px (1..16), O/- shows or hides it in the view,
     + / - move it, X deletes it;
-  - OBJECTS: what can be placed on the current layer: a TILEMAP AREA (PICK chooses a rectangle of tiles), the tile
-    regions of the layer's tilemap and all sprites of the project. Click one, then click the view (PLACE tool);
-  - actor cards: preview, SELECT, ID (click to rename), page TRANSFORM (POS, ROT, H/V flip, MID pivot, SCL) or page
-    COLLIDER (ACTIVE/NONE, FIT to the visual, POS, SIZE). Number cells change by dragging or by typing;
-- right: tool row (SELECT, PLACE, COLLIDER, zoom 50/100/200 %, SNAP grid, COLL shows colliders, ONLY shows only the
-  current layer, HOME), the view with scroll bars, a status line.
+  - OBJECTS: the layer's TILEMAP card (EDIT opens it in the Graphics editor, F4, where tile regions, sprites and
+    animations are made; back in F7 the list is read again), then the tile regions of the layer's tilemap and all
+    sprites of the project. Click one, then click the view (PLACE tool);
+  - actor cards: a click on the card selects the actor and shows it in the view; a click on its picture chooses what
+    it shows (none, or a tile region or sprite of the layer's tilemap); GROUP chooses its group or makes a new one;
+    ID (click to rename); page TRANSFORM (POS, ROT, H/V flip, MID pivot, SCL) or page COLLIDER (ACTIVE/NONE, FIT to
+    the visual, POS, SIZE). Number cells change by dragging or by typing;
+- right: tool row (MOVE, ROT, SCALE, PLACE, COLLIDER, zoom 50/100/200 %, SNAP grid, COLL shows colliders, ONLY shows
+  only the current layer, HOME), the view with scroll bars, a status line. ROT and SCALE turn and scale the selected
+  actor about its position (its pivot, shown as a cross) as the mouse is dragged; Shift: 15 degree steps, or width
+  and height apart.
 
 Keys: Ctrl+S save, Ctrl+N new, Ctrl+O open, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Ctrl+Up / Down actor draw
-order, V / P / C tools, G grid, Delete, Home, arrows move the selected actor (Shift: by the grid), PgUp / PgDn
+order, V / R / S / P / C tools, G grid, Delete, Home, arrows move the selected actor (Shift: by the grid), PgUp / PgDn
 current layer. Mouse: wheel scrolls, Ctrl+wheel zooms, right drag pans.
+
+Groups: an actor may have a group name (`"group"` in the `.level` file); game code gets a group's actors with
+`Level.FindGroup(name)` and reads one actor's with `Actor.Group`.
 
 Platform: `LevelCodec`, syscalls `levels.load`, `levels.strings`, `levels.error`, `levels.save` (SDK
 `ZTX16.Authoring.LevelFiles`); the editor draws actors with `graphics.draw_pixels_transformed`
 (`Graphics.DrawPixelsTransformed`: flips, scale, rotation and pivot like level actors).
 
 Sample: `samples/LevelDemo` — two scenes (`meadow`, `crypt`), each with two background layers, a ground layer with
-colliders, a player layer and an enemies layer; a small platformer runs over them (Tab switches the scene).
+colliders, a player layer and an enemies layer (group `enemies`); a small platformer runs over them (Tab switches
+the scene). The hero has the animations hero_idle, hero_walk, hero_jump, hero_look, hero_talk and hero_crouch.
 
 ## 7. Editor session state
 

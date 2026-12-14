@@ -77,9 +77,9 @@
       "width": 2,
       "height": 1,
       "actors": [
-        { "id": "reaper1", "x": 260, "y": 98, "sprite": "reaper", "flipX": true, "collider": [1, 0, 10, 18] },
-        { "id": "space_zombie1", "x": 400, "y": 32, "sprite": "space_zombie", "flipX": true, "collider": [1, 0, 10, 18] },
-        { "id": "reaper2", "x": 470, "y": 32, "sprite": "reaper", "flipX": true, "collider": [1, 0, 10, 18] }
+        { "id": "reaper1", "x": 260, "y": 98, "group": "enemies", "sprite": "reaper", "flipX": true, "collider": [1, 0, 10, 18] },
+        { "id": "space_zombie1", "x": 400, "y": 32, "group": "enemies", "sprite": "space_zombie", "flipX": true, "collider": [1, 0, 10, 18] },
+        { "id": "reaper2", "x": 470, "y": 32, "group": "enemies", "sprite": "reaper", "flipX": true, "collider": [1, 0, 10, 18] }
       ]
     }
   ]

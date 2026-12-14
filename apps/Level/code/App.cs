@@ -18,10 +18,10 @@ public sealed partial class App : ICartridge
     private const int ViewX = 130, ViewY = 16, ViewW = 248, ViewH = 217;
     private const int ToolRowY = 234, HScrollY = 11, VScrollX = 379;
     private const int TabsY = 234;
-    private const int WindowNone = 0, WindowName = 1, WindowOpen = 2, WindowConfirm = 3, WindowTilemap = 4, WindowPicker = 5;
-    private const int NameNew = 0, NameSaveAs = 1, NameLayer = 2, NameActor = 3;
+    private const int WindowNone = 0, WindowName = 1, WindowOpen = 2, WindowConfirm = 3, WindowTilemap = 4, WindowVisual = 5, WindowGroup = 6;
+    private const int NameNew = 0, NameSaveAs = 1, NameLayer = 2, NameActor = 3, NameGroup = 4;
     private const int PendingNew = 1, PendingOpen = 2, PendingPath = 3;
-    private const int ToolSelect = 0, ToolPlace = 1, ToolCollider = 2;
+    private const int ToolMove = 0, ToolPlace = 1, ToolCollider = 2, ToolRotate = 3, ToolScale = 4;
     private const int TabLayers = 0, TabObjects = 1;
     private const int MaxUndo = 40;
     private const int Margin = 48;          // how far the view may scroll past the layer's edges
@@ -45,10 +45,9 @@ public sealed partial class App : ICartridge
     // Selection, tools and view.
     private int _layer;
     private int _actor = -1;
-    private int _tool = ToolSelect;
+    private int _tool = ToolMove;
     private int _tab = TabLayers;
-    private int _brush = -1;                 // index into _objects, -2 the tilemap area, -1 none
-    private int _areaX, _areaY, _areaW, _areaH;      // the tilemap area brush, in tiles
+    private int _brush = -1;                 // index into _objects, -1 none
     private int _divider = 150;
     private int _layerScroll, _objectScroll, _actorScroll;
     private int _camX = -8, _camY = -8;
@@ -57,8 +56,10 @@ public sealed partial class App : ICartridge
     private bool _showColliders = true, _onlyLayer;
 
     // Mouse in the view.
-    private int _drag;                       // 0 none, 1 moving an actor, 2 a collider rectangle, 3 panning, 4 divider
+    private int _drag;                       // 0 none, 1 moving an actor, 2 a collider rectangle, 3 panning, 4 divider, 5 rotating, 6 scaling
     private int _dragX, _dragY, _grabX, _grabY;
+    private float _startAngle, _startDistance, _startDX, _startDY;
+    private int _startRotation, _startScaleX, _startScaleY;
 
     // Caches and lists.
     private readonly Dictionary<string, byte[]> _tilemapPixels = new();
@@ -66,6 +67,8 @@ public sealed partial class App : ICartridge
     private readonly Dictionary<string, SpriteImage> _sprites = new();
     private readonly HashSet<string> _missingSprites = new();
     private readonly List<ObjectEntry> _objects = new();
+    private readonly List<ObjectEntry> _visualChoices = new();
+    private int _activations = -1;
 
     // Undo.
     private readonly List<int[]> _undoData = new();
@@ -85,7 +88,6 @@ public sealed partial class App : ICartridge
     private string _pendingPath = "";
     private readonly List<string> _choices = new();
     private int _choiceScroll;
-    private int _pickScroll, _pickX0 = -1, _pickY0, _pickX1, _pickY1;
 
     public void Initialize()
     {
@@ -115,6 +117,19 @@ public sealed partial class App : ICartridge
         if (request.Length > 0)
         {
             Ask(PendingPath, request);
+        }
+
+        // Back from another app (for example the Graphics editor): tilemaps, regions and sprites may have changed.
+        int activations = Apps.Activations();
+        if (activations != _activations)
+        {
+            if (_activations >= 0 && _levelPath.Length > 0)
+            {
+                ClearCaches();
+                RebuildObjects();
+            }
+
+            _activations = activations;
         }
 
         _tick++;
@@ -201,7 +216,9 @@ public sealed partial class App : ICartridge
         }
 
         if (_levelPath.Length == 0) return;
-        if (Input.WasKeyPressed(Key.V)) _tool = ToolSelect;
+        if (Input.WasKeyPressed(Key.V)) _tool = ToolMove;
+        if (Input.WasKeyPressed(Key.R)) _tool = ToolRotate;
+        if (Input.WasKeyPressed(Key.S)) _tool = ToolScale;
         if (Input.WasKeyPressed(Key.P)) _tool = ToolPlace;
         if (Input.WasKeyPressed(Key.C)) _tool = ToolCollider;
         if (Input.WasKeyPressed(Key.G)) CycleGrid();
@@ -259,23 +276,27 @@ public sealed partial class App : ICartridge
     {
         _ui.Rect(ViewX, ToolRowY, W - ViewX, 11, Ui.Dark);
         int x = ViewX + 1, y = ToolRowY + 1;
-        if (_ui.Button(x, y, 28, "SELECT", _tool == ToolSelect, "SELECT (V): CLICK AN ACTOR OF THIS LAYER, DRAG TO MOVE IT. RIGHT DRAG MOVES THE VIEW")) _tool = ToolSelect;
-        x += 30;
+        if (_ui.Button(x, y, 20, "MOVE", _tool == ToolMove, "MOVE (V): CLICK AN ACTOR OF THIS LAYER TO SELECT IT, DRAG TO MOVE IT. RIGHT DRAG MOVES THE VIEW")) _tool = ToolMove;
+        x += 21;
+        if (_ui.Button(x, y, 16, "ROT", _tool == ToolRotate, "ROTATE (R): DRAG AROUND THE SELECTED ACTOR'S PIVOT (THE CROSS). SHIFT: STEPS OF 15 DEGREES")) _tool = ToolRotate;
+        x += 17;
+        if (_ui.Button(x, y, 24, "SCALE", _tool == ToolScale, "SCALE (S): DRAG AWAY FROM OR TOWARDS THE PIVOT (THE CROSS). SHIFT: WIDTH AND HEIGHT APART")) _tool = ToolScale;
+        x += 25;
         if (_ui.Button(x, y, 24, "PLACE", _tool == ToolPlace, "PLACE (P): CLICK TO PUT THE OBJECT CHOSEN IN OBJECTS ON THIS LAYER")) _tool = ToolPlace;
-        x += 26;
+        x += 25;
         if (_ui.Button(x, y, 36, "COLLIDER", _tool == ToolCollider, "COLLIDER (C): DRAG A RECTANGLE: THE SELECTED ACTOR'S COLLIDER")) _tool = ToolCollider;
-        x += 42;
+        x += 40;
         string zoom = Util.Str(_zoom) + "%";
-        if (_ui.Button(x, y, 22, zoom, false, "ZOOM 50/100/200%. CTRL+WHEEL IN THE VIEW ALSO ZOOMS")) SetZoom(_zoom == 50 ? 100 : _zoom == 100 ? 200 : 50);
-        x += 24;
+        if (_ui.Button(x, y, 20, zoom, false, "ZOOM 50/100/200%. CTRL+WHEEL IN THE VIEW ALSO ZOOMS")) SetZoom(_zoom == 50 ? 100 : _zoom == 100 ? 200 : 50);
+        x += 21;
         string grid = _grid == 1 ? "SNAP -" : "SNAP " + Util.Str(_grid);
-        if (_ui.Button(x, y, 32, grid, _grid > 1, "SNAP (G): MOVED AND PLACED ACTORS LAND ON A GRID OF 4, 8 OR 16 PIXELS")) CycleGrid();
-        x += 34;
-        if (_ui.Button(x, y, 26, "COLL", _showColliders, "SHOW THE COLLIDERS OF THIS LAYER")) _showColliders = !_showColliders;
-        x += 28;
-        if (_ui.Button(x, y, 26, "ONLY", _onlyLayer, "SHOW ONLY THIS LAYER (OTHERWISE ALL VISIBLE LAYERS)")) _onlyLayer = !_onlyLayer;
-        x += 28;
-        if (_ui.Button(x, y, 22, "HOME", false, "BACK TO THE LAYER'S LOWER LEFT CORNER (HOME)")) Home();
+        if (_ui.Button(x, y, 30, grid, _grid > 1, "SNAP (G): MOVED AND PLACED ACTORS LAND ON A GRID OF 4, 8 OR 16 PIXELS")) CycleGrid();
+        x += 31;
+        if (_ui.Button(x, y, 20, "COLL", _showColliders, "SHOW THE COLLIDERS OF THIS LAYER")) _showColliders = !_showColliders;
+        x += 21;
+        if (_ui.Button(x, y, 20, "ONLY", _onlyLayer, "SHOW ONLY THIS LAYER (OTHERWISE ALL VISIBLE LAYERS)")) _onlyLayer = !_onlyLayer;
+        x += 21;
+        if (_ui.Button(x, y, 20, "HOME", false, "BACK TO THE LAYER'S LOWER LEFT CORNER (HOME)")) Home();
     }
 
     private void StatusBar()
@@ -288,9 +309,11 @@ public sealed partial class App : ICartridge
     private string Hint()
     {
         if (_levelPath.Length == 0) return _status;
-        if (_tool == ToolPlace) return _brush == -1 ? "PLACE: CHOOSE AN OBJECT IN THE OBJECTS TAB FIRST" : "PLACE: CLICK IN THE VIEW. V: SELECT TOOL";
-        if (_tool == ToolCollider) return "COLLIDER: DRAG A RECTANGLE FOR THE SELECTED ACTOR. V: SELECT TOOL";
-        return "V P C: TOOLS  ARROWS: NUDGE  DEL: DELETE  CTRL+D: COPY  CTRL+Z Y  PGUP PGDN: LAYER  G: SNAP";
+        if (_tool == ToolPlace) return _brush == -1 ? "PLACE: CHOOSE AN OBJECT IN THE OBJECTS TAB FIRST" : "PLACE: CLICK IN THE VIEW. V: MOVE TOOL";
+        if (_tool == ToolCollider) return "COLLIDER: DRAG A RECTANGLE FOR THE SELECTED ACTOR. V: MOVE TOOL";
+        if (_tool == ToolRotate) return "ROTATE: DRAG AROUND THE CROSS (THE PIVOT). SHIFT: 15 DEGREE STEPS. V: MOVE TOOL";
+        if (_tool == ToolScale) return "SCALE: DRAG FROM THE CROSS (THE PIVOT). SHIFT: WIDTH AND HEIGHT APART. V: MOVE TOOL";
+        return "V R S P C: TOOLS  ARROWS: NUDGE  DEL: DELETE  CTRL+D: COPY  CTRL+Z Y  PGUP PGDN: LAYER  G: SNAP";
     }
 
     private void Status(string text)

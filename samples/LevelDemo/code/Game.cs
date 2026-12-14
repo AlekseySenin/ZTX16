@@ -22,14 +22,16 @@ public sealed class Game : ICartridge
     private Level? level;
     private Actor? hero;
     private ColliderSet walls = new();
-    private LevelLayer? foes;
+    private List<Actor> foes = new();
     private AnimationPlayback? idle;
     private AnimationPlayback? walk;
+    private AnimationPlayback? jump;
+    private AnimationPlayback? current;
     private readonly List<int> foeHome = new();
     private readonly List<int> foeDir = new();
     private int heroX, heroY, startX, startY;
     private int velocityY, fraction;
-    private bool onGround, facingLeft, walking;
+    private bool onGround, facingLeft;
     private int camera;
     private int hits;
 
@@ -52,12 +54,12 @@ public sealed class Game : ICartridge
         level.GetLayer(1).Rasterize(BackLayer);
         level.GetLayer(2).Rasterize(GroundLayer);
         walls = level.GetLayer(2).Colliders;
-        foes = level.GetLayer(4);
+        foes = level.FindGroup("enemies");     // the group set in the level editor
         foeHome.Clear();
         foeDir.Clear();
-        for (int i = 0; i < foes.ActorCount; i++)
+        for (int i = 0; i < foes.Count; i++)
         {
-            foeHome.Add(foes.GetActor(i).X);
+            foeHome.Add(foes[i].X);
             foeDir.Add(-1);
         }
 
@@ -72,6 +74,8 @@ public sealed class Game : ICartridge
             {
                 idle = new AnimationPlayback(Animation.Load("hero_idle"), hero.Sprite);
                 walk = new AnimationPlayback(Animation.Load("hero_walk"), hero.Sprite);
+                jump = new AnimationPlayback(Animation.Load("hero_jump"), hero.Sprite);
+                current = idle;
                 idle.Play();
             }
         }
@@ -151,15 +155,16 @@ public sealed class Game : ICartridge
         t.FlipX = facingLeft;
         hero.Transform = t;
 
-        bool moving = dx != 0;
-        if (moving != walking)
+        // Animation: in the air the jump frame, otherwise walking or standing.
+        AnimationPlayback? want = !onGround ? jump : dx != 0 ? walk : idle;
+        if (want != current)
         {
-            walking = moving;
-            if (walking) { idle?.Pause(); walk?.Play(); }
-            else { walk?.Pause(); idle?.Play(); }
+            current?.Pause();
+            current = want;
+            current?.Play();
         }
 
-        if (walking) walk?.Update(); else idle?.Update();
+        current?.Update();
         MoveFoes();
 
         // The camera follows the hero; the backgrounds move slower (parallax).
@@ -175,14 +180,14 @@ public sealed class Game : ICartridge
     // Enemies walk back and forth around where the level put them; touching one sends the hero back to the start.
     private void MoveFoes()
     {
-        if (foes == null || hero == null)
+        if (hero == null)
         {
             return;
         }
 
-        for (int i = 0; i < foes.ActorCount; i++)
+        for (int i = 0; i < foes.Count; i++)
         {
-            Actor foe = foes.GetActor(i);
+            Actor foe = foes[i];
             if ((Machine.TickCount + i) % 2 == 0)
             {
                 int x = foe.X + foeDir[i];

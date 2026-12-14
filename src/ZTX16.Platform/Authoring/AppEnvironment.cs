@@ -93,6 +93,9 @@ public sealed class AppSession
 
     /// <summary>Pending messages from the environment (for example why a cartridge stopped), consumed by <c>apps.message</c>.</summary>
     internal Queue<string> Messages { get; } = new();
+
+    /// <summary>How many times the app has become the active one (read by <c>apps.activations</c>).</summary>
+    internal int Activations { get; set; }
 }
 
 /// <summary>
@@ -301,6 +304,11 @@ public sealed class AppEnvironment
             if (Active is not null && Active != _next)
             {
                 Active.Session.Input.EnqueueReleaseAll();
+            }
+
+            if (Active != _next)
+            {
+                _next.Activations++;
             }
 
             Active = _next;

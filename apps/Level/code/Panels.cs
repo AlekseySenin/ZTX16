@@ -1,4 +1,5 @@
 using ZTX16;
+using ZTX16.Authoring;
 using ZTX16.Collections;
 
 namespace ZTX16Level;
@@ -273,17 +274,7 @@ public sealed partial class App
         }
 
         _ui.Rect(4, y + 2, 30, 30, Ui.Back);
-        if (o.Visual == 2)
-        {
-            byte[]? map = TilemapPixels(Current().Tilemap);
-            if (map != null) DrawFit(map, 256, o.V0 * 4, o.V1 * 4, o.W, o.H, 0, 4, y + 2, 30, 30);
-        }
-        else
-        {
-            SpriteImage? image = SpriteOf(o.Sprite);
-            if (image != null) DrawFit(image.Pixels, image.W, 0, 0, image.W, image.H, 0, 4, y + 2, 30, 30);
-        }
-
+        ObjectPicture(o, 4, y + 2, 30, 30);
         _ui.Label(o.Name, 38, y + 23, Ui.Light, 80);
         _ui.Label(o.Visual == 2 ? "TILE REGION" : "SPRITE", 38, y + 13, Ui.Soft);
         _ui.Label(Util.Str(o.W) + "X" + Util.Str(o.H) + " PX", 38, y + 4, Ui.Soft);
@@ -298,39 +289,58 @@ public sealed partial class App
         }
     }
 
-    // Any rectangle of the layer's tilemap.
+    // The layer's tilemap: EDIT opens it in the Graphics editor, where tile regions, sprites and animations are made.
     private void AreaCard(int y)
     {
-        bool over = _ui.Over(2, y, 118, 34), chosen = _brush == -2;
-        _ui.Rect(2, y, 118, 34, chosen ? Ui.Mid : over ? Ui.Panel : Ui.Dark);
-        if (chosen)
-        {
-            _ui.Frame(2, y, 118, 34, Ui.Accent);
-        }
-
+        string tilemap = Current().Tilemap;
+        bool over = _ui.Over(2, y, 118, 34);
+        _ui.Rect(2, y, 118, 34, over ? Ui.Panel : Ui.Dark);
         _ui.Rect(4, y + 2, 30, 30, Ui.Back);
-        byte[]? map = TilemapPixels(Current().Tilemap);
-        if (map != null && _areaW > 0)
+        byte[]? map = TilemapPixels(tilemap);
+        if (map != null)
         {
-            DrawFit(map, 256, _areaX * 4, _areaY * 4, _areaW * 4, _areaH * 4, 0, 4, y + 2, 30, 30);
+            Graphics.DrawPixelsTransformed(Ui.Layer, 4, y + 2, map, 256, 0, 0, 256, 256, 0, 30f / 256f, 30f / 256f, 0f, 0f, 0f);
         }
 
-        _ui.Label("TILEMAP AREA", 38, y + 23, Ui.Light);
-        string size = _areaW > 0 ? Util.Str(_areaW * 4) + "X" + Util.Str(_areaH * 4) + " PX" : "NONE YET";
-        _ui.Label(size, 38, y + 13, Ui.Soft);
-        bool pick = _ui.Button(38, y + 2, 30, "PICK", false, "CHOOSE A RECTANGLE OF " + Strings.ToUpper(Current().Tilemap) + " TO PLACE");
-        if (pick)
+        _ui.Label("TILEMAP", 38, y + 23, Ui.Light);
+        _ui.Label(Strings.ToUpper(tilemap), 38, y + 13, Ui.Soft, 80);
+        if (_ui.Button(38, y + 2, 30, "EDIT", false, "OPEN " + Strings.ToUpper(tilemap) + " IN THE GRAPHICS EDITOR (F4): MAKE TILE REGIONS AND SPRITES THERE"))
         {
-            OpenPicker();
+            EditTilemap();
         }
         else if (over)
         {
-            _ui.Tip = _areaW > 0 ? "CLICK: PLACE THIS PART OF THE TILEMAP. PICK: ANOTHER" : "PICK: CHOOSE A RECTANGLE OF THE TILEMAP TO PLACE";
-            if (_ui.LeftHit && _areaW > 0)
-            {
-                _brush = -2;
-                _tool = ToolPlace;
-            }
+            _ui.Tip = "THE TILEMAP OF THIS LAYER. EDIT: OPEN IT IN THE GRAPHICS EDITOR";
+        }
+    }
+
+    private void EditTilemap()
+    {
+        string path = _project + "/tilemaps/" + Current().Tilemap + ".png";
+        if (!Workspace.Exists(path))
+        {
+            Status("Tilemap " + Current().Tilemap + " not found in " + Util.FileName(_project));
+            return;
+        }
+
+        if (!Apps.Launch("graphics", path))
+        {
+            Status("The Graphics editor is not installed");
+        }
+    }
+
+    // The picture of a tile region or a sprite, fitted into a box.
+    private void ObjectPicture(ObjectEntry o, int bx, int by, int bw, int bh)
+    {
+        if (o.Visual == 2)
+        {
+            byte[]? map = TilemapPixels(Current().Tilemap);
+            if (map != null) DrawFit(map, 256, o.V0 * 4, o.V1 * 4, o.W, o.H, 0, bx, by, bw, bh);
+        }
+        else
+        {
+            SpriteImage? image = SpriteOf(o.Sprite);
+            if (image != null) DrawFit(image.Pixels, image.W, 0, 0, image.W, image.H, 0, bx, by, bw, bh);
         }
     }
 
@@ -419,16 +429,29 @@ public sealed partial class App
         {
             _actor = ai;
             selected = true;
+            ShowActorInView();
         }
 
         _ui.Rect(2, y, 118, 50, selected ? Ui.Mid : Ui.Dark);
+        bool overPicture = _ui.Over(4, y + 12, 28, 36);
         _ui.Rect(4, y + 12, 28, 36, Ui.Back);
         ActorPreview(a, 4, y + 12, 28, 36);
-        if (_ui.Button(4, y + 1, 28, "SELECT", selected, "SELECT THE ACTOR AND SHOW IT IN THE VIEW"))
+        if (overPicture)
+        {
+            _ui.Frame(4, y + 12, 28, 36, Ui.Accent);
+            _ui.Tip = "CLICK: CHOOSE WHAT THE ACTOR SHOWS (TILE REGIONS AND SPRITES OF THE LAYER'S TILEMAP)";
+            if (_ui.LeftHit)
+            {
+                _actor = ai;
+                OpenVisualChooser();
+            }
+        }
+
+        string group = a.Group.Length > 0 ? Strings.ToUpper(a.Group) : "GROUP";
+        if (_ui.Button(4, y + 1, 28, group, a.Group.Length > 0, "THE ACTOR'S GROUP (GAME CODE: LEVEL.FINDGROUP): CHOOSE ONE OR MAKE A NEW ONE"))
         {
             _actor = ai;
-            _tool = ToolSelect;
-            ShowActorInView();
+            OpenGroupChooser();
         }
 
         // ID.

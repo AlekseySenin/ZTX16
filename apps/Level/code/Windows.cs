@@ -5,7 +5,7 @@ namespace ZTX16Level;
 
 public sealed partial class App
 {
-    private const int PickX = 64, PickY = 30, PickW = 256, PickH = 196, PickId = 920, PickScrollId = 921;
+    private const int VisualRowH = 22, VisualRows = 8;
 
     // NEW, OPEN and an EDIT request first ask about unsaved changes.
     private void Ask(int what, string path)
@@ -65,13 +65,13 @@ public sealed partial class App
         }
 
         ActorData? a = Selected();
-        if (purpose == NameActor && a == null)
+        if ((purpose == NameActor || purpose == NameGroup) && a == null)
         {
             return;
         }
 
         _namePurpose = purpose;
-        _name = purpose == NameLayer ? Current().Name : purpose == NameActor && a != null ? a.Id : purpose == NameSaveAs ? Util.Stem(_levelPath) : "";
+        _name = purpose == NameLayer ? Current().Name : purpose == NameActor && a != null ? a.Id : purpose == NameGroup ? "" : purpose == NameSaveAs ? Util.Stem(_levelPath) : "";
         _window = WindowName;
     }
 
@@ -145,6 +145,15 @@ public sealed partial class App
                 a.Id = _name;
             }
         }
+        else if (_namePurpose == NameGroup)
+        {
+            ActorData? a = Selected();
+            if (a != null && _name != a.Group)
+            {
+                PushUndo();
+                a.Group = _name;
+            }
+        }
         else if (_namePurpose == NameNew)
         {
             _window = WindowNone;
@@ -200,19 +209,6 @@ public sealed partial class App
         _window = WindowTilemap;
     }
 
-    private void OpenPicker()
-    {
-        if (TilemapPixels(Current().Tilemap) == null)
-        {
-            Status("This layer's tilemap cannot be read");
-            return;
-        }
-
-        _pickX0 = -1;
-        _pickScroll = 0;
-        _window = WindowPicker;
-    }
-
     // ---- drawing the windows -----------------------------------------------------------------------------------------
 
     private void WindowFrame()
@@ -223,9 +219,15 @@ public sealed partial class App
             return;
         }
 
-        if (_window == WindowPicker)
+        if (_window == WindowVisual)
         {
-            PickerWindow();
+            VisualWindow();
+            return;
+        }
+
+        if (_window == WindowGroup)
+        {
+            GroupWindow();
             return;
         }
 
@@ -234,7 +236,7 @@ public sealed partial class App
         _ui.Frame(x, y, w, h, Ui.Accent);
         if (_window == WindowName)
         {
-            string title = _namePurpose == NameNew ? "NEW LEVEL" : _namePurpose == NameSaveAs ? "SAVE THE LEVEL AS" : _namePurpose == NameLayer ? "LAYER NAME" : "ACTOR ID";
+            string title = _namePurpose == NameNew ? "NEW LEVEL" : _namePurpose == NameSaveAs ? "SAVE THE LEVEL AS" : _namePurpose == NameLayer ? "LAYER NAME" : _namePurpose == NameGroup ? "NEW GROUP" : "ACTOR ID";
             _ui.Label(title, x + 6, y + h - 11, Ui.Accent, w - 12);
             _ui.Label("NAME", x + 6, y + 23, Ui.Soft);
             _ui.Rect(x + 26, y + 21, w - 32, 11, Ui.Back);
@@ -300,7 +302,6 @@ public sealed partial class App
                     PushUndo();
                     Current().Tilemap = choice;
                     _brush = -1;
-                    _areaW = 0;
                     RebuildObjects();
                 }
 
@@ -311,81 +312,240 @@ public sealed partial class App
         if (_ui.Button(x + w - 46, y + 4, 40, "CANCEL", false)) _window = WindowNone;
     }
 
-    // A rectangle of the layer's tilemap, dragged out tile by tile: the TILEMAP AREA object.
-    private void PickerWindow()
+    // ---- the visual of an actor (a click on its picture) ----------------------------------------------------------------
+
+    // What the actor can show: none, the tile regions of the layer's tilemap and the sprites on that tilemap.
+    private void OpenVisualChooser()
     {
-        byte[]? map = TilemapPixels(Current().Tilemap);
-        if (map == null)
+        if (Selected() == null)
+        {
+            return;
+        }
+
+        _visualChoices.Clear();
+        var none = new ObjectEntry();
+        none.Name = "(NONE)";
+        _visualChoices.Add(none);
+        string tilemap = Current().Tilemap;
+        for (int i = 0; i < _objects.Count; i++)
+        {
+            ObjectEntry o = _objects[i];
+            if (o.Visual == 2)
+            {
+                _visualChoices.Add(o);
+            }
+            else
+            {
+                SpriteImage? image = SpriteOf(o.Sprite);
+                if (image != null && image.Tilemap == tilemap)
+                {
+                    _visualChoices.Add(o);
+                }
+            }
+        }
+
+        _choiceScroll = 0;
+        _window = WindowVisual;
+    }
+
+    private void VisualWindow()
+    {
+        ActorData? a = Selected();
+        if (a == null)
         {
             _window = WindowNone;
             return;
         }
 
-        _ui.Rect(PickX - 4, PickY - 16, PickW + 16, PickH + 30, Ui.Dark);
-        _ui.Frame(PickX - 4, PickY - 16, PickW + 16, PickH + 30, Ui.Accent);
-        _ui.Label("DRAG A RECTANGLE OF " + Strings.ToUpper(Current().Tilemap), PickX, PickY + PickH + 3, Ui.Accent);
-
-        // The tilemap, scrolled: _pickScroll pixels from the top.
-        int bottom = 256 - PickH - _pickScroll;
-        _ui.Rect(PickX, PickY, PickW, PickH, Ui.Back);
-        Graphics.DrawPixels(Ui.Layer, PickX, PickY, map, 256, 0, bottom, PickW, PickH, 1, true);
-        if (_ui.Inside(PickX, PickY, PickW, PickH) && _ui.Wheel != 0)
+        int w = 220, h = (VisualRows * VisualRowH) + 26, x = (W - w) / 2, y = 40;
+        _ui.Rect(x, y, w, h, Ui.Dark);
+        _ui.Frame(x, y, w, h, Ui.Accent);
+        string tilemap = Current().Tilemap.Length > 0 ? Strings.ToUpper(Current().Tilemap) : "NO TILEMAP";
+        _ui.Label("WHAT " + Strings.ToUpper(a.Id) + " SHOWS (" + tilemap + ")", x + 6, y + h - 10, Ui.Accent, w - 12);
+        int top = y + h - 14;
+        if (_ui.Inside(x, y, w, h))
         {
-            _pickScroll -= _ui.Wheel * 16;
+            _choiceScroll = Util.Clamp(_choiceScroll - _ui.Wheel, 0, Util.Max(0, _visualChoices.Count - VisualRows));
         }
 
-        _pickScroll = _ui.VScroll(PickScrollId, PickX + PickW + 2, PickY, PickH, _pickScroll, PickH, 256);
-
-        // Tile under the mouse (tilemap tile coordinates, row 0 at the bottom).
-        int tx = Util.Clamp((_ui.X - PickX) / 4, 0, 63), ty = Util.Clamp((_ui.Y - PickY + bottom) / 4, 0, 63);
-        if (_ui.Press(PickId, PickX, PickY, PickW, PickH))
+        for (int k = 0; k < VisualRows && _choiceScroll + k < _visualChoices.Count; k++)
         {
-            _pickX0 = tx;
-            _pickY0 = ty;
-        }
-
-        if (_ui.Held(PickId))
-        {
-            _pickX1 = tx;
-            _pickY1 = ty;
-        }
-
-        if (_pickX0 >= 0)
-        {
-            int x0 = Util.Min(_pickX0, _pickX1), y0 = Util.Min(_pickY0, _pickY1);
-            int x1 = Util.Max(_pickX0, _pickX1), y1 = Util.Max(_pickY0, _pickY1);
-            int fy = PickY + (y0 * 4) - bottom, fh = (y1 - y0 + 1) * 4;
-            int cy0 = Util.Max(fy, PickY), cy1 = Util.Min(fy + fh, PickY + PickH);
-            if (cy1 > cy0)
+            int index = _choiceScroll + k;
+            ObjectEntry o = _visualChoices[index];
+            int ry = top - ((k + 1) * VisualRowH);
+            bool over = _ui.Inside(x + 4, ry, w - 8, VisualRowH);
+            bool current = index == 0 ? a.Visual == 0 : SameVisual(a, o);
+            _ui.Rect(x + 4, ry + 1, w - 8, VisualRowH - 2, over ? Ui.Mid : Ui.Panel);
+            _ui.Rect(x + 6, ry + 2, 18, 18, Ui.Back);
+            if (index > 0)
             {
-                _ui.Frame(PickX + (x0 * 4), cy0, (x1 - x0 + 1) * 4, cy1 - cy0, Ui.Accent);
+                ObjectPicture(o, x + 6, ry + 2, 18, 18);
             }
 
-            string size = Util.Str((x1 - x0 + 1) * 4) + "X" + Util.Str((y1 - y0 + 1) * 4) + " PX";
-            _ui.Label(size, PickX + 2, PickY - 12, Ui.Light);
-        }
-
-        if (_ui.Inside(PickX, PickY, PickW, PickH))
-        {
-            _ui.Tip = "TILE " + Util.Str(tx) + ", " + Util.Str(ty) + ": DRAG OVER THE TILES TO PLACE";
-        }
-
-        if (_ui.Button(PickX + PickW - 90, PickY - 13, 40, "OK", _pickX0 >= 0))
-        {
-            if (_pickX0 >= 0)
+            _ui.Label(o.Name, x + 28, ry + 12, current ? Ui.Accent : Ui.Light, w - 36);
+            if (index > 0)
             {
-                _areaX = Util.Min(_pickX0, _pickX1);
-                _areaY = Util.Min(_pickY0, _pickY1);
-                _areaW = Util.Max(_pickX0, _pickX1) - _areaX + 1;
-                _areaH = Util.Max(_pickY0, _pickY1) - _areaY + 1;
-                _brush = -2;
-                _tool = ToolPlace;
+                _ui.Label((o.Visual == 2 ? "TILE REGION " : "SPRITE ") + Util.Str(o.W) + "X" + Util.Str(o.H) + " PX", x + 28, ry + 3, Ui.Soft);
             }
 
+            if (over && _ui.LeftHit)
+            {
+                _window = WindowNone;
+                if (!current)
+                {
+                    PushUndo();
+                    SetVisual(a, index == 0 ? null : o);
+                }
+
+                return;
+            }
+        }
+
+        if (_visualChoices.Count == 1)
+        {
+            _ui.Label("NO TILE REGIONS OR SPRITES ON THIS TILEMAP:", x + 8, top - VisualRowH - 12, Ui.Soft);
+            _ui.Label("MAKE THEM IN THE GRAPHICS EDITOR (F4)", x + 8, top - VisualRowH - 22, Ui.Soft);
+        }
+
+        if (_ui.Button(x + w - 46, y + 4, 40, "CANCEL", false)) _window = WindowNone;
+    }
+
+    private static bool SameVisual(ActorData a, ObjectEntry o)
+    {
+        if (a.Visual != o.Visual)
+        {
+            return false;
+        }
+
+        return o.Visual == 3 ? a.Sprite == o.Sprite : a.V0 == o.V0 && a.V1 == o.V1 && a.V2 == o.V2 && a.V3 == o.V3;
+    }
+
+    // Gives an actor another visual (null: none); its collider is kept.
+    private static void SetVisual(ActorData a, ObjectEntry? o)
+    {
+        if (o == null)
+        {
+            a.Visual = 0;
+            a.V0 = 0;
+            a.V1 = 0;
+            a.V2 = 0;
+            a.V3 = 0;
+            a.Sprite = "";
+            return;
+        }
+
+        a.Visual = o.Visual;
+        a.V0 = o.V0;
+        a.V1 = o.V1;
+        a.V2 = o.V2;
+        a.V3 = o.V3;
+        a.Sprite = o.Sprite;
+    }
+
+    // ---- the group of an actor ---------------------------------------------------------------------------------------
+
+    // The groups used in the level, sorted; game code finds a group's actors with Level.FindGroup.
+    private List<string> Groups()
+    {
+        var result = new List<string>();
+        for (int l = 0; l < _layers.Count; l++)
+        {
+            List<ActorData> actors = _layers[l].Actors;
+            for (int i = 0; i < actors.Count; i++)
+            {
+                string g = actors[i].Group;
+                if (g.Length > 0 && !result.Contains(g))
+                {
+                    int at = 0;
+                    while (at < result.Count && Util.Compare(result[at], g) < 0)
+                    {
+                        at++;
+                    }
+
+                    result.Insert(at, g);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private void OpenGroupChooser()
+    {
+        if (Selected() == null)
+        {
+            return;
+        }
+
+        _choices.Clear();
+        _choices.Add("");
+        List<string> groups = Groups();
+        for (int i = 0; i < groups.Count; i++)
+        {
+            _choices.Add(groups[i]);
+        }
+
+        _choices.Add("+");
+        _choiceScroll = 0;
+        _window = WindowGroup;
+    }
+
+    private void GroupWindow()
+    {
+        ActorData? a = Selected();
+        if (a == null)
+        {
             _window = WindowNone;
+            return;
         }
 
-        if (_ui.Button(PickX + PickW - 44, PickY - 13, 40, "CANCEL", false)) _window = WindowNone;
+        int w = 160, rows = 12, rowH = 10, h = (rows * rowH) + 26, x = 60, y = 60;
+        _ui.Rect(x, y, w, h, Ui.Dark);
+        _ui.Frame(x, y, w, h, Ui.Accent);
+        _ui.Label("GROUP OF " + Strings.ToUpper(a.Id), x + 6, y + h - 10, Ui.Accent, w - 12);
+        int top = y + h - 14;
+        if (_ui.Inside(x, y, w, h))
+        {
+            _choiceScroll = Util.Clamp(_choiceScroll - _ui.Wheel, 0, Util.Max(0, _choices.Count - rows));
+        }
+
+        for (int k = 0; k < rows && _choiceScroll + k < _choices.Count; k++)
+        {
+            int index = _choiceScroll + k;
+            string choice = _choices[index];
+            bool add = index == _choices.Count - 1;
+            int ry = top - ((k + 1) * rowH);
+            bool over = _ui.Inside(x + 4, ry, w - 8, rowH);
+            if (over)
+            {
+                _ui.Rect(x + 4, ry, w - 8, rowH, Ui.Mid);
+            }
+
+            string text = add ? "+ NEW GROUP" : choice.Length > 0 ? choice : "(NO GROUP)";
+            _ui.Label(text, x + 7, ry + 2, add ? Ui.Accent : choice == a.Group ? Ui.Accent : Ui.Light, w - 14);
+            if (over)
+            {
+                _ui.Tip = add ? "A NEW GROUP FOR THIS ACTOR" : "GAME CODE GETS THE ACTORS OF A GROUP WITH LEVEL.FINDGROUP";
+            }
+
+            if (over && _ui.LeftHit)
+            {
+                _window = WindowNone;
+                if (add)
+                {
+                    StartName(NameGroup);
+                }
+                else if (choice != a.Group)
+                {
+                    PushUndo();
+                    a.Group = choice;
+                }
+
+                return;
+            }
+        }
+
+        if (_ui.Button(x + w - 46, y + 4, 40, "CANCEL", false)) _window = WindowNone;
         if (_ui.Tip.Length > 0)
         {
             _ui.Rect(0, 0, W, StatusH, Ui.Dark);

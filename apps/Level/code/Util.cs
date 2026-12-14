@@ -94,6 +94,54 @@ public static class Util
 
     public static float CosDeg(float degrees) => SinDeg(degrees + 90f);
 
+    // The angle of (x, y) in degrees, -180..180 (about 0.1 degree accurate).
+    public static float Atan2Deg(float y, float x)
+    {
+        if (x == 0f && y == 0f)
+        {
+            return 0f;
+        }
+
+        float ax = x < 0f ? -x : x, ay = y < 0f ? -y : y;
+        bool swap = ay > ax;
+        float z = swap ? ax / ay : ay / ax;
+        float a = ((0.7853982f * z) - (z * (z - 1f) * (0.2447f + (0.0663f * z)))) * 57.29578f;
+        if (swap) a = 90f - a;
+        if (x < 0f) a = 180f - a;
+        return y < 0f ? -a : a;
+    }
+
+    public static float Sqrt(float v)
+    {
+        if (v <= 0f)
+        {
+            return 0f;
+        }
+
+        float r = v > 1f ? v / 2f : 1f;
+        for (int i = 0; i < 20; i++)
+        {
+            r = (r + (v / r)) / 2f;
+        }
+
+        return r;
+    }
+
+    // Ordinal comparison of two strings: negative, 0 or positive.
+    public static int Compare(string a, string b)
+    {
+        int n = a.Length < b.Length ? a.Length : b.Length;
+        for (int i = 0; i < n; i++)
+        {
+            if (a[i] != b[i])
+            {
+                return a[i] - b[i];
+            }
+        }
+
+        return a.Length - b.Length;
+    }
+
     public static string FileName(string path) => Strings.Sub(path, Strings.LastIndexOf(path, '/') + 1);
 
     public static string Stem(string path)

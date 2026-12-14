@@ -30,7 +30,7 @@ public enum ActorVisual
 /// </remarks>
 public sealed class Level
 {
-    private const int StreamVersion = 1;
+    private const int StreamVersion = 2;
 
     private readonly List<LevelLayer> _layers = new();
     private readonly Dictionary<string, Actor> _actors = new();
@@ -54,7 +54,8 @@ public sealed class Level
     {
         var level = new Level(name);
         var reader = new LevelReader(name);
-        if (reader.Next() != StreamVersion)
+        int version = reader.Next();
+        if (version != 1 && version != StreamVersion)
         {
             Intrinsics.Fail("Level: unsupported level data version");
         }
@@ -73,7 +74,7 @@ public sealed class Level
             int actors = reader.Next();
             for (int a = 0; a < actors; a++)
             {
-                Actor actor = ReadActor(reader, layer);
+                Actor actor = ReadActor(reader, layer, version);
                 layer.AddLoaded(actor);
                 level._actors[actor.Id] = actor;
             }
@@ -102,7 +103,19 @@ public sealed class Level
     /// <summary>The actor with ID <paramref name="id"/>, or null.</summary>
     public Actor? FindActor(string id) => _actors.TryGetValue(id, out Actor actor) ? actor : null;
 
-    private static Actor ReadActor(LevelReader reader, LevelLayer layer)
+    /// <summary>The actors of the group <paramref name="group"/> (in every layer, authoring order).</summary>
+    public List<Actor> FindGroup(string group)
+    {
+        var result = new List<Actor>();
+        for (int l = 0; l < _layers.Count; l++)
+        {
+            _layers[l].AddGroup(group, result);
+        }
+
+        return result;
+    }
+
+    private static Actor ReadActor(LevelReader reader, LevelLayer layer, int version)
     {
         string id = reader.NextString();
         int x = reader.Next();
@@ -138,6 +151,12 @@ public sealed class Level
         if (hasCollider)
         {
             actor.Collider = new Collider(x + cx, y + cy, cw, ch);
+        }
+
+        int group = version >= 2 ? reader.Next() : -1;
+        if (group >= 0)
+        {
+            actor.Group = reader.String(group);
         }
 
         return actor;
@@ -251,6 +270,17 @@ public sealed class LevelLayer
     }
 
     internal void AddLoaded(Actor actor) => _actors.Add(actor);
+
+    internal void AddGroup(string group, List<Actor> into)
+    {
+        for (int i = 0; i < _actors.Count; i++)
+        {
+            if (_actors[i].Group == group)
+            {
+                into.Add(_actors[i]);
+            }
+        }
+    }
 }
 
 /// <summary>
@@ -289,6 +319,9 @@ public sealed class Actor
 
     /// <summary>Flip, scale, rotation and pivot used when drawing.</summary>
     public Transform Transform { get; set; }
+
+    /// <summary>Game-defined group name set in the level editor (for example "enemies"), or "" for none.</summary>
+    public string Group { get; set; } = "";
 
     /// <summary>Whether <see cref="LevelLayer.Rasterize"/> draws the actor.</summary>
     public bool Visible { get; set; } = true;

@@ -13,7 +13,9 @@ public sealed partial class Editor
 {
     private const int ModeMap = 0, ModeRegion = 1, ModeSprite = 2, ModeAnim = 3;
     private const int PanelNewMenu = 6, PanelChooser = 7;
-    private static readonly string[] ModeLabels = { "MAP", "RGN", "SPR", "ANIM" };
+    private static readonly string[] ModeLabels = { "MAP", "RGN", "SPR", "ANIM", "ALL" };
+    private const int KindAll = 4;                         // the ALL tab: every asset on the current tilemap
+    private const int TabStep = 18, TabWidth = 17;
     private static readonly string[] ModeNames = { "TILEMAP", "TILE REGION", "SPRITE", "ANIMATION" };
     private static readonly string[] ModeExtensions = { ".png", ".region", ".sprite", ".anim" };
     private static readonly string[] ModeFolders = { "tilemaps", "regions", "sprites", "animations" };
@@ -668,6 +670,67 @@ public sealed partial class Editor
         _panel = PanelChooser;
     }
 
+    // The ALL tab: the tile regions, sprites and animations of the project that use the current tilemap.
+    private void OpenAllChooser()
+    {
+        if (_path.Length == 0)
+        {
+            Status("Open a tilemap first: ALL lists what uses it");
+            return;
+        }
+
+        string tilemap = TilemapName();
+        string project = ProjectOf(_path);
+        _chooserKind = KindAll;
+        _chooserDir = project.Length > 0 ? project : Parent(_path);
+        _chooser.Clear();
+        for (int kind = ModeRegion; kind <= ModeAnim; kind++)
+        {
+            string folder = KindFolder(kind);
+            string? listing = Workspace.List(folder);
+            if (listing is null || listing.Length == 0)
+            {
+                continue;
+            }
+
+            List<string> all = Strings.Split(listing, '\n');
+            for (int i = 0; i < all.Count; i++)
+            {
+                string entry = all[i];
+                if (!Strings.EndsWith(Strings.ToLower(entry), ModeExtensions[kind]))
+                {
+                    continue;
+                }
+
+                int[]? data = Assets.Load(Join(folder, entry));
+                if (data is not null && Assets.Tilemap() == tilemap)
+                {
+                    _chooser.Add(Join(folder, entry));
+                }
+            }
+        }
+
+        if (_chooser.Count == 0)
+        {
+            Status("Nothing uses " + tilemap + " yet: RGN, SPR and ANIM make new ones");
+            return;
+        }
+
+        _chooserScroll = 0;
+        _panel = PanelChooser;
+    }
+
+    // "RGN ground" for ".../regions/ground.region".
+    private static string AllLabel(string path)
+    {
+        string name = FileName(path);
+        string lower = Strings.ToLower(name);
+        int dot = Strings.LastIndexOf(name, '.');
+        string stem = dot > 0 ? Strings.Sub(name, 0, dot) : name;
+        string kind = Strings.EndsWith(lower, ".region") ? "RGN " : Strings.EndsWith(lower, ".sprite") ? "SPR " : "ANIM ";
+        return kind + stem;
+    }
+
     private const int ChooserTop = 232;
 
     private int ChooserRows() => (ChooserTop - ModePanelTop - 4) / LineHeight;
@@ -696,7 +759,11 @@ public sealed partial class Editor
         }
 
         _panel = PanelNone;
-        if (index == 0)
+        if (_chooserKind == KindAll)
+        {
+            RequestOpen(_chooser[index]);
+        }
+        else if (index == 0)
         {
             StartNew(_chooserKind);
         }
@@ -714,7 +781,7 @@ public sealed partial class Editor
     private void DrawChooser()
     {
         Box(0, ModePanelTop + 1, LeftWidth, ToolbarY - ModePanelTop - 2);
-        Text.Draw(Ui, ModeNames[_chooserKind], 3, ChooserTop + 4, _theme.Accent, Font);
+        Text.Draw(Ui, _chooserKind == KindAll ? "ALL ON " + Strings.ToUpper(TilemapName()) : ModeNames[_chooserKind], 3, ChooserTop + 4, _theme.Accent, Font);
         int rows = ChooserRows();
         for (int r = 0; r < rows; r++)
         {
@@ -726,7 +793,12 @@ public sealed partial class Editor
 
             int y = ChooserTop - ((r + 1) * LineHeight);
             string entry = _chooser[index];
-            bool special = index == 0 || index == _chooser.Count - 1;
+            bool special = _chooserKind != KindAll && (index == 0 || index == _chooser.Count - 1);
+            if (_chooserKind == KindAll)
+            {
+                entry = AllLabel(entry);
+            }
+
             if (In(Input.MouseX, Input.MouseY, 1, y, LeftWidth - 2, LineHeight))
             {
                 Graphics.FillRect(Ui, 1, y, LeftWidth - 2, LineHeight, _theme.Mid);
@@ -765,8 +837,8 @@ public sealed partial class Editor
 
         if (my >= ModeRowY && my < ModeRowY + 8)
         {
-            int tab = (mx - 2) / 22;
-            if (mx >= 2 && tab < 4)
+            int tab = (mx - 2) / TabStep;
+            if (mx >= 2 && tab <= KindAll)
             {
                 if (_creating)
                 {
@@ -774,7 +846,8 @@ public sealed partial class Editor
                     return;
                 }
 
-                OpenChooser(tab);
+                if (tab == KindAll) OpenAllChooser();
+                else OpenChooser(tab);
             }
 
             return;
@@ -873,9 +946,10 @@ public sealed partial class Editor
     {
         Graphics.FillRect(Ui, 0, ModePanelTop, LeftWidth, 1, _theme.Mid);
         Graphics.FillRect(Ui, LeftWidth - 1, 0, 1, ToolbarY, _theme.Mid);
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i <= KindAll; i++)
         {
-            Button(2 + (i * 22), ModeRowY, 21, ModeLabels[i], _mode == i);
+            bool on = i == KindAll ? _panel == PanelChooser && _chooserKind == KindAll : _mode == i;
+            Button(2 + (i * TabStep), ModeRowY, TabWidth, ModeLabels[i], on);
         }
 
         string name = _mode == ModeMap ? (_path.Length > 0 ? FileName(_path) : "untitled") : FileName(_assetPath);
@@ -1450,8 +1524,9 @@ public sealed partial class Editor
 
         if (my >= ModeRowY && my < ModeRowY + 8)
         {
-            int tab = (mx - 2) / 22;
-            return mx >= 2 && tab < 4 ? ModeNames[tab] + ": CHOOSE OR CREATE" : "";
+            int tab = (mx - 2) / TabStep;
+            if (mx >= 2 && tab == KindAll) return "ALL REGIONS, SPRITES AND ANIMATIONS ON THIS TILEMAP";
+            return mx >= 2 && tab < KindAll ? ModeNames[tab] + ": CHOOSE OR CREATE" : "";
         }
 
         bool toolsRow = my >= ModeToolsY && my < ModeToolsY + 8;

@@ -148,6 +148,7 @@ internal static class AuthoringSyscalls
             return c.NewString(request);
         });
         bind("apps.message", (c, _) => c.NewString(context!.App.Messages.TryDequeue(out string? message) ? message : string.Empty));
+        bind("apps.activations", (_, _) => context!.App.Activations);
         bind("apps.back", (_, _) => { Env().Back(context!.App); return 0; });
         bind("apps.get_clipboard", (c, _) => c.NewString(Env().Clipboard.GetText()));
         bind("apps.set_clipboard", (c, a) => { Env().Clipboard.SetText(Text(c, a[0])); return 0; });

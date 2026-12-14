@@ -81,9 +81,9 @@
       "width": 2,
       "height": 1,
       "actors": [
-        { "id": "zombie1", "x": 170, "y": 32, "sprite": "zombie", "flipX": true, "collider": [1, 0, 10, 18] },
-        { "id": "zombie_girl1", "x": 280, "y": 32, "sprite": "zombie_girl", "flipX": true, "collider": [1, 0, 10, 18] },
-        { "id": "robot1", "x": 200, "y": 118, "sprite": "robot", "flipX": true, "collider": [1, 0, 10, 18] }
+        { "id": "zombie1", "x": 170, "y": 32, "group": "enemies", "sprite": "zombie", "flipX": true, "collider": [1, 0, 10, 18] },
+        { "id": "zombie_girl1", "x": 280, "y": 32, "group": "enemies", "sprite": "zombie_girl", "flipX": true, "collider": [1, 0, 10, 18] },
+        { "id": "robot1", "x": 200, "y": 118, "group": "enemies", "sprite": "robot", "flipX": true, "collider": [1, 0, 10, 18] }
       ]
     }
   ]

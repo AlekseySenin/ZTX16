@@ -11,6 +11,13 @@ Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F
 
 ## Done in the latest sessions
 
+Level editor, second round (2026-12-14, the user's list of 7 points): MOVE / ROT / SCALE tools in the view;
+TILEMAP card with EDIT (opens the tilemap in F4; `Apps.Launch`, F7 rereads assets on `Apps.Activations()` change);
+the tilemap-area PICK window was removed; a click on an actor's picture chooses its visual; GROUP button: actor
+groups (`"group"` in `.level`, `Actor.Group`, `Level.FindGroup`, level stream version 2, version 1 still read);
+Graphics editor tab ALL (every region, sprite, animation on the open tilemap). LevelDemo animations rewritten with
+`tilemap`, `width`, `base` (the Graphics editor needs them) and split into idle, walk, jump, look, talk, crouch.
+
 Level editor (F7, `apps/Level/code`), 2026-12-14, from the user's mockup: layers tab, objects tab (tile regions,
 tilemap areas, sprites), actor cards with TRANSFORM / COLLIDER pages, view with zoom, grid, scroll bars, undo.
 Description: `Documents/11_Editor_Environment.md`, section 6. Platform: `LevelCodec`, syscalls `levels.*` (SDK

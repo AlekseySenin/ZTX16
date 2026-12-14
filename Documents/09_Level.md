@@ -78,7 +78,8 @@ An Actor Runtime Reference gives access to the current:
 
 Runtime changes do not modify the Level resource.
 
-Game code can obtain actors belonging to a logical layer, find actors by ID and manipulate runtime references.
+Game code can obtain actors belonging to a logical layer, find actors by ID, get the actors of a group
+(`Level.FindGroup`) and manipulate runtime references.
 
 ## Rasterization
 

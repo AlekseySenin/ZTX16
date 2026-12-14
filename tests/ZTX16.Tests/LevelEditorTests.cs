@@ -82,7 +82,7 @@ public class LevelEditorTests
     public void DuplicatingAnActorAndSavingWritesIt()
     {
         using var env = OpenEditor();
-        env.Click(17, 93);                       // SELECT on the first actor card (night1)
+        env.Click(40, 114);                      // the first actor card (night1)
         env.Press(Key.D, ctrl: true);            // duplicate
         env.Press(Key.S, ctrl: true);
         env.Tick();
@@ -111,6 +111,62 @@ public class LevelEditorTests
         Assert.StartsWith("layer", layers[1].Name);
         Assert.Equal("world", layers[1].Tilemap);
         Assert.Empty(layers[1].Actors);
+    }
+
+    [Fact]
+    public void AGroupIsMadeFromTheActorCard()
+    {
+        using var env = OpenEditor();
+        env.Click(17, 93);                       // GROUP on the first actor card (night1)
+        env.Click(100, 166);                     // + NEW GROUP (after "(NO GROUP)" and "enemies")
+        env.Text("sky");
+        env.Press(Key.Enter);
+        env.Press(Key.S, ctrl: true);
+        env.Tick();
+        Assert.Equal("sky", Read(env, "/Demo/levels/crypt.level").Layers[0].Actors[0].Group);
+    }
+
+    [Fact]
+    public void ClickingTheActorPictureChangesItsVisual()
+    {
+        using var env = OpenEditor();
+        LevelActor before = Read(env, "/Demo/levels/crypt.level").Layers[0].Actors[0];
+        env.Click(17, 125);                      // the picture of night1
+        env.Click(200, 195);                     // the first tile region of the tilemap
+        env.Press(Key.S, ctrl: true);
+        env.Tick();
+        LevelActor after = Read(env, "/Demo/levels/crypt.level").Layers[0].Actors[0];
+        Assert.Equal(LevelVisual.TileRegion, after.Visual);
+        Assert.NotEqual((before.RegionX, before.RegionY, before.RegionWidth, before.RegionHeight),
+            (after.RegionX, after.RegionY, after.RegionWidth, after.RegionHeight));
+    }
+
+    [Fact]
+    public void TheRotateAndScaleToolsWorkInTheView()
+    {
+        using var env = OpenEditor();
+        env.Press(Key.R);
+        env.Drag(200, 24, 138, 100, steps: 8);  // night1's pivot is at (138, 24): a quarter turn
+        env.Press(Key.S);
+        env.Drag(160, 24, 182, 24, steps: 4);   // twice as far from the pivot: twice the scale
+        env.Press(Key.S, ctrl: true);
+        env.Tick();
+        LevelActor night1 = Read(env, "/Demo/levels/crypt.level").Layers[0].Actors[0];
+        Assert.InRange(night1.Rotation, 89f, 91f);
+        Assert.InRange(night1.ScaleX, 7.5f, 8.5f);
+        Assert.Equal(night1.ScaleX, night1.ScaleY);
+    }
+
+    [Fact]
+    public void GroupsLoadIntoTheRuntime()
+    {
+        string json = """{ "layers": [ { "name": "a", "width": 1, "height": 1, "actors": [ { "id": "e1", "x": 1, "y": 2, "group": "enemies" }, { "id": "p", "x": 0, "y": 0 } ] } ] }""";
+        LevelDefinition level = LevelFormat.ParseJson(json, "t.level");
+        Assert.Equal("enemies", level.Layers[0].Actors[0].Group);
+        Assert.Null(level.Layers[0].Actors[1].Group);
+        Assert.Contains("\"group\": \"enemies\"", LevelFormat.FormatJson(level));
+        LevelDefinition back = LevelFormat.FromStream(LevelFormat.ToStream(level), "t");
+        Assert.Equal(level.Layers[0].Actors, back.Layers[0].Actors);
     }
 
     [Fact]
