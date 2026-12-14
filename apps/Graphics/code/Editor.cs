@@ -101,6 +101,10 @@ public sealed partial class Editor : ICartridge
     private int _viewScrollX, _viewScrollY;
     private int _selTileX, _selTileY, _selTileWidth = 1, _selTileHeight = 1;
     private int _dragTileX = -1, _dragTileY;
+    // MAP mode: a press inside the selected tile block drags the block (in whole tiles); a click without a drag
+    // selects the one tile, as elsewhere.
+    private bool _blockMove, _blockMoved;
+    private int _blockGrabX, _blockGrabY, _blockPressX, _blockPressY;
     private bool _grid;
 
     // Main screen.
@@ -339,6 +343,12 @@ public sealed partial class Editor : ICartridge
         {
             _painting = false;
             _dragBar = 0;
+            if (_blockMove && !_blockMoved)
+            {
+                SetBlock(_blockPressX, _blockPressY, 1, 1);
+            }
+
+            _blockMove = false;
             _dragTileX = -1;
             _selAnchorX = -1;
             FinishRectDrag();
@@ -448,7 +458,29 @@ public sealed partial class Editor : ICartridge
                 return;
             }
 
-            if (leftPressed)
+            int bx, by, bw, bh;
+            Block(out bx, out by, out bw, out bh);
+            int tileX = tx / Tile, tileY = ty / Tile;
+            if (leftPressed && _mode == ModeMap && !_creating && tileX >= bx && tileY >= by && tileX < bx + bw && tileY < by + bh)
+            {
+                _blockMove = true;
+                _blockMoved = false;
+                _blockGrabX = tileX - bx;
+                _blockGrabY = tileY - by;
+                _blockPressX = tileX;
+                _blockPressY = tileY;
+            }
+            else if (left && _blockMove)
+            {
+                int nx = Clamp(tileX - _blockGrabX, 0, TilesPerSide - bw), ny = Clamp(tileY - _blockGrabY, 0, TilesPerSide - bh);
+                if (nx != bx || ny != by)
+                {
+                    _blockMoved = true;
+                    SetBlock(nx, ny, bw, bh);
+                    Status("Area at tile " + nx.ToString() + ", " + ny.ToString());
+                }
+            }
+            else if (leftPressed)
             {
                 _dragTileX = tx / Tile;
                 _dragTileY = ty / Tile;

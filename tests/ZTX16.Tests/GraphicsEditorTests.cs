@@ -647,6 +647,30 @@ public class GraphicsEditorTests
     }
 
     [Fact]
+    public void DraggingInsideTheSelectedTileAreaMovesIt()
+    {
+        var pixels = new byte[65536];
+        Array.Fill(pixels, (byte)7);
+        using EnvironmentDriver env = Start(pixels);        // the 4×4 tile area at tile (0, 0)
+        DragTiles(env, 1, 1, 5, 3);                         // moved by (4, 2): now at tile (4, 2)
+        env.Press(Key.Delete);                              // clears the area
+        Save(env);
+        byte[] saved = ReadPixels(env, "/Art/tilemaps/art.png");
+        Assert.Equal(7, Pixel(saved, 0, 0));
+        Assert.Equal(0, Pixel(saved, 16, 8));
+        Assert.Equal(0, Pixel(saved, 31, 23));
+        Assert.Equal(7, Pixel(saved, 32, 24));
+
+        env.Click(Tile(5, 3).X, Tile(5, 3).Y);              // a click inside without a drag: just that tile
+        env.Click(Tile(0, 0).X, Tile(0, 0).Y);              // outside: a new one-tile area
+        env.Press(Key.Delete);
+        Save(env);
+        saved = ReadPixels(env, "/Art/tilemaps/art.png");
+        Assert.Equal(0, Pixel(saved, 0, 0));
+        Assert.Equal(7, Pixel(saved, 4, 4));
+    }
+
+    [Fact]
     public void AKeyframeIsDraggedAlongTheTimeline()
     {
         using EnvironmentDriver env = Start();

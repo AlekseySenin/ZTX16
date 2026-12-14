@@ -756,7 +756,8 @@ structs, which the VM does not support; C# 12 uses arrays.
 - **Mode panel** (bottom left): MAP · RGN · SPR · ANIM. A tab opens a chooser over the left column: "+ NEW", the
   files of that kind in the project folder, "OTHER FOLDER...". Opening an asset also opens the tilemap it names
   (asking to save changes first). Under the tabs: the file name (`*` = unsaved) and the mode's tools.
-  - MAP: pixel editing only. RGN: SELECT (rectangle tool), SAVE; the region is the main screen's area.
+  - MAP: pixel editing only; on the tilemap a drag inside the selected tile area moves it (whole tiles), a click
+    without a drag selects one tile. RGN: SELECT (rectangle tool), SAVE; the region is the main screen's area.
   - SPR: SELECT (re-picks the sprite's tiles from a rectangle), SWAP (click a sprite tile in the main screen, then a
     tilemap tile), SAVE. The main screen shows the composed sprite (painting happens in MAP or RGN).
   - ANIM: timeline (one cell per tick, scroll with the wheel or the bar under it, click/drag to scrub, drag a keyframe (not the first) to move it between its neighbours; keyframes,
