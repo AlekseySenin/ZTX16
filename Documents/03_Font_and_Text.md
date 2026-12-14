@@ -148,28 +148,40 @@ Layout (the user's mockup, adapted to 384×256):
 
 | Area | What it does |
 |---|---|
-| Top bar | NEW, OPEN, SAVE, SAVE AS, IMPORT, EXPORT; the font name (`*` when unsaved); the glyph size in tiles and the line height |
+| Top bar | NEW, OPEN, SAVE, SAVE AS, IMPORT, EXPORT; the font name (`*` when unsaved); the glyph size (shown only); the line height |
 | Glyph canvas (upper left) | The selected slot's glyph, zoomed to fit, with a pixel grid (tile edges brighter) and the advance as a green line |
 | Properties row | Advance (− / + or the wheel); the slot's character: ASCII slots show it, custom slots show `U+XXXX` (click, then type the character; right click unmaps); the ink colour |
-| Tool strip | BR brush, ER eraser, FL fill, PK pipette, SL select; FH / FV flip; CP copy; PS paste |
-| Glyph list (lower left) | Tab, ASCII 32..126, then slots 128..255: glyph picture, slot number, name (the character, `U+XXXX` or UNMAPPED), NO GLYPH when it has none |
+| Tool strip | Picture buttons: brush, eraser, fill, pipette, select; flip left-right, flip up-down; copy; paste |
+| CHOOSE GLYPH bar | Above the list: the button, and the selected slot's glyph number (`G33`; `+2` when two more slots share it) |
+| Glyph list (lower left) | Tab, ASCII 32..126, then slots 128..255: glyph picture, slot number, name (the character, `U+XXXX` or UNMAPPED), glyph number or NO GLYPH |
 | Tilemap (right) | The font's tilemap with its own scroll bar; the selected glyph is framed |
-| Text preview (lower right) | Click and type: the text is laid out as the renderer does (advances, line height, word wrap) in one colour; X1 / X2 size; characters the font does not map are counted and underlined red |
+| Text preview (lower right) | Click and type: the text is laid out as the renderer does (advances, line height, word wrap) in one colour; X1 / X2 size; characters the font does not map are counted and underlined red. It starts with "The quick brown fox jumps over the lazy dog. SPHINX OF BLACK QUARTZ JUDGE MY VOW. 0123456789" |
 | Status bar (bottom) | The explanation of the control under the mouse, messages, or the keys |
+
+**Glyph numbers.** Glyph cells are counted from the top-left corner of the tilemap, left to right, then down
+(`64 / glyph width` cells to a row). NEW and IMPORT put ASCII 32..126 into cells 0..94, so glyph 33 is `A`. A glyph
+placed with Shift on any tile is not on a cell: the list shows its tile instead (`T3842`).
 
 How it works:
 
-- NEW asks for a name and makes `fonts/<name>.font` with its own tilemap `tilemaps/<name>.png`, starting from the
-  built-in 8×8 glyphs for ASCII 32..126 (laid out from the top-left corner, 32 to a row). Custom slots start empty and
-  unmapped.
+- **The glyph size is chosen only when a font is made**: the name window of NEW, IMPORT and SAVE AS has the glyph
+  width and height in tiles (with the size in pixels). The top bar only shows it. Line height stays editable.
+- NEW makes `fonts/<name>.font` with its own tilemap `tilemaps/<name>.png`. ASCII 32..126 get the built-in 8×8 glyphs,
+  each in the top-left corner of its cell (cut if the cell is smaller). Line height = glyph height + 1, advance = glyph
+  width. Custom slots start empty and unmapped. Glyphs that do not fit on the tilemap are left out (the status says how
+  many fit).
+- IMPORT makes a new font from a PNG glyph sheet: the file (host dialog), then the name window. The sheet becomes the
+  new font's tilemap from its top-left corner (colours mapped to the palette; the sheet's most common colour is the
+  background and becomes empty), and ASCII 32..126 take the glyph cells in order.
 - OPEN lists the fonts of every project. `EDIT name.font` in the Console opens a font directly.
 - SAVE writes the font and its tilemap (with the project's `palettes/default.pal`). SAVE AS writes the font under a new
-  name; it keeps using the same tilemap.
-- IMPORT puts a PNG onto the tilemap from its top-left corner (colours mapped to the palette); EXPORT writes the
-  tilemap as a PNG. Both use the host's file dialogs.
+  name with the size chosen in the window, keeping the same tilemap; a size at which a glyph would no longer fit is
+  refused. EXPORT writes the tilemap as a PNG.
+- **CHOOSE GLYPH** gives the selected slot any glyph, also one other slots use (so one glyph can serve several
+  characters): type the glyph number and Enter, or click the glyph on the tilemap (Shift: any tile). Esc cancels.
 - Tilemap: a click selects the slot whose glyph is there; a right click moves the selected slot's glyph to the glyph
-  cell under the mouse (cells counted from the top-left corner; with Shift, any tile). A slot without a glyph has a
-  GIVE IT A PLACE button: the next empty glyph-sized place on the tilemap.
+  cell under the mouse (with Shift, any tile). A slot without a glyph has a GIVE IT A PLACE button: the next empty
+  glyph-sized place on the tilemap.
 - Brush: left draws in the ink colour, right erases. Fill: left fills with ink, right with nothing. The pipette takes
   the ink from the glyph. The select tool drags a rectangle; flip, copy and Delete use the selection or else the whole
   glyph; paste goes to the selection's corner or the glyph's.
@@ -179,7 +191,6 @@ How it works:
 - Keys: B E F I S tools, H / V flip, Delete clears, Ctrl+C / Ctrl+V, Ctrl+Z / Ctrl+Y undo and redo (30 steps, glyph
   pixels and font settings), Ctrl+S save, Ctrl+N new, Ctrl+O open, Up / Down / PgUp / PgDn / Home / End move through the
   list, Esc clears the selection, then leaves.
-- Changing the glyph size keeps every glyph's lower-left tile; it is refused if a glyph would no longer fit.
 
 Platform side: the authoring syscalls `fonts.load`, `fonts.save` (checked as the build checks), `fonts.tilemap`,
 `fonts.error` and `fonts.system_glyphs` (SDK class `Fonts`), with the font as one flat integer array (`FontCodec`).

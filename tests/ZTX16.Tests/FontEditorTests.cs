@@ -168,3 +168,94 @@ public class FontEditorTests
         Assert.Contains("\"unicode\": \"Ж\"", env.Workspace.ReadText("/Hello/fonts/pixel.font")!);
     }
 }
+
+public class FontEditorGlyphTests
+{
+    private static EnvironmentDriver Start()
+    {
+        var env = new EnvironmentDriver();
+        string source = Path.Combine(CartridgeCompiler.RepositoryRoot, "samples", "HelloSquare");
+        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            string relative = Path.GetRelativePath(source, file).Replace('\\', '/');
+            if (!relative.StartsWith("bin/") && !relative.StartsWith("obj/"))
+            {
+                env.Workspace.CreateDirectory("/Hello/" + Path.GetDirectoryName(relative)!.Replace('\\', '/'));
+                Assert.Equal("", env.Workspace.WriteBytes("/Hello/" + relative, File.ReadAllBytes(file)));
+            }
+        }
+
+        Assert.True(env.Environment.SwitchTo("font"));
+        env.Environment.AfterTick();
+        env.Tick(2);
+        return env;
+    }
+
+    private static FontDefinition Font(EnvironmentDriver env, string name) =>
+        FontFormat.ParseJson(env.Workspace.ReadText("/Hello/fonts/" + name + ".font")!, name);
+
+    [Fact]
+    public void TheGlyphSizeIsChosenWhenTheFontIsMade()
+    {
+        using EnvironmentDriver env = Start();
+        env.Click(5, 249);                                // NEW
+        env.Click(190, 126);                              // glyph height + : 2x3 tiles (8x12 pixels)
+        env.Text("tall");
+        env.Press(Key.Enter);
+        FontDefinition font = Font(env, "tall");
+        Assert.Equal(2, font.GlyphWidth);
+        Assert.Equal(3, font.GlyphHeight);
+        Assert.Equal((58 * 64) + 2, font.GlyphTiles['A']); // glyph cell 33: second row of 32, third column
+        Assert.Equal(13, font.LineHeight);
+    }
+
+    [Fact]
+    public void ImportMakesANewFontFromAPngSheet()
+    {
+        using EnvironmentDriver env = Start();
+        env.Dialogs.Answer = Path.Combine(CartridgeCompiler.RepositoryRoot, "samples", "HelloSquare", "tilemaps", "art.png");
+        env.Click(105, 249);                              // IMPORT
+        env.Tick(2);
+        for (int i = 0; i < 3; i++)
+        {
+            env.Press(Key.Backspace);                     // the name starts as "art", which is taken
+        }
+
+        env.Text("sheet");
+        env.Press(Key.Enter);
+        FontDefinition font = Font(env, "sheet");
+        Assert.Equal("sheet", font.Tilemap);
+        Assert.Equal(62 * 64, font.GlyphTiles[' ']);
+        byte[] art = TilemapFormat.Pixels(TilemapFormat.FromPng(env.Workspace.ReadBytes("/Hello/tilemaps/art.png")!, "art"), "art");
+        byte[] sheet = TilemapFormat.Pixels(TilemapFormat.FromPng(env.Workspace.ReadBytes("/Hello/tilemaps/sheet.png")!, "sheet"), "sheet");
+        int background = art.GroupBy(p => p).OrderByDescending(g => g.Count()).First().Key;
+        Assert.Equal(art.Select(p => p == background ? (byte)0 : p).ToArray(), sheet); // the background becomes empty
+    }
+
+    [Fact]
+    public void ChooseGlyphSharesAGlyphByNumberOrOnTheTilemap()
+    {
+        using EnvironmentDriver env = Start();
+        env.Click(5, 249);
+        env.Text("pixel");
+        env.Press(Key.Enter);
+        env.Press(Key.Home);
+        for (int i = 0; i < 12; i++)
+        {
+            env.Press(Key.PageDown);                      // slot 128
+        }
+
+        env.Click(10, 121);                               // CHOOSE GLYPH
+        env.Text("33");                                   // glyph 33 is 'A'
+        env.Press(Key.Enter);
+
+        env.Press(Key.Down);                              // slot 129
+        env.Click(10, 121);
+        env.Click(131, 231);                              // 'A' on the tilemap
+
+        env.Press(Key.S, ctrl: true);
+        FontDefinition font = Font(env, "pixel");
+        Assert.Equal(font.GlyphTiles['A'], font.GlyphTiles[128]);
+        Assert.Equal(font.GlyphTiles['A'], font.GlyphTiles[129]);
+    }
+}

@@ -17,7 +17,9 @@ Font system and Font editor (F6, `apps/Font/code`), 2026-12-14, from the user's 
   (surrogate pairs = one character) and looks them up in the font. Unmapped characters draw the `?` glyph: an interim
   policy, the spec leaves it open (`TextRenderer.MissingSlot`).
 - Editor: canvas, tools (brush, eraser, fill, pipette, select, flip, copy, paste), slot list, tilemap, text preview,
-  NEW (from the built-in 8x8 ASCII glyphs), OPEN, SAVE, SAVE AS, IMPORT/EXPORT of the tilemap PNG, undo.
+  NEW (from the built-in 8x8 ASCII glyphs), IMPORT (a new font from a PNG sheet), OPEN, SAVE, SAVE AS, EXPORT,
+  undo. The glyph size is chosen only in NEW / IMPORT / SAVE AS. CHOOSE GLYPH shares a glyph between slots (by glyph
+  number or a tilemap click). Tool buttons are pictures.
   Platform: `FontCodec`, syscalls `fonts.*` (SDK `Fonts`). Full description: `Documents/03_Font_and_Text.md`.
 - Open design questions (missing glyph policy, glyph sizes, normalization, ...) are listed there, section 8.
 

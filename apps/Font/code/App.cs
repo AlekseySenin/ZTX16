@@ -17,12 +17,12 @@ public sealed partial class App : ICartridge
     private const int ToolbarY = 245, StatusH = 11;
     private const int CanvasX = 2, CanvasY = 152, CanvasW = 115, CanvasH = 91;
     private const int PropsY = 141, ToolsY = 130;
-    private const int ListX = 2, ListY = 13, ListW = 110, ListH = 114;
-    private const int MapX = 121, MapY = 47, MapW = 256, MapH = 196;
-    private const int PreviewX = 121, PreviewY = 13, PreviewW = 261, PreviewH = 32;
+    private const int ListX = 2, ListY = 13, ListW = 110, ListH = 102, ListHeadY = 117;
+    private const int MapX = 121, MapY = 55, MapW = 256, MapH = 188;
+    private const int PreviewX = 121, PreviewY = 13, PreviewW = 261, PreviewH = 40;
     private const int WindowNone = 0, WindowName = 1, WindowOpen = 2, WindowConfirm = 3;
-    private const int NameNew = 0, NameSaveAs = 1;
-    private const int PendingNew = 1, PendingOpen = 2, PendingPath = 3;
+    private const int NameNew = 0, NameSaveAs = 1, NameImport = 2;
+    private const int PendingNew = 1, PendingOpen = 2, PendingPath = 3, PendingImport = 4;
     private const int Slots = 256, FirstCustom = 128, Custom = 128;
     private const int MissingSlot = 63;     // '?': what the renderer draws for an unmapped character (interim policy)
     private const int MaxUndo = 30;
@@ -36,8 +36,8 @@ public sealed partial class App : ICartridge
         "A NEW FONT IN THIS PROJECT, STARTING FROM THE BUILT-IN 8X8 ASCII GLYPHS (CTRL+N)",
         "OPEN A FONT OF A PROJECT (CTRL+O)",
         "SAVE THE FONT AND ITS TILEMAP (CTRL+S)",
-        "SAVE THE FONT UNDER A NEW NAME (IT KEEPS USING THE SAME TILEMAP)",
-        "IMPORT A PNG ONTO THE TILEMAP, FROM ITS TOP-LEFT CORNER",
+        "SAVE THE FONT UNDER A NEW NAME, WITH ITS GLYPH SIZE (SAME TILEMAP)",
+        "A NEW FONT FROM A PNG GLYPH SHEET: ASCII 32-126 IN GLYPH CELLS FROM THE TOP LEFT",
         "EXPORT THE TILEMAP AS A PNG",
     };
 
@@ -68,7 +68,9 @@ public sealed partial class App : ICartridge
     private int _mapScroll;
     private bool _typing;               // the preview takes the keyboard
     private bool _assigning;            // the next typed character becomes the slot's Unicode character
-    private string _sample = "The quick brown fox jumps over the lazy dog. 0123456789";
+    private bool _choosing;             // CHOOSE GLYPH: a typed glyph number or a click on the tilemap gives the slot a glyph
+    private string _chooseText = "";
+    private string _sample = "The quick brown fox jumps over the lazy dog. SPHINX OF BLACK QUARTZ JUDGE MY VOW. 0123456789";
     private int _previewScale = 1;
 
     // Undo.
@@ -84,6 +86,9 @@ public sealed partial class App : ICartridge
     private int _dialog;                // 1 import, 2 export
     private int _window;
     private int _namePurpose;
+    private int _newGw = 2, _newGh = 2;      // the glyph size chosen in the name window
+    private byte[]? _sheet;                  // the PNG being imported as a new font
+    private int _sheetW, _sheetH;
     private string _name = "";
     private int _pending;
     private string _pendingPath = "";
@@ -139,6 +144,10 @@ public sealed partial class App : ICartridge
             if (_assigning)
             {
                 AssignKeys(typed);
+            }
+            else if (_choosing)
+            {
+                ChooseKeys(typed);
             }
             else if (_typing)
             {
@@ -236,6 +245,7 @@ public sealed partial class App : ICartridge
     private void SelectSlot(int slot)
     {
         _slot = slot;
+        _choosing = false;
         _selW = 0;
         _assigning = false;
         int at = EntryIndex(slot), visible = ListH / RowH();
@@ -298,13 +308,13 @@ public sealed partial class App : ICartridge
 
         // Font-wide settings: glyph size in tiles and line height in pixels.
         x = 244;
-        int gwNow = _gw, ghNow = _gh, lineNow = _line;
-        _ui.Label("SIZE", x, ToolbarY + 2, Ui.Back);
-        int gw = _ui.Stepper(x + 17, ToolbarY + 1, 26, gwNow.ToString(), gwNow, 1, 8, "GLYPH WIDTH IN TILES (4 PIXELS EACH), THE SAME FOR EVERY GLYPH");
-        int gh = _ui.Stepper(x + 45, ToolbarY + 1, 26, ghNow.ToString(), ghNow, 1, 8, "GLYPH HEIGHT IN TILES (4 PIXELS EACH), THE SAME FOR EVERY GLYPH");
-        if (gw != _gw || gh != _gh)
+        // The glyph size is chosen when a font is made (NEW, IMPORT, SAVE AS); here it is only shown.
+        int lineNow = _line;
+        string size = SizeText(_gw, _gh);
+        _ui.Label("SIZE " + size, x + 4, ToolbarY + 2, Ui.Back);
+        if (_ui.Over(x, ToolbarY, 70, 11))
         {
-            Resize(gw, gh);
+            _ui.Tip = "GLYPH SIZE IN PIXELS. IT IS CHOSEN WITH NEW, IMPORT OR SAVE AS";
         }
 
         _ui.Label("LINE", x + 74, ToolbarY + 2, Ui.Back);
@@ -315,6 +325,12 @@ public sealed partial class App : ICartridge
             _line = line;
             _dirty = true;
         }
+    }
+
+    private static string SizeText(int gw, int gh)
+    {
+        int w = gw * 4, h = gh * 4;
+        return w.ToString() + "X" + h.ToString();
     }
 
     private void Command(int i)
@@ -339,6 +355,7 @@ public sealed partial class App : ICartridge
         if (_fontPath.Length == 0) return _status;
         if (_typing) return "TYPE TO TRY THE FONT. ENTER: NEW LINE. ESC OR A CLICK ELSEWHERE: DONE";
         if (_assigning) return "TYPE THE CHARACTER THIS SLOT DRAWS. DELETE: UNMAP. ESC: CANCEL";
+        if (_choosing) return "TYPE A GLYPH NUMBER AND ENTER, OR CLICK A GLYPH ON THE TILEMAP. ESC: CANCEL";
         return "B E F I S: TOOLS  H V: FLIP  CTRL+C V: COPY PASTE  CTRL+Z Y: UNDO REDO  UP DOWN: GLYPH";
     }
 
@@ -438,7 +455,7 @@ public sealed partial class App : ICartridge
         return -1;
     }
 
-    private void Resize(int gw, int gh)
+    private bool Resize(int gw, int gh)
     {
         for (int s = 0; s < Slots; s++)
         {
@@ -447,7 +464,7 @@ public sealed partial class App : ICartridge
             {
                 int slot = s;
                 Status("Slot " + slot.ToString() + "'s glyph would not fit on the tilemap at that size");
-                return;
+                return false;
             }
         }
 
@@ -456,6 +473,7 @@ public sealed partial class App : ICartridge
         _gh = gh;
         _selW = 0;
         _dirty = true;
+        return true;
     }
 
     // ---- undo -------------------------------------------------------------------------------------------------

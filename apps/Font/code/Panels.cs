@@ -458,18 +458,195 @@ public sealed partial class App
         }
     }
 
+    // 7x7 pictures of the tools, top row first ('#' drawn), as in the graphics editor.
+    private static readonly string[] IconArt =
+    {
+        ".....## ....### ...###. ..###.. .###... ##..... #......",   // brush
+        "....... ..####. .#..##. #..###. ####.#. #..##.. ####...",   // eraser
+        "..#.... .#.#... #...#.. #####.# .###..# ..#...# .......",   // fill
+        ".....## ....### ...###. ..#.#.. .#.#... #.#.... ##.....",   // pipette
+        "###.### #.....# ....... #.....# ....... #.....# ###.###",   // select
+        "...#... .#.#.#. ##.#.## ###.### ##.#.## .#.#.#. ...#...",   // flip horizontally
+        "...#... .#####. ..###.. ####### ..###.. .#####. ...#...",   // flip vertically
+        "####... #..#... #..#### ####..# ...#..# ...#### .......",   // copy
+        ".##.##. #.###.# #.....# #.###.# #.....# #.###.# #######",   // paste
+    };
+
+    private byte[][] _iconLight = new byte[0][];
+    private byte[][] _iconDark = new byte[0][];
+
+    private void BuildIcons()
+    {
+        _iconLight = new byte[IconArt.Length][];
+        _iconDark = new byte[IconArt.Length][];
+        for (int i = 0; i < IconArt.Length; i++)
+        {
+            _iconLight[i] = IconPixels(i, Ui.Light);
+            _iconDark[i] = IconPixels(i, Ui.Back);
+        }
+    }
+
+    // An icon's 7x7 pixels in one colour (rows from the bottom).
+    private static byte[] IconPixels(int icon, int color)
+    {
+        byte[] pixels = new byte[49];
+        List<string> rows = Strings.Split(IconArt[icon], ' ');
+        for (int r = 0; r < 7 && r < rows.Count; r++)
+        {
+            string row = rows[r];
+            for (int c = 0; c < 7 && c < row.Length; c++)
+            {
+                if (row[c] == '#')
+                {
+                    pixels[((6 - r) * 7) + c] = (byte)color;
+                }
+            }
+        }
+
+        return pixels;
+    }
+
+    // A tool button with a picture.
+    private bool IconButton(int x, int y, int icon, bool on, string tip)
+    {
+        bool over = _ui.Over(x, y, 12, 9);
+        if (over)
+        {
+            _ui.Tip = tip;
+        }
+
+        _ui.Rect(x, y, 12, 9, on ? Ui.Accent : over ? Ui.Soft : Ui.Mid);
+        Graphics.DrawPixels(Ui.Layer, x + 3, y + 1, on || over ? _iconDark[icon] : _iconLight[icon], 7, 0, 0, 7, 7, 1, true);
+        return over && _ui.LeftHit;
+    }
+
     private void ToolsRow()
     {
-        int x = CanvasX, w = 12;
-        if (_ui.Button(x, ToolsY, w, "BR", _tool == ToolBrush, "BRUSH (B)")) _tool = ToolBrush;
-        if (_ui.Button(x + 13, ToolsY, w, "ER", _tool == ToolEraser, "ERASER (E)")) _tool = ToolEraser;
-        if (_ui.Button(x + 26, ToolsY, w, "FL", _tool == ToolFill, "FILL (F)")) _tool = ToolFill;
-        if (_ui.Button(x + 39, ToolsY, w, "PK", _tool == ToolPick, "PIPETTE: PICK THE INK FROM THE GLYPH (I)")) _tool = ToolPick;
-        if (_ui.Button(x + 52, ToolsY, w, "SL", _tool == ToolSelect, "SELECT A RECTANGLE (S)")) _tool = ToolSelect;
-        if (_ui.Button(x + 65, ToolsY, w, "FH", false, "FLIP THE SELECTION OR THE GLYPH LEFT-RIGHT (H)")) Flip(true);
-        if (_ui.Button(x + 78, ToolsY, w, "FV", false, "FLIP THE SELECTION OR THE GLYPH UP-DOWN (V)")) Flip(false);
-        if (_ui.Button(x + 91, ToolsY, w, "CP", false, "COPY THE SELECTION OR THE GLYPH (CTRL+C)")) CopyGlyph();
-        if (_ui.Button(x + 104, ToolsY, w, "PS", false, "PASTE AT THE SELECTION OR THE GLYPH'S CORNER (CTRL+V)")) PasteGlyph();
+        if (_iconLight.Length == 0)
+        {
+            BuildIcons();
+        }
+
+        int x = CanvasX, y = ToolsY;
+        if (IconButton(x, y, 0, _tool == ToolBrush, "BRUSH: LEFT DRAWS, RIGHT ERASES (B)")) _tool = ToolBrush;
+        if (IconButton(x + 13, y, 1, _tool == ToolEraser, "ERASER (E)")) _tool = ToolEraser;
+        if (IconButton(x + 26, y, 2, _tool == ToolFill, "FILL (F)")) _tool = ToolFill;
+        if (IconButton(x + 39, y, 3, _tool == ToolPick, "PIPETTE: PICK THE INK FROM THE GLYPH (I)")) _tool = ToolPick;
+        if (IconButton(x + 52, y, 4, _tool == ToolSelect, "SELECT A RECTANGLE (S)")) _tool = ToolSelect;
+        if (IconButton(x + 65, y, 5, false, "FLIP THE SELECTION OR THE GLYPH LEFT-RIGHT (H)")) Flip(true);
+        if (IconButton(x + 78, y, 6, false, "FLIP THE SELECTION OR THE GLYPH UP-DOWN (V)")) Flip(false);
+        if (IconButton(x + 91, y, 7, false, "COPY THE SELECTION OR THE GLYPH (CTRL+C)")) CopyGlyph();
+        if (IconButton(x + 104, y, 8, false, "PASTE AT THE SELECTION OR THE GLYPH'S CORNER (CTRL+V)")) PasteGlyph();
+    }
+
+    // ---- choosing a glyph for a slot ----------------------------------------------------------------------------
+
+    // The glyph index of a tile: glyph cells counted from the top-left corner of the tilemap, left to right, then
+    // down (-1 when the glyph is not on a cell, i.e. placed with Shift on any tile).
+    private int GlyphIndex(int tile)
+    {
+        int col = tile % 64, row = tile / 64;
+        if (tile < 0 || col % _gw != 0 || (64 - row) % _gh != 0)
+        {
+            return -1;
+        }
+
+        return ((((64 - row) / _gh) - 1) * (64 / _gw)) + (col / _gw);
+    }
+
+    // The tile of a glyph index (-1 when it is outside the tilemap).
+    private int GlyphTile(int index)
+    {
+        int perRow = 64 / _gw, row = 64 - (((index / perRow) + 1) * _gh);
+        return index < 0 || row < 0 ? -1 : (row * 64) + ((index % perRow) * _gw);
+    }
+
+    private string GlyphLabel(int tile)
+    {
+        int index = GlyphIndex(tile);
+        return tile < 0 ? "NO GLYPH" : index >= 0 ? "G" + index.ToString() : "T" + tile.ToString();
+    }
+
+    // The bar above the list: the selected slot's glyph and the CHOOSE GLYPH button.
+    private void ListHead()
+    {
+        int y = ListHeadY;
+        if (_ui.Button(ListX, y, 58, "CHOOSE GLYPH", _choosing, "GIVE THIS SLOT ANY GLYPH (ALSO A SHARED ONE): TYPE ITS NUMBER OR CLICK THE TILEMAP"))
+        {
+            _choosing = !_choosing;
+            _chooseText = "";
+            _assigning = false;
+            _typing = false;
+        }
+
+        if (_choosing)
+        {
+            _ui.Rect(ListX + 60, y, ListW - 54, 9, Ui.Back);
+            _ui.Frame(ListX + 60, y, ListW - 54, 9, Ui.Accent);
+            _ui.Label("G" + _chooseText + ((_blink / 15) % 2 == 0 ? "_" : ""), ListX + 63, y + 1, Ui.Accent);
+            return;
+        }
+
+        int shared = SharedCount(), tile = _tiles[_slot];
+        string text = GlyphLabel(tile);
+        if (shared > 0 && tile >= 0)
+        {
+            text = text + " +" + shared.ToString();
+        }
+
+        _ui.Label(text, ListX + 62, y + 1, tile < 0 ? Ui.Mid : Ui.Light, ListW - 56);
+        if (_ui.Over(ListX + 60, y, ListW - 54, 9))
+        {
+            _ui.Tip = shared > 0 ? "THE SLOT'S GLYPH NUMBER; " + shared.ToString() + " OTHER SLOTS USE THE SAME GLYPH" : "THE SLOT'S GLYPH NUMBER (CELLS FROM THE TOP LEFT OF THE TILEMAP)";
+        }
+    }
+
+    private void ChooseKeys(string typed)
+    {
+        for (int i = 0; i < typed.Length; i++)
+        {
+            if (typed[i] >= '0' && typed[i] <= '9' && _chooseText.Length < 4)
+            {
+                _chooseText = _chooseText + Strings.Sub(typed, i, 1);
+            }
+        }
+
+        if (Input.WasKeyTyped(Key.Backspace) && _chooseText.Length > 0)
+        {
+            _chooseText = Strings.Sub(_chooseText, 0, _chooseText.Length - 1);
+        }
+
+        if (Input.WasKeyPressed(Key.Escape))
+        {
+            _choosing = false;
+            return;
+        }
+
+        int index;
+        if ((Input.WasKeyPressed(Key.Enter) || Input.WasKeyPressed(Key.KeypadEnter)) && Strings.TryParseInt(_chooseText, out index))
+        {
+            int tile = GlyphTile(index);
+            if (tile < 0)
+            {
+                Status("There is no glyph " + index.ToString() + " on the tilemap");
+                return;
+            }
+
+            UseGlyph(tile);
+        }
+    }
+
+    // Gives the selected slot the glyph at a tile.
+    private void UseGlyph(int tile)
+    {
+        PushUndo();
+        _tiles[_slot] = tile;
+        _dirty = true;
+        _selW = 0;
+        _choosing = false;
+        int shared = SharedCount();
+        string label = GlyphLabel(tile);
+        Status(shared > 0 ? "Glyph " + label + " is now used by this slot and " + shared.ToString() + " more" : "This slot now uses glyph " + label);
     }
 
     // ---- the glyph list -----------------------------------------------------------------------------------------
@@ -490,6 +667,7 @@ public sealed partial class App
 
     private void ListPanel()
     {
+        ListHead();
         _ui.Rect(ListX - 1, ListY - 1, ListW + 8, ListH + 2, Ui.Dark);
         int rowH = RowH(), visible = ListH / rowH;
         if (_ui.Inside(ListX, ListY, ListW + 6, ListH) && _ui.Wheel != 0)
@@ -520,10 +698,7 @@ public sealed partial class App
             string name = SlotName(slot);
             bool unmapped = slot >= FirstCustom && _uni[slot - FirstCustom] == 0;
             _ui.Label(name, ListX + 44, ty, selected ? Ui.Accent : unmapped ? Ui.Mid : Ui.Light);
-            if (tile < 0)
-            {
-                _ui.Label("NO GLYPH", ListX + 78, ty, Ui.Mid);
-            }
+            _ui.Label(GlyphLabel(tile), ListX + 80, ty, tile < 0 ? Ui.Mid : Ui.Soft);
 
             if (over)
             {
@@ -580,7 +755,19 @@ public sealed partial class App
         Snap(px, py, _ui.Shift, out col, out row);
         FrameOnMap(col * 4, (row * 4) - bottom, GlyphW(), GlyphH(), Ui.Light);
         int owner = OwnerAt(px, py), slotNow = _slot;
-        string here = owner >= 0 ? "SLOT " + owner.ToString() + " (" + SlotName(owner) + "). " : "";
+        if (_choosing)
+        {
+            int index = GlyphIndex((row * 64) + col);
+            _ui.Tip = "CLICK: GIVE SLOT " + slotNow.ToString() + " THIS GLYPH" + (index >= 0 ? " (G" + index.ToString() + ")" : "") + ". SHIFT: ANY TILE";
+            if (_ui.LeftHit)
+            {
+                UseGlyph((row * 64) + col);
+            }
+
+            return;
+        }
+
+        string here = owner >= 0 ? "SLOT " + owner.ToString() + " (" + SlotName(owner) + ", " + GlyphLabel(_tiles[owner]) + "). " : "";
         _ui.Tip = here + "CLICK: EDIT IT. RIGHT CLICK: PUT SLOT " + slotNow.ToString() + "'S GLYPH HERE (SHIFT: ANY TILE)";
         if (_ui.LeftHit)
         {

@@ -165,9 +165,10 @@ public sealed partial class App
         Status("Saved " + Util.FileName(_fontPath) + " and tilemaps/" + _tilemap + ".png");
     }
 
-    // A new font named name: its own tilemap with the built-in 8x8 glyphs for ASCII 32..126, laid out from the
-    // top-left corner of the sheet, 32 to a row.
-    private void Create(string name)
+    // A new font named name with glyphs of gw x gh tiles and its own tilemap. ASCII 32..126 go into glyph cells
+    // counted from the top-left corner of the sheet (glyph index = cell number). Without a sheet the cells get the
+    // built-in 8x8 glyphs (cut to the cell, or in its top-left corner); with one, the sheet is the tilemap.
+    private void Create(string name, int gw, int gh, byte[]? sheet, int sheetW, int sheetH)
     {
         string path = _project + "/fonts/" + name + ".font";
         if (Workspace.Exists(path))
@@ -183,19 +184,77 @@ public sealed partial class App
         }
 
         Blank();
+        _gw = gw;
+        _gh = gh;
+        _line = (gh * 4) + 1;
+        int perRow = 64 / gw, placed = 0;
         int[] rows = Fonts.SystemGlyphs();
+        for (int i = 0; i < Slots; i++)
+        {
+            _adv[i] = gw * 4;
+        }
+
+        if (sheet != null)
+        {
+            // The sheet's most common colour is its background: it becomes 0, so that it is not part of the glyphs.
+            int[] counts = new int[32];
+            for (int i = 0; i < sheet.Length; i++)
+            {
+                counts[sheet[i] & 31]++;
+            }
+
+            int background = 0;
+            for (int c = 1; c < 32; c++)
+            {
+                if (counts[c] > counts[background])
+                {
+                    background = c;
+                }
+            }
+
+            for (int i = 0; i < sheet.Length; i++)
+            {
+                if (sheet[i] == background)
+                {
+                    sheet[i] = 0;
+                }
+            }
+
+            for (int y = 0; y < sheetH && y < 256; y++)
+            {
+                int ty = 256 - sheetH + y;      // the sheet's top row goes to the tilemap's top row
+                if (ty < 0) continue;
+                for (int x = 0; x < sheetW && x < 256; x++)
+                {
+                    _pixels[(ty * 256) + x] = sheet[(y * sheetW) + x];
+                }
+            }
+        }
+
         for (int i = 0; i < 95; i++)
         {
-            int col = (i % 32) * 2, row = 62 - ((i / 32) * 2);
-            _tiles[32 + i] = (row * 64) + col;
-            for (int r = 0; r < 8; r++)
+            int col = (i % perRow) * gw, row = 64 - (((i / perRow) + 1) * gh);
+            if (row < 0)
             {
-                int bits = rows[(i * 8) + r], y = (row * 4) + 7 - r;
-                for (int b = 0; b < 8; b++)
+                break;
+            }
+
+            _tiles[32 + i] = (row * 64) + col;
+            placed++;
+            if (sheet != null)
+            {
+                continue;
+            }
+
+            int cellTop = ((row + gh) * 4) - 1;
+            for (int r = 0; r < 8 && r < gh * 4; r++)
+            {
+                int bits = rows[(i * 8) + r];
+                for (int b = 0; b < 8 && b < gw * 4; b++)
                 {
                     if ((bits & (1 << b)) != 0)
                     {
-                        _pixels[(y * 256) + (col * 4) + b] = (byte)Ui.Light;
+                        _pixels[((cellTop - r) * 256) + (col * 4) + b] = (byte)Ui.Light;
                     }
                 }
             }
@@ -213,16 +272,24 @@ public sealed partial class App
         Save();
         if (!_dirty)
         {
-            Status("New font " + name + ": ASCII from the built-in 8x8 font. Slots 128-255 are yours to map");
+            string from = sheet != null ? "from " + Apps.DialogName() : "from the built-in 8x8 font";
+            string note = placed < 95 ? ". Only " + placed.ToString() + " ASCII glyphs fit the tilemap" : "";
+            Status("New font " + name + " (" + SizeText(gw, gh) + "): ASCII " + from + note);
         }
     }
 
+    // The font under a new name, with the glyph size chosen in the window.
     private void SaveAs(string name)
     {
         string path = _project + "/fonts/" + name + ".font";
         if (Workspace.Exists(path))
         {
             Status("fonts/" + name + ".font already exists");
+            return;
+        }
+
+        if ((_newGw != _gw || _newGh != _gh) && !Resize(_newGw, _newGh))
+        {
             return;
         }
 
@@ -276,9 +343,15 @@ public sealed partial class App
 
     // ---- import and export ------------------------------------------------------------------------------------
 
+    // A new font from a PNG glyph sheet: first the file, then its name and glyph size.
     private void Import()
     {
-        if (_fontPath.Length == 0) return;
+        if (_project.Length == 0)
+        {
+            Status("No project: make one in the Console (F2) with NEW name");
+            return;
+        }
+
         _dialog = Apps.OpenDialog("png") ? 1 : 0;
     }
 
@@ -316,21 +389,21 @@ public sealed partial class App
             }
             else
             {
-                int w = Images.ImportWidth(), h = Images.ImportHeight();
-                PushUndo();
-                for (int y = 0; y < h && y < 256; y++)
+                _sheet = image;
+                _sheetW = Images.ImportWidth();
+                _sheetH = Images.ImportHeight();
+                _dialog = 0;
+                if (_dirty)
                 {
-                    int ty = 256 - h + y;      // the image's top row goes to the tilemap's top row
-                    if (ty < 0) continue;
-                    for (int x = 0; x < w && x < 256; x++)
-                    {
-                        _pixels[(ty * 256) + x] = image[(y * w) + x];
-                    }
+                    _pending = PendingImport;
+                    _window = WindowConfirm;
+                }
+                else
+                {
+                    StartName(NameImport);
                 }
 
-                RebuildMono();
-                _dirty = true;
-                Status("Imported " + Apps.DialogName() + " onto the tilemap");
+                return;
             }
         }
         else
@@ -371,6 +444,10 @@ public sealed partial class App
 
             StartName(NameNew);
         }
+        else if (_pending == PendingImport)
+        {
+            StartName(NameImport);
+        }
         else if (_pending == PendingOpen)
         {
             OpenChooser();
@@ -400,6 +477,13 @@ public sealed partial class App
 
         _namePurpose = purpose;
         _name = "";
+        if (purpose == NameImport)
+        {
+            _name = Strings.ToLower(Util.Stem(Apps.DialogName()));
+        }
+
+        _newGw = purpose == NameSaveAs ? _gw : 2;
+        _newGh = purpose == NameSaveAs ? _gh : 2;
         _window = WindowName;
     }
 
@@ -445,7 +529,12 @@ public sealed partial class App
         _window = WindowNone;
         if (_namePurpose == NameNew)
         {
-            Create(_name);
+            Create(_name, _newGw, _newGh, null, 0, 0);
+        }
+        else if (_namePurpose == NameImport)
+        {
+            Create(_name, _newGw, _newGh, _sheet, _sheetW, _sheetH);
+            _sheet = null;
         }
         else
         {
@@ -485,17 +574,41 @@ public sealed partial class App
         }
 
         int w = 180, x = (W - w) / 2, y = 100, h = 50;
-        _ui.Rect(x, y, w, h, Ui.Dark);
-        _ui.Frame(x, y, w, h, Ui.Accent);
         if (_window == WindowName)
         {
-            _ui.Label(_namePurpose == NameNew ? "NEW FONT: NAME" : "SAVE THE FONT AS", x + 6, y + h - 12, Ui.Accent);
-            _ui.Rect(x + 6, y + 22, w - 12, 11, Ui.Back);
-            _ui.Label(_name + ((_blink / 20) % 2 == 0 ? "_" : ""), x + 9, y + 24, Ui.Light);
+            // Name and glyph size: the size is chosen only here, when a font is made.
+            h = 64;
+            _ui.Rect(x, y, w, h, Ui.Dark);
+            _ui.Frame(x, y, w, h, Ui.Accent);
+            string title = _namePurpose == NameNew ? "NEW FONT" : _namePurpose == NameImport ? "NEW FONT FROM " + Strings.ToUpper(Apps.DialogName()) : "SAVE THE FONT AS";
+            _ui.Label(title, x + 6, y + h - 11, Ui.Accent, w - 12);
+            _ui.Label("NAME", x + 6, y + 39, Ui.Soft);
+            _ui.Rect(x + 26, y + 37, w - 32, 11, Ui.Back);
+            _ui.Label(_name + ((_blink / 20) % 2 == 0 ? "_" : ""), x + 29, y + 39, Ui.Light);
+            int gwNow = _newGw, ghNow = _newGh;
+            _ui.Label("GLYPH", x + 6, y + 23, Ui.Soft);
+            _newGw = _ui.Stepper(x + 30, y + 22, 26, gwNow.ToString(), gwNow, 1, 8, "GLYPH WIDTH IN TILES (4 PIXELS EACH)");
+            _ui.Label("X", x + 59, y + 23, Ui.Soft);
+            _newGh = _ui.Stepper(x + 66, y + 22, 26, ghNow.ToString(), ghNow, 1, 8, "GLYPH HEIGHT IN TILES (4 PIXELS EACH)");
+            _ui.Label("TILES = " + SizeText(_newGw, _newGh) + " PIXELS", x + 96, y + 23, Ui.Light);
             if (_ui.Button(x + 6, y + 6, 40, "OK", true)) NameDone();
-            if (_ui.Button(x + w - 46, y + 6, 40, "CANCEL", false)) _window = WindowNone;
+            if (_ui.Button(x + w - 46, y + 6, 40, "CANCEL", false))
+            {
+                _window = WindowNone;
+                _sheet = null;
+            }
+
+            if (_ui.Tip.Length > 0)
+            {
+                _ui.Rect(0, 0, W, StatusH, Ui.Dark);
+                _ui.Label(_ui.Tip, 3, 2, Ui.Light, W - 4);
+            }
+
             return;
         }
+
+        _ui.Rect(x, y, w, h, Ui.Dark);
+        _ui.Frame(x, y, w, h, Ui.Accent);
 
         _ui.Label("THE FONT HAS UNSAVED CHANGES", x + 6, y + h - 14, Ui.Light, w - 12);
         if (_ui.Button(x + 6, y + 8, 44, "SAVE", true))
