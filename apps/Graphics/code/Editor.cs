@@ -1039,7 +1039,42 @@ public sealed partial class Editor : ICartridge
             LoadPalette(project + "/palettes/default.pal");
         }
 
-        SelectTiles(0, 0, 4, 4);                 // tile 0 is the lower-left one
+        StartTiles();
+    }
+
+    // The first view of an image: tile 0 (the lower-left one) and its neighbours if anything is drawn there, else the
+    // topmost drawn tiles (reading from the top left, as the picture is seen).
+    private void StartTiles()
+    {
+        byte[] pixels = _image.Pixels;
+        for (int y = 0; y < 4 * Tile; y++)
+        {
+            for (int x = 0; x < 4 * Tile; x++)
+            {
+                if (pixels[(y * Image.Size) + x] != 0)
+                {
+                    SelectTiles(0, 0, 4, 4);
+                    return;
+                }
+            }
+        }
+
+        for (int ty = TilesPerSide - 1; ty >= 0; ty--)
+        {
+            for (int tx = 0; tx < TilesPerSide; tx++)
+            {
+                for (int i = 0; i < Tile * Tile; i++)
+                {
+                    if (pixels[((((ty * Tile) + (i / Tile)) * Image.Size) + (tx * Tile)) + (i % Tile)] != 0)
+                    {
+                        SelectTiles(tx, ty - 3, 4, 4);
+                        return;
+                    }
+                }
+            }
+        }
+
+        SelectTiles(0, 0, 4, 4);
     }
 
     private bool Save()
