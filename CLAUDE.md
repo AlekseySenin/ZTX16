@@ -1,6 +1,8 @@
 # Working on ZTX16 with Claude Code
 
 Read `Documents/SESSION_CONTEXT.md` first: it has the state of the work and what happened in earlier sessions.
+`Documents/DEVELOPMENT_PROCESS.md` has the whole working context (machine setup, layout of the code, workflow, rules,
+decisions) for continuing on another machine.
 
 ## How the user wants to work
 

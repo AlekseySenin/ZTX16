@@ -60,6 +60,38 @@ internal static unsafe partial class HostShell
         }
     }
 
+    /// <summary>
+    /// Starts another ZTX16 window: this program again, on the workspace <paramref name="workspaceRoot"/>. Several
+    /// instances may run side by side; each keeps its own apps, and they share the workspace files. False if it fails.
+    /// </summary>
+    public static bool StartInstance(string workspaceRoot)
+    {
+        string? program = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(program))
+        {
+            return false;
+        }
+
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(program) { UseShellExecute = false };
+            if (Path.GetFileNameWithoutExtension(program).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+                && Environment.GetCommandLineArgs() is { Length: > 0 } own)
+            {
+                start.ArgumentList.Add(own[0]);           // "dotnet ZTX16.dll": run the same assembly
+            }
+
+            start.ArgumentList.Add("--workspace");
+            start.ArgumentList.Add(workspaceRoot);
+            return System.Diagnostics.Process.Start(start) is not null;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            WriteLog($"Could not start another ZTX16: {e.Message}");
+            return false;
+        }
+    }
+
     /// <summary>A crash nobody caught still reaches the log and the person, instead of vanishing.</summary>
     public static void ReportCrashes()
     {

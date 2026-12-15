@@ -8,7 +8,7 @@ namespace ZTX16.Platform.Authoring;
 /// </summary>
 /// <remarks>
 /// Layout: layer count, then per layer: name (string index), tilemap (string index or -1), width, height (screens of
-/// 256 pixels), actor count, then per actor: ID (string index), x, y, flags (1 FlipX, 2 FlipY), scale X, scale Y,
+/// the screen size), actor count, then per actor: ID (string index), x, y, flags (1 FlipX, 2 FlipY), scale X, scale Y,
 /// rotation, pivot X, pivot Y (thousandths), visual (0 none, 1 tile, 2 tile region, 3 sprite), four visual values
 /// (tile ID; or region tile x, tile y, width, height in tiles; or the sprite's string index), collider flag (0 none,
 /// 1 a collider), collider x, y, width, height, groups (string index of the comma-separated names, or -1).

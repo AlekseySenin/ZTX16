@@ -185,7 +185,7 @@ public sealed partial class App
     private void ViewPanel()
     {
         LayerData current = Current();
-        int ww = current.W * 256, wh = current.H * 256;
+        int ww = current.W * _screenW, wh = current.H * _screenH;
         _ui.Rect(ViewX, ViewY, ViewW, ViewH, Ui.Dark);
         ClipRect(SX(0), SY(0), (ww * _zoom) / 100, (wh * _zoom) / 100, 0);
         DrawGrid(ww, wh);
@@ -253,7 +253,7 @@ public sealed partial class App
         {
             for (int wx = wx0; wx < wx1; wx += step)
             {
-                ClipRect(SX(wx), SY(wy), 1, 1, wx % 256 == 0 || wy % 256 == 0 ? Ui.Mid : Ui.Panel);
+                ClipRect(SX(wx), SY(wy), 1, 1, wx % _screenW == 0 || wy % _screenH == 0 ? Ui.Mid : Ui.Panel);
             }
         }
     }

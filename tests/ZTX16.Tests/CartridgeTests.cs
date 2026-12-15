@@ -308,4 +308,26 @@ public class BuildAndExtractTests
         Assert.Equal(11, session.Graphics.Layers[1].GetPixel(120, 100));    // the square
         Assert.Contains(Enumerable.Range(80, 96), x => session.Graphics.Layers[1].GetPixel(x, 203) == 11);   // "HELLO WORLD!"
     }
+
+    [Fact]
+    public void NewProjectsGetTheStandardAssets()
+    {
+        using var dir = new TempDirectory();
+        string root = Path.Combine(dir.Path, "fresh");
+        Assert.Contains("standard assets", ZTX16.Toolchain.ProjectTools.Create(root, "Fresh"));
+        foreach (string file in new[] { "instruments/piano.instrument", "samples/piano.wav", "instruments/jump.instrument",
+            "palettes/default.pal", "palettes/forest.pal", "palettes/pastel.pal", "fonts/small.font", "fonts/big.font", "tilemaps/big.png" })
+        {
+            Assert.True(File.Exists(Path.Combine(root, file)), file);
+        }
+
+        CartridgeContent built = ProjectBuilder.Build(root, ProjectFixtures.CoreDirectory);
+        Assert.Contains(built.Resources, r => r.Type == ResourceType.Font && r.Name == "big");
+        Assert.Contains(built.Resources, r => r.Type == ResourceType.Palette && r.Name == "sunset");
+        Assert.Contains(built.Resources, r => r.Type == ResourceType.Instrument && r.Name == "guitar");
+        var session = new RuntimeSession(VmProgram.Load(built.Executable), 48000, new ResourceStore(built.Resources));
+        session.Initialize();
+        session.RunTick(TimeSpan.Zero);
+        Assert.Equal(0, ZTX16.Toolchain.ProjectTools.AddStandardAssets(root));     // existing files are kept
+    }
 }

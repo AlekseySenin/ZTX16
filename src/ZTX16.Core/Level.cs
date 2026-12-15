@@ -235,10 +235,10 @@ public sealed class LevelLayer
     /// <summary>Tilemap used by Tile and Tile Region actors, or null.</summary>
     public string? Tilemap { get; }
 
-    /// <summary>Width in pixels (a multiple of 256).</summary>
+    /// <summary>Width in pixels (a multiple of <see cref="Graphics.ScreenWidth"/>: the layer is sized in screens).</summary>
     public int Width { get; }
 
-    /// <summary>Height in pixels (a multiple of 256).</summary>
+    /// <summary>Height in pixels (a multiple of <see cref="Graphics.ScreenHeight"/>).</summary>
     public int Height { get; }
 
     /// <summary>Number of actors.</summary>

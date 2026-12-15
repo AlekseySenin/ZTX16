@@ -36,8 +36,8 @@ public sealed class Mouse
     /// <summary>Horizontal wheel steps during this tick (+ is right).</summary>
     public int WheelDeltaX { get; private set; }
 
-    /// <summary>True when the pointer is inside the 256×256 display.</summary>
-    public bool IsInsideDisplay => (uint)X < 256u && (uint)Y < 256u;
+    /// <summary>True when the pointer is inside a display of <paramref name="width"/>×<paramref name="height"/> pixels (the screen size).</summary>
+    public bool IsInsideDisplay(int width, int height) => (uint)X < (uint)width && (uint)Y < (uint)height;
 
     /// <summary>Returns the current state and transitions of <paramref name="button"/>.</summary>
     public DigitalInput this[MouseButton button] => _buttons.Get(ToIndex(button));

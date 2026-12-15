@@ -16,6 +16,8 @@ Project Config is mandatory.
 
 A new Project is created with a standard Config and standard directory/resource mapping.
 
+It also gets the standard assets (from `src/ZTX16.Toolchain/Template`, embedded in the toolchain; `ProjectTools.AddStandardAssets`): ready instruments with their samples (piano, guitar, bass, strings … and the effects jump, coin, laser, hit, powerup …), the palettes default, forest, sunset, arctic and pastel, and the fonts `small` (4×7) and `big` (8×8 with Cyrillic) with their tilemaps. They are ordinary project files.
+
 The standard structure is a convention, not a platform restriction.
 
 The Config determines which directories correspond to which resource/source categories.

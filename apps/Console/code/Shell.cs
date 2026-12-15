@@ -295,6 +295,17 @@ public sealed class Shell : ICartridge
             _lines.Clear();
             _colors.Clear();
         }
+        else if (command == "window")
+        {
+            if (Apps.NewWindow())
+            {
+                Print("A new ZTX16 window opens (same workspace).", InfoColor);
+            }
+            else
+            {
+                Print("This host cannot open another window.", ErrorColor);
+            }
+        }
         else if (command == "ver")
         {
             Print(Apps.Version(), TextColor);
@@ -407,13 +418,14 @@ public sealed class Shell : ICartridge
         Print(" EDIT file       open in editor", TextColor);
         Print("SYSTEM", TitleColor);
         Print(" DO file.zcmd    run script", TextColor);
+        Print(" WINDOW          new ZTX16 window", TextColor);
         Print(" APPS  VER  CLS  ECHO  EXIT", TextColor);
         Print("Keys: Tab completes, Up/Down", InfoColor);
-        Print("history, PgUp/PgDn scroll,", InfoColor);
-        Print("F1 help     F2 console", InfoColor);
-        Print("F3 code     F4 graphics", InfoColor);
-        Print("F5 sound    F6 fonts", InfoColor);
-        Print("(also out of a running game).", InfoColor);
+        Print("history, PgUp/PgDn scroll.", InfoColor);
+        Print("F1..F8 switch apps (the bar on", InfoColor);
+        Print("top; order: SETUP), F12 console,", InfoColor);
+        Print("also out of a running game.", InfoColor);
+        Print("Guide: F1, NEW PROJECT topic.", InfoColor);
     }
 
     private void Dir(string path)

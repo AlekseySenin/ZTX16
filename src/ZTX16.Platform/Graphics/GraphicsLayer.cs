@@ -2,7 +2,7 @@ namespace ZTX16.Platform.Graphics;
 
 /// <summary>
 /// A physical Graphics Layer: a persistent raster buffer of ColorIndex values.
-/// Its dimensions are whole multiples of the screen (the cartridge's screen size, 256×256 by default).
+/// Its dimensions are whole multiples of the screen (the cartridge's screen size, 384×256 by default).
 /// </summary>
 /// <remarks>
 /// A layer stores pixels only. It has no knowledge of tilemaps, sprites, levels or

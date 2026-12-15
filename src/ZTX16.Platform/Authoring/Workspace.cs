@@ -239,7 +239,7 @@ public sealed class Workspace
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-        string temp = full + ".tmp";
+        string temp = full + "." + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".tmp";   // unique: several ZTX16 windows may write
         File.WriteAllBytes(temp, data);
         File.Move(temp, full, overwrite: true);
         return string.Empty;

@@ -45,17 +45,50 @@ internal static class EmbeddedEnvironment
         string done = Path.Combine(root, ".complete");
         if (!File.Exists(done))
         {
+            // Several ZTX16 windows may start at once: each unpacks into its own folder and moves it into place; the
+            // one that comes second finds the toolchain there and drops its copy.
+            string staging = root + ".unpack-" + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (Directory.Exists(staging))
+            {
+                Directory.Delete(staging, true);
+            }
+
             foreach (string name in Host.GetManifestResourceNames())
             {
                 if (name.StartsWith("core/", StringComparison.Ordinal) || name.StartsWith("ref/", StringComparison.Ordinal))
                 {
-                    string target = Path.Combine(root, name.Replace('/', Path.DirectorySeparatorChar));
+                    string target = Path.Combine(staging, name.Replace('/', Path.DirectorySeparatorChar));
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                     File.WriteAllBytes(target, Read(name)!);
                 }
             }
 
-            File.WriteAllText(done, "ok");
+            File.WriteAllText(Path.Combine(staging, ".complete"), "ok");
+            try
+            {
+                if (Directory.Exists(root) && !File.Exists(done))
+                {
+                    Directory.Delete(root, true);         // an unfinished copy of an older run
+                }
+
+                Directory.Move(staging, root);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Another instance was faster.
+            }
+
+            if (Directory.Exists(staging))
+            {
+                try
+                {
+                    Directory.Delete(staging, true);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // Left for the next start.
+                }
+            }
         }
 
         if (!hasCore)
@@ -94,9 +127,16 @@ internal static class EmbeddedEnvironment
 
             string relative = name["demo/".Length..].Replace('\\', '/');
             string path = Path.Combine(target, relative.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllBytes(path, Read(name)!);
-            any = true;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path, Read(name)!);
+                any = true;
+            }
+            catch (IOException)
+            {
+                // Another ZTX16 window starting at the same moment is writing the same file.
+            }
         }
 
         return any;

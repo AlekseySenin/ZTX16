@@ -106,6 +106,36 @@ public static class AppBar
                 argb.Slice(((Height - 2) * width) + x + Padding, w - (2 * Padding)).Fill(Dot);
             }
         }
+
+        (int nx, int nw) = NewWindowButton(width);
+        (int lastX, int lastW) = order.Count > 0 ? Button(order, order.Count - 1) : (0, 0);
+        if (nx > lastX + lastW)
+        {
+            uint fill = IsNewWindow(width, hoverX, hoverY) ? Hover : ButtonFill;
+            for (int y = 1; y < Height - 1; y++)
+            {
+                argb.Slice((y * width) + nx, nw).Fill(fill);
+            }
+
+            DrawText(argb, width, NewWindowLabel, nx + Padding, 2, TextColour);
+        }
+    }
+
+    /// <summary>Label of the button at the right end of the bar that opens another ZTX16 window.</summary>
+    public const string NewWindowLabel = "+";
+
+    /// <summary>Left edge and width of the new-window button on a bar <paramref name="width"/> pixels wide.</summary>
+    public static (int X, int Width) NewWindowButton(int width)
+    {
+        int w = (NewWindowLabel.Length * 8) + (2 * Padding);
+        return (width - Gap - w, w);
+    }
+
+    /// <summary>True if (x, y) in bar pixels is on the new-window button.</summary>
+    public static bool IsNewWindow(int width, int x, int y)
+    {
+        (int left, int w) = NewWindowButton(width);
+        return y >= 0 && y < Height && x >= left && x < left + w;
     }
 
     private static int ButtonWidth(string app) => (Label(app).Length * 8) + (2 * Padding);

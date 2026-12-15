@@ -64,7 +64,17 @@ public sealed class DirectoryStorage : IStorageBackend
     public byte[]? Read(string type, string name)
     {
         string path = PathOf(type, name);
-        return File.Exists(path) ? File.ReadAllBytes(path) : null;
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return File.Exists(path) ? File.ReadAllBytes(path) : null;
+            }
+            catch (IOException) when (attempt < 5)
+            {
+                Thread.Sleep(10);                         // another ZTX16 window is replacing the file right now
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -72,9 +82,20 @@ public sealed class DirectoryStorage : IStorageBackend
     {
         string path = PathOf(type, name);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string temp = path + ".tmp";
+        string temp = path + "." + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".tmp";
         File.WriteAllBytes(temp, data);
-        File.Move(temp, path, overwrite: true);
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Move(temp, path, overwrite: true);
+                return;
+            }
+            catch (IOException) when (attempt < 5)
+            {
+                Thread.Sleep(10);                         // another ZTX16 window is reading or writing it right now
+            }
+        }
     }
 
     /// <inheritdoc />

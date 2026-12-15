@@ -174,7 +174,7 @@ Screen:
 - top bar: NEW, OPEN, SAVE, SAVE AS, the level name; the project and the current layer on the right;
 - left panel, tabs LAYERS and OBJECTS, then a divider that can be dragged, then the actors of the current layer;
   - LAYERS: NEW + (a layer above the current one), one card per layer, top layer first: name (click to rename),
-    tilemap (locked while the layer has actors), SIZE in screens of 256 px (1..16), O/- shows or hides it in the view,
+    tilemap (locked while the layer has actors), SIZE in screens of the project's screen size (1..16, as the game sizes the layer), O/- shows or hides it in the view,
     + / - move it, X deletes it;
   - OBJECTS: the layer's TILEMAP card (EDIT opens it in the Graphics editor, F4, where tile regions, sprites and
     animations are made; back in F7 the list is read again), then the tile regions of the layer's tilemap and all

@@ -48,7 +48,7 @@ powershell -ExecutionPolicy Bypass -File tools/publish.ps1
 
 This produces `dist/ZTX16/ZTX16.exe` — one self-contained file with everything inside (the .NET runtime, SDL3, the Console, the code editor and the cartridge compiler; nothing to install) — and `dist/ZTX16/cartridges/PlatformerDemo.ztx`, the demo game (samples/PlatformerDemo; the other samples are not shipped). The exe works on its own: copy it anywhere. Then:
 
-- **double-click `ZTX16.exe`**: boots into the code editor with the PlatformerDemo project (unpacked into the workspace when it is missing); **F1** switches to the Console (type HELP), **F2** back to the editor; create, build and run projects in your workspace (`Documents\ZTX16`); F12 returns from a running game;
+- **double-click `ZTX16.exe`**: boots into the code editor with the PlatformerDemo project (unpacked into the workspace when it is missing); the bar at the top (or **F1 … F8**: HELP, CONSOLE, CODE, GFX, SOUND, FONT, LEVEL, SETUP; the order is set in SETUP) switches the tools; create, build and run projects in your workspace (`Documents\ZTX16`) — the F1 help starts with a step-by-step guide to a new project; F12 returns to the Console, also from a running game; the **+** at the right end of the bar (or `WINDOW` in the Console) opens another ZTX16 window;
 - **drag a `.ztx` onto `ZTX16.exe`**, or use **Open with → ZTX16.exe** on a `.ztx` file (tick "always" to make `.ztx` files open with a double-click);
 - from a terminal: `ZTX16.exe game.ztx [--scale N] [--fullscreen]` — messages appear in that terminal.
 

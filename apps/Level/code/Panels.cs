@@ -125,9 +125,9 @@ public sealed partial class App
 
         // Size in screens, visibility, order, delete.
         _ui.Label("SIZE", 4, y + 3, Ui.Soft);
-        int w = _ui.Stepper(21, y + 2, 25, Util.Str(layer.W), layer.W, 1, 16, "LAYER WIDTH IN SCREENS OF 256 PIXELS");
+        int w = _ui.Stepper(21, y + 2, 25, Util.Str(layer.W), layer.W, 1, 16, "LAYER WIDTH IN SCREENS (THE PROJECT SCREEN SIZE)");
         _ui.Label("X", 48, y + 3, Ui.Soft);
-        int h = _ui.Stepper(53, y + 2, 25, Util.Str(layer.H), layer.H, 1, 16, "LAYER HEIGHT IN SCREENS OF 256 PIXELS");
+        int h = _ui.Stepper(53, y + 2, 25, Util.Str(layer.H), layer.H, 1, 16, "LAYER HEIGHT IN SCREENS (THE PROJECT SCREEN SIZE)");
         if (w != layer.W || h != layer.H)
         {
             Change(3000 + li);

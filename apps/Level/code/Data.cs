@@ -9,7 +9,7 @@ public sealed class LayerData
 {
     public string Name = "";
     public string Tilemap = "";          // "" = none
-    public int W = 1, H = 1;             // in screens of 256 pixels
+    public int W = 1, H = 1;             // in screens of the project's screen size (ScreenW x ScreenH pixels)
     public bool Hidden;                  // the editor does not show it (not saved)
     public List<ActorData> Actors = new();
 }
@@ -160,6 +160,7 @@ public sealed partial class App
 
         _project = project;
         _levelPath = path;
+        ReadScreen();
         Decode(data, LevelFiles.Strings());
         ClearCaches();
         ClearHistory();

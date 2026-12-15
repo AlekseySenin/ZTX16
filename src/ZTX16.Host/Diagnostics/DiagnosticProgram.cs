@@ -130,7 +130,7 @@ internal sealed class DiagnosticProgram : IRuntimeProgram
 
         GraphicsLayer cursor = graphics.Layers[7];
         cursor.Clear();
-        if (input.Mouse.IsInsideDisplay)
+        if (input.Mouse.IsInsideDisplay(graphics.ScreenWidth, graphics.ScreenHeight))
         {
             cursor.FillRectangle(input.Mouse.X - 4, input.Mouse.Y, 9, 1, 5);
             cursor.FillRectangle(input.Mouse.X, input.Mouse.Y - 4, 1, 9, 5);

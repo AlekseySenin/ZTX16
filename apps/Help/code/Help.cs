@@ -5,7 +5,7 @@ using ZTX16.Collections;
 namespace ZTX16Help;
 
 /// <summary>
-/// The ZTX16 help app (F1): the API reference of everything a cartridge can use — the SDK and the core library —
+/// The ZTX16 help app (F1): guides (a new project step by step, the tools, the standard assets), then the API reference of everything a cartridge can use — the SDK and the core library —
 /// generated from their documentation. Types on the left, the selected type's members on the right; typing filters
 /// by type or member name.
 /// </summary>
@@ -76,7 +76,7 @@ public sealed class Help : ICartridge
             _wrap = settings[1] == 1;
         }
 
-        Load(Reference.Text());
+        Load(Guide.Text + Reference.Text());          // the guides first, then the API
         Filter();
     }
 
@@ -359,7 +359,7 @@ public sealed class Help : ICartridge
         }
 
         int t = _visible[_selected];
-        Add(_typeKind[t] + " " + _typeName[t], Title);
+        Add(_typeKind[t] == "guide" ? _typeName[t] : _typeKind[t] + " " + _typeName[t], Title);
         Wrap(_typeSummary[t], Ink, "");
         Add("", Ink);
         string query = Strings.ToLower(_query);
@@ -442,7 +442,7 @@ public sealed class Help : ICartridge
 
         // Top bar: title, the FONT and WRAP buttons, and the search.
         Graphics.FillRect(Layer, 0, Height - TopBar, Width, TopBar, Bar);
-        Text.Draw(Layer, "ZTX16 API REFERENCE", 3, Height - TopBar + 2, Title, Font);
+        Text.Draw(Layer, "ZTX16 HELP", 3, Height - TopBar + 2, Title, Font);
         DrawButton(FontButtonX, _big ? "FONT: BIG" : "FONT: STD", mx, my);
         DrawButton(WrapButtonX, _wrap ? "WRAP: ON" : "WRAP: OFF", mx, my);
         string search = _query.Length > 0 ? "search: " + _query : "type to search";

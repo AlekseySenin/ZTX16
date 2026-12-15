@@ -142,6 +142,10 @@ public static class Apps
     [Syscall("apps.apply_settings")]
     public static void ApplySettings() => throw new NotInVmException();
 
+    /// <summary>Opens another ZTX16 window (a second instance of the program on the same workspace). False if the host cannot.</summary>
+    [Syscall("apps.new_window")]
+    public static bool NewWindow() => throw new NotInVmException();
+
     /// <summary>The host clipboard text ("" if none).</summary>
     [Syscall("apps.get_clipboard")]
     public static string GetClipboard() => throw new NotInVmException();

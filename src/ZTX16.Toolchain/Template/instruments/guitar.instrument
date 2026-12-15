@@ -1,0 +1,58 @@
+{
+  "sample": "guitar",
+  "volume": 0.8,
+  "pan": 0,
+  "adsr1": {
+    "adsr": [
+      0,
+      0,
+      1,
+      0.4
+    ],
+    "amounts": {
+      "volume": 1
+    }
+  },
+  "adsr2": {
+    "adsr": [
+      0,
+      0,
+      1,
+      0.05
+    ],
+    "amounts": {}
+  },
+  "lfo1": {
+    "waveform": "triangle",
+    "hz": 5,
+    "amounts": {}
+  },
+  "lfo2": {
+    "waveform": "triangle",
+    "hz": 5,
+    "amounts": {}
+  },
+  "filter": {
+    "mode": "off",
+    "cutoff": 20000,
+    "resonance": 0
+  },
+  "fx1": {
+    "type": "none",
+    "parameters": [
+      0,
+      0
+    ],
+    "mix": 0
+  },
+  "fx2": {
+    "type": "none",
+    "parameters": [
+      0,
+      0
+    ],
+    "mix": 0
+  },
+  "rate": 1,
+  "baseNote": 48
+}

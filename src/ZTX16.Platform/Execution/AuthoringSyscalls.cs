@@ -151,6 +151,7 @@ internal static class AuthoringSyscalls
         bind("apps.activations", (_, _) => context!.App.Activations);
         bind("apps.back", (_, _) => { Env().Back(context!.App); return 0; });
         bind("apps.apply_settings", (_, _) => { Env().ApplySettings(); return 0; });
+        bind("apps.new_window", (_, _) => Env().NewWindow is { } open && open() ? 1 : 0);
         bind("apps.get_clipboard", (c, _) => c.NewString(Env().Clipboard.GetText()));
         bind("apps.set_clipboard", (c, a) => { Env().Clipboard.SetText(Text(c, a[0])); return 0; });
         bind("apps.version", (c, _) => c.NewString("ZTX16 " + (typeof(AppEnvironment).Assembly.GetName().Version?.ToString(3) ?? "0.0.0")));

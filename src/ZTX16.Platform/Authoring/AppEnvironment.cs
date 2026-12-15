@@ -215,6 +215,9 @@ public sealed class AppEnvironment
     /// <summary>Names of the available system apps.</summary>
     public IReadOnlyList<string> SystemApps { get; }
 
+    /// <summary>Opens another ZTX16 window on the same workspace (true if it started), or null if the host cannot.</summary>
+    public Func<bool>? NewWindow { get; set; }
+
     /// <summary>File dialogs for import and export, or null if the host has none.</summary>
     public IHostDialogs? Dialogs { get; set; }
 

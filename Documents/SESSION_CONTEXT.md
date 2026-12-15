@@ -6,10 +6,18 @@ Last updated: 2026-12-15. Branch: `editors`. Main branch: `main`.
 
 A fantasy computer: a 384×256 screen (by default), 8 audio channels, a typed-stack VM that runs cartridges compiled from C# with
 Roslyn. .NET 10, SDL3 (only in `src/ZTX16.Host`). The environment has system apps, each one a cartridge in `apps/`:
-Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F5), Font editor (F6), Level editor (F7). Design documents are in
+Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F5), Font editor (F6), Level editor (F7), Settings (F8) (default order; F8 changes it). Design documents are in
 `Documents/` (00…19); `Documents/IMPLEMENTATION_NOTES.md` says how things are actually built.
 
 ## Done in the latest sessions
+
+Last set of changes (2026-12-15): `Documents/DEVELOPMENT_PROCESS.md` (how to continue on another machine); several
+ZTX16 windows (the + on the app bar or `WINDOW` in the Console start another instance on the same workspace;
+toolchain unpacking, demo install, storage and workspace writes are safe with several instances); F1 starts with
+guides (`apps/Help/code/Guide.cs`: NEW PROJECT step by step, TOOLS, ASSETS); new projects get standard assets
+(`src/ZTX16.Toolchain/Template`: 20 instruments with samples, palettes default/forest/sunset/arctic/pastel, fonts
+small and big); API docs reviewed (level layer sizes are in screens of the project screen size, also in the level
+editor now; `Mouse.IsInsideDisplay(w, h)`).
 
 Platformer demo (2026-12-15, from `Documents/ZTX16_Platformer_Demo_Design_Document.md`): `samples/PlatformerDemo`, a
 256×256 three-screen platformer split into focused scripts (GameController, LevelController, PlayerController,

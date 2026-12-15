@@ -21,4 +21,8 @@
     <None Include="..\ZTX16.Core\**\*.cs" Exclude="..\ZTX16.Core\obj\**;..\ZTX16.Core\bin\**"
           Link="core\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The standard assets every new project gets (sounds with their samples, palettes, fonts). -->
+    <EmbeddedResource Include="Template\**\*" LogicalName="template/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

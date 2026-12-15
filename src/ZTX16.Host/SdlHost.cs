@@ -86,6 +86,7 @@ internal sealed unsafe class SdlHost : IDisposable
         environment.CodeAnalysis = new HostCodeAnalysis();
         environment.Dialogs = new SdlFileDialogs(_window);
         environment.Microphone = new SdlMicrophone();
+        environment.NewWindow = () => HostShell.StartInstance(environment.Workspace.Root);
         environment.AppFailed += (app, message) => Console.Error.WriteLine($"ZTX16: {app.Name} failed: {message}");
         environment.Start();
         // The environment opens in the code editor with the PlatformerDemo project;
@@ -720,6 +721,11 @@ internal sealed unsafe class SdlHost : IDisposable
                     if (_bar > 0 && barY >= 0 && barY < _bar && e.Type != SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP)
                     {
                         if (e.Type == SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == 1
+                            && AppBar.IsNewWindow(_width, (int)MathF.Floor(e.button.x), (int)MathF.Floor(e.button.y)))
+                        {
+                            _environment!.NewWindow?.Invoke();
+                        }
+                        else if (e.Type == SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == 1
                             && AppBar.HitTest(_environment!.Settings.Order, (int)MathF.Floor(e.button.x), (int)MathF.Floor(e.button.y)) is { } app)
                         {
                             SwitchApp(app);

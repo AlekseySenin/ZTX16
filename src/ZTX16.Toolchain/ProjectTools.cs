@@ -12,7 +12,48 @@ public static class ProjectTools
         name ??= Path.GetFileName(Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar));
         gameId ??= DefaultGameId(name);
         Project.Create(directory, name, gameId, ProjectTemplates.GameSource, ProjectTemplates.DefaultPalette);
-        return $"created project '{name}' ({gameId})";
+        int assets = AddStandardAssets(directory);
+        return $"created project '{name}' ({gameId}) with {assets} standard assets";
+    }
+
+    private const string TemplatePrefix = "template/";
+
+    /// <summary>
+    /// The standard assets of a new project, as relative paths: ready sounds (instruments) with their samples, palettes
+    /// (forest, sunset, arctic, pastel besides the default one) and fonts ("small" 4×7 and "big" 8×8 with Cyrillic,
+    /// with their tilemaps).
+    /// </summary>
+    public static IReadOnlyList<string> StandardAssets() => typeof(ProjectTools).Assembly.GetManifestResourceNames()
+        .Where(n => n.StartsWith(TemplatePrefix, StringComparison.Ordinal))
+        .Select(n => n[TemplatePrefix.Length..].Replace('\\', '/'))
+        .Order(StringComparer.Ordinal).ToList();
+
+    /// <summary>Copies the standard assets into a project directory (existing files are kept). Returns how many were written.</summary>
+    public static int AddStandardAssets(string projectDirectory)
+    {
+        int count = 0;
+        foreach (string name in typeof(ProjectTools).Assembly.GetManifestResourceNames())
+        {
+            if (!name.StartsWith(TemplatePrefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string relative = name[TemplatePrefix.Length..].Replace('\\', '/');
+            string target = Path.Combine(projectDirectory, relative.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(target))
+            {
+                continue;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            using Stream source = typeof(ProjectTools).Assembly.GetManifestResourceStream(name)!;
+            using FileStream output = File.Create(target);
+            source.CopyTo(output);
+            count++;
+        }
+
+        return count;
     }
 
     /// <summary>A game ID derived from a project name: <c>dev.local.&lt;letters and digits&gt;</c>.</summary>

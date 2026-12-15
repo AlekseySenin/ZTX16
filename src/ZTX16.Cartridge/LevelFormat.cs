@@ -67,7 +67,7 @@ public sealed record LevelActor(
 /// <summary>A logical Level Visual Layer.</summary>
 /// <param name="Name">Name, unique in the level.</param>
 /// <param name="Tilemap">Tilemap used by Tile and Tile Region actors, or null.</param>
-/// <param name="Width">Width in screens (256 pixels).</param>
+/// <param name="Width">Width in screens (the cartridge's screen size: <c>screen</c> of the project config).</param>
 /// <param name="Height">Height in screens.</param>
 /// <param name="Actors">Actors in drawing order.</param>
 public sealed record LevelLayer(string Name, string? Tilemap, int Width, int Height, LevelActor[] Actors);

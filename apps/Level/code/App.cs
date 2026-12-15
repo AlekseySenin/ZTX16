@@ -6,7 +6,7 @@ namespace ZTX16Level;
 
 /// <summary>
 /// The ZTX16 level editor (F7). A level is a list of logical layers; each layer has a tilemap, a size in screens of
-/// 256 pixels and actors (an ID, a transform, at most one visual: a tile region or a sprite, and an optional collider).
+/// the project screen size and actors (an ID, a transform, at most one visual: a tile region or a sprite, and an optional collider).
 /// Left: the LAYERS / OBJECTS tabs above a movable divider, and the actors of the selected layer below it. Right: the
 /// tool bar and the layer view (all visible layers, drawn as the game would), with scroll bars.
 /// </summary>
@@ -46,6 +46,23 @@ public sealed partial class App : ICartridge
 
     // The level.
     private string _project = "", _levelPath = "";
+    private int _screenW = 384, _screenH = 256;     // the project's screen: a layer is sized in these screens, as in the game
+
+    // Reads the project's screen size (the "screen" of its ztx16.project.json).
+    private void ReadScreen()
+    {
+        string size = Projects.Screen(_project);
+        int x = Strings.IndexOf(size, 'x');
+        int w = 0, h = 0;
+        if (x > 0 && Strings.TryParseInt(Strings.Sub(size, 0, x), out w) && Strings.TryParseInt(Strings.Sub(size, x + 1), out h))
+        {
+            if (w >= 64 && h >= 64)
+            {
+                _screenW = w;
+                _screenH = h;
+            }
+        }
+    }
     private readonly List<LayerData> _layers = new();
     private bool _dirty;
 
@@ -107,6 +124,7 @@ public sealed partial class App : ICartridge
         }
 
         _project = project;
+        ReadScreen();
         List<string> levels = FilesOf(project, "levels", ".level");
         if (levels.Count > 0)
         {

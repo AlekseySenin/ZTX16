@@ -549,6 +549,24 @@ public class CodeEditorTests
         var argb = new uint[384 * ZTX16.Platform.Authoring.AppBar.Height];
         ZTX16.Platform.Authoring.AppBar.Draw(argb, 384, order, "code", n => true, -1, -1);
         Assert.NotEqual(argb[0], argb[(6 * 384) + ZTX16.Platform.Authoring.AppBar.Button(order, 2).X + 1]);
+
+        // The "+" at the right end opens another window; it does not overlap the app buttons.
+        (int nx, int nw) = ZTX16.Platform.Authoring.AppBar.NewWindowButton(384);
+        Assert.True(nx > x + w);
+        Assert.True(ZTX16.Platform.Authoring.AppBar.IsNewWindow(384, nx + 1, 5));
+        Assert.Null(ZTX16.Platform.Authoring.AppBar.HitTest(order, nx + 1, 5));
+        Assert.NotEqual(argb[0], argb[(6 * 384) + nx + 1]);
+    }
+
+    [Fact]
+    public void TheConsoleOpensAnotherWindow()
+    {
+        using var env = new EnvironmentDriver();
+        env.Type("window");                             // no host support: it says so
+        int opened = 0;
+        env.Environment.NewWindow = () => { opened++; return true; };
+        env.Type("window");
+        Assert.Equal(1, opened);
     }
 
     [Fact]
