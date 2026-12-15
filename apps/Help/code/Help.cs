@@ -9,18 +9,17 @@ namespace ZTX16Help;
 /// generated from their documentation. Types on the left, the selected type's members on the right; typing filters
 /// by type or member name.
 /// </summary>
-/// <remarks>Keys: type to search, Backspace edits it, Up/Down choose a type, PgUp/PgDn or the wheel scroll, Esc clears the search or goes back.</remarks>
+/// <remarks>Keys: type to search, Backspace edits it, Up/Down choose a type, PgUp/PgDn or the wheel scroll (Shift+wheel sideways), Esc clears the search or goes back. FONT switches standard / big text, WRAP word wrap; the scroll bars can be dragged.</remarks>
 public sealed class Help : ICartridge
 {
     private const int Layer = 0;
     private const string Font = "small";
     private const int Width = 384, Height = 256;
-    private const int CharWidth = 4;
-    private const int LineHeight = 7;
+    private const int CharWidth = 4;      // the top bar always uses the small font
     private const int TopBar = 11;
-    private const int ListWidth = 100;
-    private const int PaneX = ListWidth + 3;
-    private const int PaneColumns = (Width - PaneX - 2) / CharWidth;
+    private const int ScrollBar = 5;
+    private const int MinThumb = 6;
+    private const int FontButtonX = 90, WrapButtonX = 135, ButtonWidth = 41;
 
     // Colours of the default palette.
     private const int Back = 31, Bar = 26, Ink = 4, Dim = 3, Title = 15, Accent = 11, Type = 17, Select = 18, Search = 5;
@@ -42,9 +41,40 @@ public sealed class Help : ICartridge
     private int _selected;                               // index into _visible
     private int _listScroll;
     private int _paneScroll;
+    private int _paneLeft;                               // first column shown when lines are not wrapped
+    private int _paneWidest;                             // longest pane line
+    private bool _big;                                   // big font (the built-in 8x8) for the list and the pane
+    private bool _wrap = true;                           // word-wrap the pane to its width
+    private int _drag;                                   // dragged scroll bar: 0 none, 1 list, 2 pane, 3 pane sideways
+
+    // Metrics of the list and the pane: the standard 4x7 font or the big 8x8 one.
+    private string TextFont => _big ? "" : Font;
+
+    private int Cw => _big ? 8 : 4;
+
+    private int Lh => _big ? 9 : 7;
+
+    private int ListWidth => _big ? 150 : 100;
+
+    private int PaneX => ListWidth + 3;
+
+    private int PaneColumns => (Width - PaneX - ScrollBar - 2) / Cw;
+
+    private int ContentTop => Height - TopBar - 2;
+
+    private int ListRows => ContentTop / Lh;
+
+    private int PaneRows => (ContentTop - ScrollBar) / Lh;
 
     public void Initialize()
     {
+        byte[]? settings = Storage.Read("session", "view");
+        if (settings != null && settings.Length >= 2)
+        {
+            _big = settings[0] == 1;
+            _wrap = settings[1] == 1;
+        }
+
         Load(Reference.Text());
         Filter();
     }
@@ -120,10 +150,14 @@ public sealed class Help : ICartridge
             BuildPane();
         }
 
-        int paneRows = (Height - TopBar - 4) / LineHeight;
+        int paneRows = PaneRows;
         if (Input.WasKeyTyped(Key.PageDown)) _paneScroll += paneRows - 2;
         if (Input.WasKeyTyped(Key.PageUp)) _paneScroll -= paneRows - 2;
-        if (Input.WasKeyPressed(Key.Home)) _paneScroll = 0;
+        if (Input.WasKeyPressed(Key.Home))
+        {
+            _paneScroll = 0;
+            _paneLeft = 0;
+        }
 
         int mx = Input.MouseX, my = Input.MouseY;
         int wheel = Input.MouseWheel;
@@ -133,29 +167,109 @@ public sealed class Help : ICartridge
             {
                 _listScroll -= wheel * 3;
             }
+            else if (Input.IsKeyDown(Key.LeftShift) || Input.IsKeyDown(Key.RightShift))
+            {
+                _paneLeft -= wheel * 4;
+            }
             else
             {
                 _paneScroll -= wheel * 3;
             }
         }
 
-        if (Input.WasMouseButtonPressed(MouseButton.Left) && mx < ListWidth && my < Height - TopBar)
+        bool pressed = Input.WasMouseButtonPressed(MouseButton.Left);
+        if (!Input.IsMouseButtonDown(MouseButton.Left))
         {
-            int row = (Height - TopBar - 2 - my) / LineHeight;
-            int index = _listScroll + row;
-            if (row >= 0 && index < _visible.Count)
+            _drag = 0;
+        }
+
+        if (pressed && my >= Height - TopBar)
+        {
+            if (mx >= FontButtonX && mx < FontButtonX + ButtonWidth)
             {
-                _selected = index;
+                _big = !_big;
+                SaveView();
+                BuildPane();
+            }
+            else if (mx >= WrapButtonX && mx < WrapButtonX + ButtonWidth)
+            {
+                _wrap = !_wrap;
+                SaveView();
                 BuildPane();
             }
         }
+        else if (pressed && my < ContentTop)
+        {
+            if (mx >= ListWidth - ScrollBar && mx < ListWidth)
+            {
+                _drag = 1;
+            }
+            else if (mx >= Width - ScrollBar && my >= ScrollBar)
+            {
+                _drag = 2;
+            }
+            else if (mx >= PaneX && my < ScrollBar)
+            {
+                _drag = 3;
+            }
+            else if (mx < ListWidth)
+            {
+                int row = (ContentTop - my) / Lh;
+                int index = _listScroll + row;
+                if (row >= 0 && index < _visible.Count)
+                {
+                    _selected = index;
+                    BuildPane();
+                }
+            }
+        }
 
-        int listRows = (Height - TopBar - 4) / LineHeight;
-        _listScroll = Clamp(_listScroll, 0, Max(0, _visible.Count - listRows));
-        if (_selected < _listScroll) _listScroll = _selected;
-        if (_selected >= _listScroll + listRows) _listScroll = _selected - listRows + 1;
-        _paneScroll = Clamp(_paneScroll, 0, Max(0, _paneLines.Count - paneRows));
+        int listRows = ListRows;
+        int listMax = Max(0, _visible.Count - listRows);
+        int paneMax = Max(0, _paneLines.Count - paneRows);
+        int leftMax = Max(0, _paneWidest + 1 - PaneColumns);
+        if (_drag == 1)
+        {
+            int track = ContentTop;
+            int thumb = Thumb(track, listRows, _visible.Count);
+            _listScroll = ValueAt(ContentTop - my - (thumb / 2), track, thumb, listMax);
+        }
+        else if (_drag == 2)
+        {
+            int track = ContentTop - ScrollBar;
+            int thumb = Thumb(track, paneRows, _paneLines.Count);
+            _paneScroll = ValueAt(ContentTop - my - (thumb / 2), track, thumb, paneMax);
+        }
+        else if (_drag == 3)
+        {
+            int track = Width - ScrollBar - PaneX;
+            int thumb = Thumb(track, PaneColumns, _paneWidest + 1);
+            _paneLeft = ValueAt(mx - PaneX - (thumb / 2), track, thumb, leftMax);
+        }
+
+        _listScroll = Clamp(_listScroll, 0, listMax);
+        if (_drag != 1)
+        {
+            // Keyboard selection keeps the selected type in view; dragging the list's bar looks elsewhere.
+            if (_selected < _listScroll) _listScroll = _selected;
+            if (_selected >= _listScroll + listRows) _listScroll = _selected - listRows + 1;
+        }
+
+        _paneScroll = Clamp(_paneScroll, 0, paneMax);
+        _paneLeft = Clamp(_paneLeft, 0, leftMax);
     }
+
+    // Font and wrap choices are kept for the next start.
+    private void SaveView()
+    {
+        Storage.Write("session", "view", new byte[] { _big ? (byte)1 : (byte)0, _wrap ? (byte)1 : (byte)0 });
+    }
+
+    private static int Thumb(int track, int visible, int total) => Min(track, Max(MinThumb, (track * visible) / Max(1, Max(visible, total))));
+
+    private static int ThumbOffset(int track, int thumb, int value, int max) => max <= 0 ? 0 : ((track - thumb) * value) / max;
+
+    private static int ValueAt(int offset, int track, int thumb, int max) => track <= thumb ? 0 : Clamp((offset * max) / (track - thumb), 0, max);
 
     // Types whose name, or one of whose members, contains the query (case-insensitive).
     private void Filter()
@@ -222,6 +336,8 @@ public sealed class Help : ICartridge
         _paneLines.Clear();
         _paneColors.Clear();
         _paneScroll = 0;
+        _paneLeft = 0;
+        _paneWidest = 0;
         if (_visible.Count == 0)
         {
             Add("Nothing matches \"" + _query + "\".", Dim);
@@ -247,6 +363,12 @@ public sealed class Help : ICartridge
                 Wrap(_summary[m], Dim, "  ");
             }
         }
+
+        _paneWidest = 0;
+        for (int i = 0; i < _paneLines.Count; i++)
+        {
+            _paneWidest = Max(_paneWidest, _paneLines[i].Length);
+        }
     }
 
     private void Add(string line, int color)
@@ -258,6 +380,12 @@ public sealed class Help : ICartridge
     // Word wrap to the pane width; continuation lines get 'indent' (plus two spaces).
     private void Wrap(string text, int color, string indent)
     {
+        if (!_wrap)
+        {
+            Add(indent + text, color);
+            return;
+        }
+
         int width = PaneColumns - indent.Length;
         string rest = text;
         bool first = true;
@@ -296,16 +424,21 @@ public sealed class Help : ICartridge
     {
         Graphics.Clear(Layer);
         Graphics.FillRect(Layer, 0, 0, Width, Height, Back);
+        int mx = Input.MouseX, my = Input.MouseY;
 
-        // Top bar: title and search.
+        // Top bar: title, the FONT and WRAP buttons, and the search.
         Graphics.FillRect(Layer, 0, Height - TopBar, Width, TopBar, Bar);
         Text.Draw(Layer, "ZTX16 API REFERENCE", 3, Height - TopBar + 2, Title, Font);
+        DrawButton(FontButtonX, _big ? "FONT: BIG" : "FONT: STD", mx, my);
+        DrawButton(WrapButtonX, _wrap ? "WRAP: ON" : "WRAP: OFF", mx, my);
         string search = _query.Length > 0 ? "search: " + _query : "type to search";
         Text.Draw(Layer, search, Width - (search.Length * CharWidth) - 4, Height - TopBar + 2, _query.Length > 0 ? Search : Dim, Font);
 
         // Type list.
-        Graphics.FillRect(Layer, ListWidth, 0, 1, Height - TopBar, Bar);
-        int listRows = (Height - TopBar - 4) / LineHeight;
+        int lh = Lh, cw = Cw, listWidth = ListWidth;
+        Graphics.FillRect(Layer, listWidth, 0, 1, Height - TopBar, Bar);
+        int listRows = ListRows;
+        int nameRoom = (listWidth - ScrollBar - 3) / cw;
         for (int r = 0; r < listRows; r++)
         {
             int index = _listScroll + r;
@@ -314,23 +447,26 @@ public sealed class Help : ICartridge
                 break;
             }
 
-            int y = Height - TopBar - 2 - ((r + 1) * LineHeight);
+            int y = ContentTop - ((r + 1) * lh);
             if (index == _selected)
             {
-                Graphics.FillRect(Layer, 0, y, ListWidth, LineHeight, Select);
+                Graphics.FillRect(Layer, 0, y, listWidth - ScrollBar, lh, Select);
             }
 
             string name = ShortName(_typeName[_visible[index]]);
-            if (name.Length > 18)
+            if (name.Length > nameRoom)
             {
-                name = Strings.Sub(name, 0, 17) + ".";
+                name = Strings.Sub(name, 0, nameRoom - 1) + ".";
             }
 
-            Text.Draw(Layer, name, 2, y + 1, index == _selected ? Accent : Ink, Font);
+            Text.Draw(Layer, name, 2, y + 1, index == _selected ? Accent : Ink, TextFont);
         }
 
-        // The selected type.
-        int paneRows = (Height - TopBar - 4) / LineHeight;
+        VBar(listWidth - ScrollBar, 0, ContentTop, _listScroll, listRows, _visible.Count, _drag == 1);
+
+        // The selected type, from column _paneLeft.
+        int paneRows = PaneRows;
+        int columns = PaneColumns;
         for (int r = 0; r < paneRows; r++)
         {
             int index = _paneScroll + r;
@@ -339,20 +475,46 @@ public sealed class Help : ICartridge
                 break;
             }
 
-            int y = Height - TopBar - 2 - ((r + 1) * LineHeight);
-            Text.Draw(Layer, _paneLines[index], PaneX, y + 1, _paneColors[index], Font);
+            string line = _paneLines[index];
+            if (_paneLeft >= line.Length)
+            {
+                continue;
+            }
+
+            string shown = Strings.Sub(line, _paneLeft, Min(columns, line.Length - _paneLeft));
+            int y = ContentTop - ((r + 1) * lh);
+            Text.Draw(Layer, shown, PaneX, y + 1, _paneColors[index], TextFont);
         }
 
-        // Scroll position of the pane.
-        if (_paneLines.Count > paneRows)
-        {
-            int track = Height - TopBar - 4;
-            int thumb = Max(6, track * paneRows / _paneLines.Count);
-            int position = (track - thumb) * _paneScroll / Max(1, _paneLines.Count - paneRows);
-            Graphics.FillRect(Layer, Width - 2, Height - TopBar - 2 - position - thumb, 2, thumb, Bar);
-        }
+        VBar(Width - ScrollBar, ScrollBar, ContentTop, _paneScroll, paneRows, _paneLines.Count, _drag == 2);
+
+        // Sideways bar under the pane (it fills its track while the lines fit).
+        int track = Width - ScrollBar - PaneX;
+        int total = _paneWidest + 1;
+        int thumb = Thumb(track, columns, total);
+        int offset = ThumbOffset(track, thumb, _paneLeft, Max(0, total - columns));
+        Graphics.FillRect(Layer, PaneX, 0, track, ScrollBar, Back);
+        Graphics.FillRect(Layer, PaneX, ScrollBar - 1, track + ScrollBar, 1, Bar);
+        Graphics.FillRect(Layer, PaneX + offset, 1, thumb, ScrollBar - 3, _drag == 3 ? Accent : Dim);
     }
 
+    // A vertical scroll bar from 'bottom' up to 'top' at x; 'value' is the first row shown.
+    private void VBar(int x, int bottom, int top, int value, int visible, int total, bool dragged)
+    {
+        int track = top - bottom;
+        int thumb = Thumb(track, visible, total);
+        int offset = ThumbOffset(track, thumb, value, Max(0, total - visible));
+        Graphics.FillRect(Layer, x, bottom, ScrollBar, track, Back);
+        Graphics.FillRect(Layer, x, bottom, 1, track, Bar);
+        Graphics.FillRect(Layer, x + 2, top - offset - thumb, ScrollBar - 3, thumb, dragged ? Accent : Dim);
+    }
+
+    private void DrawButton(int x, string label, int mx, int my)
+    {
+        bool hover = my >= Height - TopBar && mx >= x && mx < x + ButtonWidth;
+        Graphics.FillRect(Layer, x, Height - TopBar + 1, ButtonWidth, TopBar - 2, hover ? Select : Back);
+        Text.Draw(Layer, label, x + 3, Height - TopBar + 2, Ink, Font);
+    }
     // "ZTX16.Collections.List<T>" → "List<T>"; types of other namespaces keep a short prefix.
     private static string ShortName(string name)
     {
@@ -372,4 +534,6 @@ public sealed class Help : ICartridge
     private static int Clamp(int v, int min, int max) => v < min ? min : v > max ? max : v;
 
     private static int Max(int a, int b) => a > b ? a : b;
+
+    private static int Min(int a, int b) => a < b ? a : b;
 }

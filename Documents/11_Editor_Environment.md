@@ -31,6 +31,14 @@ The Console is the project workflow hub. A separate Project/Cartridge Manager ed
 
 Typical editor shortcuts may launch Code, Graphics and Sound editors, but the exact shortcut system is implementation-defined.
 
+## App bar
+
+Above every system app the host shows a row of app buttons, HELP CONSOLE CODE GRAPHICS SOUND FONT LEVEL (F1 … F7):
+the active app is lit with a dot under it, a click switches apps like the function key, apps that are not installed
+are dimmed. It is 12 pixels high and is not part of the app's screen (`AppBar` in the platform, drawn by the host
+with the built-in font); games started from the environment do not get it. The help app (F1) has FONT (standard /
+big) and WRAP (word wrap on / off) buttons and draggable scroll bars for the type list and the reference pane.
+
 ## 2. Code Editor
 
 Built-in lightweight IDE.
@@ -46,6 +54,9 @@ Responsibilities:
 - run/test integration.
 
 C# is the reference language implementation.
+
+Scroll bars right of and under the text can be clicked and dragged; the wheel scrolls (Shift+wheel sideways), and
+the view follows the cursor only when the cursor moves.
 
 The last toolbar button, FONT, switches the code font between standard (4×7, the `small` font) and big (the
 built-in 8×8 font, line height 9, a wider line-number gutter). Only the text area changes (code, line numbers,

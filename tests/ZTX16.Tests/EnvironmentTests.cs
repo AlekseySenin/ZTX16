@@ -457,6 +457,47 @@ public class CodeEditorTests
     }
 
     [Fact]
+    public void TheScrollBarScrollsWithoutMovingTheCursor()
+    {
+        using EnvironmentDriver env = StartWithProject();
+        string original = env.Workspace.ReadText("/Game/code/Game.cs")!;
+        env.Click(381, 40);                             // the vertical bar, low down: scrolls to the end
+        env.Tick();
+        env.Text("// top");                             // the cursor is still on the first line
+        env.Press(Key.S, ctrl: true);
+        Assert.StartsWith("// top" + original.Split((char)10)[0], env.Workspace.ReadText("/Game/code/Game.cs"));
+    }
+
+    [Fact]
+    public void TheAppBarHasOneButtonPerFunctionKey()
+    {
+        Assert.Equal(7, ZTX16.Platform.Authoring.AppBar.Apps.Length);
+        Assert.Equal("help", ZTX16.Platform.Authoring.AppBar.HitTest(5, 5));
+        (int x, int w) = ZTX16.Platform.Authoring.AppBar.Button(6);
+        Assert.Equal("level", ZTX16.Platform.Authoring.AppBar.HitTest(x + 1, 5));
+        Assert.True(x + w <= 384);
+        Assert.Null(ZTX16.Platform.Authoring.AppBar.HitTest(5, ZTX16.Platform.Authoring.AppBar.Height));
+        var argb = new uint[384 * ZTX16.Platform.Authoring.AppBar.Height];
+        ZTX16.Platform.Authoring.AppBar.Draw(argb, 384, "code", n => true, -1, -1);
+        Assert.NotEqual(argb[0], argb[(6 * 384) + ZTX16.Platform.Authoring.AppBar.Button(2).X + 1]);
+    }
+
+    [Fact]
+    public void HelpSwitchesFontAndWrap()
+    {
+        using var env = new EnvironmentDriver();
+        env.Environment.SwitchTo("help");
+        env.Environment.AfterTick();
+        env.Tick(2);
+        env.Click(100, 250);                            // FONT
+        env.Click(150, 250);                            // WRAP
+        env.Tick();
+        byte[] view = env.Active.Session.Storage.Read("session", "view")!;
+        Assert.Equal(1, view[0]);                       // big font
+        Assert.Equal(0, view[1]);                       // no word wrap
+    }
+
+    [Fact]
     public void TypesSavesAndCopies()
     {
         using EnvironmentDriver env = StartWithProject();

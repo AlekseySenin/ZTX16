@@ -209,7 +209,7 @@ public sealed class Editor : ICartridge
             GlobalKeys();
         }
 
-        KeepCursorVisible();
+        FollowCursor();
         LiveAnalysis();
         PollCompletion();
     }
@@ -778,7 +778,14 @@ public sealed class Editor : ICartridge
             }
             else
             {
-                _scrollTop = Document.Clamp(_scrollTop - (wheel * 3), 0, Document.Max(0, _doc.Lines.Count - 1));
+                if (Shift())
+                {
+                    _scrollLeft = Document.Clamp(_scrollLeft - (wheel * 4), 0, MaxScrollLeft());
+                }
+                else
+                {
+                    _scrollTop = Document.Clamp(_scrollTop - (wheel * 3), 0, MaxScrollTop());
+                }
             }
         }
     }
@@ -916,6 +923,11 @@ public sealed class Editor : ICartridge
             return;
         }
 
+        if (ScrollBarMouse(mx, my, pressed, down))
+        {
+            return;
+        }
+
         if (pressed && my >= StatusHeight && my < EditorTop() && mx >= 0)
         {
             int line, column;
@@ -994,7 +1006,7 @@ public sealed class Editor : ICartridge
 
     private int Gutter => _bigFont ? 34 : GutterWidth;
 
-    private int CodeColumns => (Width - Gutter) / Cw;
+    private int CodeColumns => (Width - Gutter - ScrollBar) / Cw;
 
     // Switches the code font and remembers the choice for the next session.
     private void SetBigFont(bool big)
@@ -1675,7 +1687,7 @@ public sealed class Editor : ICartridge
     // Bottom edge of the text area: above the status bar and the log.
     private int EditorBottom() => StatusHeight + (_logVisible ? LogRows * LineHeight : 0);
 
-    private int EditorRows() => (EditorTop() - EditorBottom()) / Lh;
+    private int EditorRows() => (EditorTop() - EditorBottom() - ScrollBar) / Lh;
 
     private void KeepCursorVisible()
     {
@@ -1699,6 +1711,120 @@ public sealed class Editor : ICartridge
         {
             _scrollLeft = _doc.Column - CodeColumns + 2;
         }
+    }
+
+    // ---- scroll bars ------------------------------------------------------------------------------------
+
+    private const int ScrollBar = 5;     // thickness of the bars right of and under the text
+    private const int MinThumb = 6;
+    private int _barDrag;                // 0 none, 1 the vertical bar, 2 the horizontal bar
+    private int _seenLine = -1, _seenColumn = -1;
+
+    // Scrolls to the cursor only when it moved, so the wheel and the bars can look elsewhere in the file.
+    private void FollowCursor()
+    {
+        if (_doc.Line != _seenLine || _doc.Column != _seenColumn)
+        {
+            KeepCursorVisible();
+            _seenLine = _doc.Line;
+            _seenColumn = _doc.Column;
+        }
+    }
+
+    private int MaxScrollTop() => Document.Max(0, _doc.Lines.Count - EditorRows());
+
+    private int MaxScrollLeft() => Document.Max(0, LongestLine() + 2 - CodeColumns);
+
+    private int LongestLine()
+    {
+        int longest = 0;
+        for (int i = 0; i < _doc.Lines.Count; i++)
+        {
+            if (_doc.Lines[i].Length > longest)
+            {
+                longest = _doc.Lines[i].Length;
+            }
+        }
+
+        return longest;
+    }
+
+    // Vertical track: right edge, from the top of the text down to the horizontal bar.
+    private int VTrackBottom() => EditorBottom() + ScrollBar;
+
+    private int VTrackLength() => EditorTop() - VTrackBottom();
+
+    // Horizontal track: under the text, from the gutter to the vertical bar.
+    private int HTrackLength() => Width - ScrollBar - Gutter;
+
+    private static int Thumb(int track, int visible, int total) =>
+        Document.Min(track, Document.Max(MinThumb, (track * visible) / Document.Max(1, Document.Max(visible, total))));
+
+    private static int ThumbOffset(int track, int thumb, int value, int max) => max <= 0 ? 0 : ((track - thumb) * value) / max;
+
+    private static int ValueAt(int offset, int track, int thumb, int max) =>
+        track <= thumb ? 0 : Document.Clamp((offset * max) / (track - thumb), 0, max);
+
+    private int VThumb() => Thumb(VTrackLength(), EditorRows(), _doc.Lines.Count);
+
+    private int HThumb() => Thumb(HTrackLength(), CodeColumns, LongestLine() + 2);
+
+    // Presses and drags on the bars. Returns true if the mouse belongs to a bar.
+    private bool ScrollBarMouse(int mx, int my, bool pressed, bool down)
+    {
+        if (!down)
+        {
+            _barDrag = 0;
+        }
+
+        if (pressed && my >= VTrackBottom() && my < EditorTop() && mx >= Width - ScrollBar && mx < Width)
+        {
+            _barDrag = 1;
+        }
+        else if (pressed && my >= EditorBottom() && my < VTrackBottom() && mx >= Gutter && mx < Width)
+        {
+            _barDrag = 2;
+        }
+
+        if (_barDrag == 1)
+        {
+            int thumb = VThumb();
+            _scrollTop = ValueAt(EditorTop() - my - (thumb / 2), VTrackLength(), thumb, MaxScrollTop());
+            return true;
+        }
+
+        if (_barDrag == 2)
+        {
+            int thumb = HThumb();
+            _scrollLeft = ValueAt(mx - Gutter - (thumb / 2), HTrackLength(), thumb, MaxScrollLeft());
+            return true;
+        }
+
+        return false;
+    }
+
+    private void DrawScrollBars()
+    {
+        int bottom = EditorBottom();
+        int top = EditorTop();
+        int mx = Input.MouseX, my = Input.MouseY;
+
+        // Vertical.
+        int vLength = VTrackLength();
+        int vThumb = VThumb();
+        int vOffset = ThumbOffset(vLength, vThumb, Document.Min(_scrollTop, MaxScrollTop()), MaxScrollTop());
+        int x = Width - ScrollBar;
+        Graphics.FillRect(Layer, x, bottom, ScrollBar, top - bottom, GutterBack);
+        bool vHot = _barDrag == 1 || (mx >= x && my >= VTrackBottom() && my < top);
+        Graphics.FillRect(Layer, x + 1, top - vOffset - vThumb, ScrollBar - 2, vThumb, vHot ? ButtonHover : ButtonBack);
+
+        // Horizontal.
+        int hLength = HTrackLength();
+        int hThumb = HThumb();
+        int hOffset = ThumbOffset(hLength, hThumb, Document.Min(_scrollLeft, MaxScrollLeft()), MaxScrollLeft());
+        Graphics.FillRect(Layer, Gutter - 2, bottom, Width - ScrollBar - Gutter + 2, ScrollBar, GutterBack);
+        bool hHot = _barDrag == 2 || (my >= bottom && my < VTrackBottom() && mx >= Gutter && mx < x);
+        Graphics.FillRect(Layer, Gutter + hOffset, bottom + 1, hThumb, ScrollBar - 2, hHot ? ButtonHover : ButtonBack);
     }
 
     // ---- render -------------------------------------------------------------------------------------------
@@ -1819,6 +1945,8 @@ public sealed class Editor : ICartridge
                 }
             }
         }
+
+        DrawScrollBars();
     }
 
     // Live problems: a line under the exact range (warnings yellow, errors red, drawn last so they win).

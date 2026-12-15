@@ -26,6 +26,7 @@ internal sealed unsafe class SdlHost : IDisposable
 
     private byte[] _frame = new byte[GraphicsSystem.DefaultScreenWidth * GraphicsSystem.DefaultScreenHeight];
     private uint[] _argb = new uint[GraphicsSystem.DefaultScreenWidth * GraphicsSystem.DefaultScreenHeight];
+    private int _bar;                     // height of the app bar above the screen (system apps only), else 0
 
     private SDL_Window* _window;
 
@@ -169,7 +170,7 @@ internal sealed unsafe class SdlHost : IDisposable
                 continue;
             }
 
-            Present(active.Session.Graphics, active.Session.Input);
+            Present(active.Session.Graphics, active.Session.Input, active);
             if (!environment.AfterTick())
             {
                 break;
@@ -380,16 +381,20 @@ internal sealed unsafe class SdlHost : IDisposable
 
     // Adapts the presentation to the active session's screen size (cartridges choose theirs; the system apps are
     // 256×256): texture, logical size, mouse mapping, and the window when it is not fullscreen.
-    private void UseScreen(int width, int height)
+    // <paramref name="bar"/> rows of app bar go on top of the screen; the mouse Y flip covers both, so the app sees
+    // its own coordinates.
+    private void UseScreen(int width, int screenHeight, int bar = 0)
     {
-        if (width == _width && height == _height)
+        int height = screenHeight + bar;
+        if (width == _width && height == _height && bar == _bar)
         {
             return;
         }
 
         _width = width;
         _height = height;
-        _frame = new byte[width * height];
+        _bar = bar;
+        _frame = new byte[width * screenHeight];
         _argb = new uint[width * height];
         _input?.SetDisplayHeight(height);
         if (_window == null)
@@ -411,12 +416,19 @@ internal sealed unsafe class SdlHost : IDisposable
         }
     }
 
-    private void Present(GraphicsSystem graphics, ZTX16.Platform.Input.InputSystem input)
+    private void Present(GraphicsSystem graphics, ZTX16.Platform.Input.InputSystem input, AppSession? active = null)
     {
         long started = Stopwatch.GetTimestamp();
-        UseScreen(graphics.ScreenWidth, graphics.ScreenHeight);
+        int bar = active is { IsSystem: true } && _environment is not null ? AppBar.Height : 0;
+        UseScreen(graphics.ScreenWidth, graphics.ScreenHeight, bar);
         graphics.Compose(_frame);
-        graphics.ConvertToArgb(_frame, _argb);
+        graphics.ConvertToArgb(_frame, _argb.AsSpan(bar * _width, graphics.ScreenWidth * graphics.ScreenHeight));
+        if (bar > 0)
+        {
+            AppEnvironment environment = _environment!;
+            AppBar.Draw(_argb, _width, active!.Name, name => environment.SystemApps.Contains(name), _cursorX, _cursorY);
+        }
+
         bool overDisplay = _mouseInWindow && _cursorX >= 0 && _cursorY >= 0 && _cursorX < _width && _cursorY < _height;
         if (overDisplay != _osCursorHidden)
         {
@@ -698,6 +710,20 @@ internal sealed unsafe class SdlHost : IDisposable
                         _mouseInWindow = true;
                         _cursorX = (int)MathF.Floor(e.motion.x);
                         _cursorY = (int)MathF.Floor(e.motion.y);
+                    }
+
+                    // The app bar: a click switches apps; moves and presses over it do not reach the app (a release does, so
+                    // a drag that ends on the bar lets the button go).
+                    float barY = e.Type == SDL_EventType.SDL_EVENT_MOUSE_MOTION ? e.motion.y : e.button.y;
+                    if (_bar > 0 && barY >= 0 && barY < _bar && e.Type != SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP)
+                    {
+                        if (e.Type == SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == 1
+                            && AppBar.HitTest((int)MathF.Floor(e.button.x), (int)MathF.Floor(e.button.y)) is { } app)
+                        {
+                            SwitchApp(app, AppBar.Descriptions[Array.IndexOf(AppBar.Apps, app)]);
+                        }
+
+                        break;
                     }
 
                     _input!.Translate(e);
