@@ -14,7 +14,7 @@ namespace ZTX16Sound;
 /// </summary>
 public sealed partial class App : ICartridge
 {
-    private const int W = 384;                         // screen width
+    private static int W => Graphics.ScreenWidth;      // screen width: the editor screen size of the settings (F8)
     private const int ToolbarY = 245, TabsY = 233;      // the screens use y 0..231
     private const int TabSong = 0, TabLoop = 1, TabSeq = 2, TabSound = 3, TabMixer = 4, TabSample = 5;
     private const int WindowNone = 0, WindowNew = 1, WindowOpen = 2, WindowName = 3, WindowConfirm = 4;
@@ -619,9 +619,10 @@ public sealed partial class App : ICartridge
 
     private static string FirstProject()
     {
-        if (Projects.IsProject("/PlatformerDemo"))
+        string chosen = SettingsFile.Get("defaultProject", "/PlatformerDemo");     // the settings app (F8)
+        if (Projects.IsProject(chosen))
         {
-            return "/PlatformerDemo";
+            return chosen;
         }
 
         if (Projects.IsProject("/HelloWorld"))

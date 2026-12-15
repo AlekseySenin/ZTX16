@@ -11,8 +11,10 @@ namespace ZTX16Sound;
 /// </summary>
 public sealed partial class App
 {
-    private const int WaveX = 2, WaveY = 34, WaveHeight = 46, WaveWidth = W - 6;
-    private const int Half = W / 2, Side = Half - 6;   // MAIN: settings on the left half, what it moves on the right
+    private const int WaveX = 2, WaveY = 34, WaveHeight = 46;
+    private static int WaveWidth => W - 6;
+    private static int Half => W / 2;
+    private static int Side => Half - 6;   // MAIN: settings on the left half, what it moves on the right
     private const int TableStep = 5, TableWidth = (64 * TableStep) + 2;   // a wavetable column per step
     private const int PageMain = 0, PageFx = 1;
 

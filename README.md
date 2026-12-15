@@ -65,6 +65,7 @@ Without a cartridge the host boots into the ZTX16 Console (system apps in `syste
 
 | Key | Action |
 |---|---|
+| F1 … F8 | switch apps: help, Console, code, graphics, sound, font, level, settings (the order can be changed in the settings, F8); F12 returns to the Console |
 | F11 | toggle fullscreen (host) |
 | F10 | cycle window scale 1–4× (host) |
 | Ctrl+F1 | show or hide the ticks-per-second counter, with the time per tick (VM, FRAME, SHOW) and the renderer (host). `ZTX16_RENDERER` (an env var: `opengl`, `direct`, `software`...) picks how to draw; without a graphics card ZTX16 draws "direct" by itself |

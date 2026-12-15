@@ -13,13 +13,14 @@ namespace ZTX16Font;
 /// </summary>
 public sealed partial class App : ICartridge
 {
-    private const int W = 384;
+    private static int W => Graphics.ScreenWidth;      // screen width: the editor screen size of the settings (F8)
     private const int ToolbarY = 245, StatusH = 11;
     private const int CanvasX = 2, CanvasY = 152, CanvasW = 115, CanvasH = 91;
     private const int PropsY = 141, ToolsY = 130;
     private const int ListX = 2, ListY = 13, ListW = 110, ListH = 102, ListHeadY = 117;
     private const int MapX = 121, MapY = 55, MapW = 256, MapH = 188;
-    private const int PreviewX = 121, PreviewY = 13, PreviewW = 261, PreviewH = 40;
+    private const int PreviewX = 121, PreviewY = 13, PreviewH = 40;
+    private static int PreviewW => W - 123;     // the preview takes the extra width of a wider screen
     private const int WindowNone = 0, WindowName = 1, WindowOpen = 2, WindowConfirm = 3;
     private const int NameNew = 0, NameSaveAs = 1, NameImport = 2;
     private const int PendingNew = 1, PendingOpen = 2, PendingPath = 3, PendingImport = 4;
@@ -192,8 +193,8 @@ public sealed partial class App : ICartridge
         }
         else
         {
-            _ui.Label("NO FONT OPEN", 150, 140, Ui.Soft);
-            _ui.Label("NEW MAKES ONE, OPEN CHOOSES ONE", 114, 128, Ui.Soft);
+            _ui.Label("NO FONT OPEN", 150 + ((W - 384) / 2), 140, Ui.Soft);
+            _ui.Label("NEW MAKES ONE, OPEN CHOOSES ONE", 114 + ((W - 384) / 2), 128, Ui.Soft);
         }
 
         StatusBar();

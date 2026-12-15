@@ -39,6 +39,21 @@ are dimmed. It is 12 pixels high and is not part of the app's screen (`AppBar` i
 with the built-in font); games started from the environment do not get it. The help app (F1) has FONT (standard /
 big) and WRAP (word wrap on / off) buttons and draggable scroll bars for the type list and the reference pane.
 
+## Settings (F8)
+
+The settings app edits the workspace file `/.settings` ("key=value" lines, read by the platform's
+`EnvironmentSettings` and by the apps); every change is saved at once:
+
+- **Editor screen**: the screen of the Console and editors, 384×256 … 512×256 (the editors are laid out for at least
+  384×256; a wider screen gives the code, help, graphics, sound, level and font views more room). It applies at the
+  next start of ZTX16.
+- **Screen of new projects**: written as `screen` into the `ztx16.project.json` of projects made with NEW.
+- **Function keys**: which app is on F1 … F8 (UP / DOWN move an app); the app bar follows the same order.
+- **Project opened at start**: the code editor opens its `code/Game.cs` (or first code file); the Font, Level and
+  Sound editors start in it. PlatformerDemo is unpacked again only while it is the chosen project.
+- **Text font of the code editor and help**: standard (4×7) or big (8×8); the FONT buttons of those apps change
+  the same setting.
+
 ## 2. Code Editor
 
 Built-in lightweight IDE.

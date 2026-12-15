@@ -149,10 +149,13 @@ static int RunEnvironment(HostOptions options, string systemDirectory)
     {
         EmbeddedEnvironment.PrepareToolchain();
 
-        // The default project: PlatformerDemo is unpacked into the workspace when it is missing, and the code editor
-        // opens it at every start.
+        // The default project: PlatformerDemo is unpacked into the workspace when it is missing (unless the settings
+        // chose another default project), and the code editor opens the default project at every start.
         var workspace = new Workspace(workspaceRoot);
-        EmbeddedEnvironment.InstallDemo(workspace.Root);
+        if (EnvironmentSettings.Load(workspace).DefaultProject == "/" + EmbeddedEnvironment.DemoProject)
+        {
+            EmbeddedEnvironment.InstallDemo(workspace.Root);
+        }
 
         var environment = new AppEnvironment(workspace, new HostProjectTools(), apps,
             name => Load(embedded ? EmbeddedEnvironment.SystemApp(name) : File.ReadAllBytes(Path.Combine(systemDirectory, name + CartridgeFile.Extension))),

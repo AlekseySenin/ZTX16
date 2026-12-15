@@ -13,7 +13,7 @@ namespace ZTX16Sound;
 public sealed partial class App
 {
     private const int SampleY = 120, SampleHeight = 86;
-    private const int ToolStep = (W - 4) / 7;     // the 7 tool buttons share the width
+    private static int ToolStep => (W - 4) / 7;     // the 7 tool buttons share the width
 
     private static readonly string[] ToolNames = { "SLICE", "CROP", "DELETE", "REVERSE", "NORMAL", "FADE IN", "FADE OUT" };
 

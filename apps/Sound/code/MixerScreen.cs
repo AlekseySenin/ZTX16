@@ -11,7 +11,7 @@ public sealed partial class App
 {
     private int _globalFx;              // which global effect the screen shows
 
-    private const int StripStep = W / 8;   // a channel strip
+    private static int StripStep => W / 8;   // a channel strip
 
     private void MixerScreen()
     {

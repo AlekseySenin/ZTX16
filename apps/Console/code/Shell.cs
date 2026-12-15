@@ -11,8 +11,8 @@ namespace ZTX16Console;
 public sealed class Shell : ICartridge
 {
     private const int Layer = 0;
-    private const int Columns = 48;
-    private const int Rows = 32;
+    private static int Columns => Graphics.ScreenWidth / 8;     // 8x8 text over the whole screen (its size: settings, F8)
+    private static int Rows => Graphics.ScreenHeight / 8;
     private const int MaxLines = 400;
     private const int MaxHistory = 50;
 

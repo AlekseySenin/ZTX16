@@ -12,7 +12,8 @@ namespace ZTX16Sound;
 /// </summary>
 public sealed partial class App
 {
-    private const int SeqX = 87, StepWidth = (W - 96) / 16, TrackRow = 20, TracksTop = 200;
+    private static int StepWidth => (W - 96) / 16;
+    private const int SeqX = 87, TrackRow = 20, TracksTop = 200;
 
     private static readonly string[] TrackKeys = { "Z", "X", "C", "V", "B", "N", "M", "Q" };
 

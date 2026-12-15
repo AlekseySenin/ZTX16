@@ -44,7 +44,7 @@ internal static class AuthoringSyscalls
         {
             string? dir = Ws().Resolve(Text(c, a[0]), out string error);
             string name = Text(c, a[1]);
-            return c.NewString(dir is null ? error : Guard(() => { Env().Tools.Create(dir, name); return string.Empty; }));
+            return c.NewString(dir is null ? error : Guard(() => { Env().Tools.Create(dir, name); Env().ApplyProjectScreen(dir); return string.Empty; }));
         });
         bind("projects.build", (c, a) => Build(Text(c, a[0])) ? 1 : 0);
         bind("projects.output", (c, _) => c.NewString(context!.LastOutput));

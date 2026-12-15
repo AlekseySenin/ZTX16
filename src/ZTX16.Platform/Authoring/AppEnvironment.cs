@@ -150,10 +150,44 @@ public sealed class AppEnvironment
         _loadSystemApp = loadSystemApp;
         _loadCartridge = loadCartridge;
         _sampleRate = sampleRate;
+        Settings = EnvironmentSettings.Load(workspace);
+        EditorWidth = Settings.EditorWidth;          // the editors' screen size is fixed for this run
+        EditorHeight = Settings.EditorHeight;
     }
 
     /// <summary>The authoring storage.</summary>
     public Workspace Workspace { get; }
+
+    /// <summary>The environment settings (F8); <see cref="ReloadSettings"/> rereads them.</summary>
+    public EnvironmentSettings Settings { get; private set; }
+
+    /// <summary>Screen width of the system apps in this run (settings changes apply at the next start).</summary>
+    public int EditorWidth { get; }
+
+    /// <summary>Screen height of the system apps in this run.</summary>
+    public int EditorHeight { get; }
+
+    /// <summary>Rereads the settings file (after the Settings app saved it).</summary>
+    public void ReloadSettings() => Settings = EnvironmentSettings.Load(Workspace);
+
+    /// <summary>
+    /// Gives a new project the screen size of the settings (when it differs from the default 384×256): the
+    /// <c>screen</c> entry of its <c>ztx16.project.json</c> in host directory <paramref name="directory"/>.
+    /// </summary>
+    public void ApplyProjectScreen(string directory)
+    {
+        string file = System.IO.Path.Combine(directory, ZTX16.Cartridge.ProjectConfig.FileName);
+        if (!File.Exists(file) || (Settings.ProjectWidth == ZTX16.Cartridge.ScreenConfig.DefaultWidth && Settings.ProjectHeight == ZTX16.Cartridge.ScreenConfig.DefaultHeight))
+        {
+            return;
+        }
+
+        if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file)) is System.Text.Json.Nodes.JsonObject json)
+        {
+            json["screen"] = new System.Text.Json.Nodes.JsonObject { ["width"] = Settings.ProjectWidth, ["height"] = Settings.ProjectHeight };
+            File.WriteAllText(file, json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
 
     /// <summary>Project build tools.</summary>
     public IProjectTools Tools { get; }
@@ -266,6 +300,7 @@ public sealed class AppEnvironment
     /// </summary>
     public bool SwitchTo(string app)
     {
+        ReloadSettings();
         if (!SystemApps.Contains(app, StringComparer.OrdinalIgnoreCase))
         {
             return false;
@@ -389,7 +424,7 @@ public sealed class AppEnvironment
     private AppSession StartSystem(string name, AppSession? launcher)
     {
         LoadedProgram loaded = _loadSystemApp(name);
-        var session = new RuntimeSession(loaded.Program, _sampleRate, loaded.Resources, loaded.Storage, loaded.ScreenWidth, loaded.ScreenHeight);
+        var session = new RuntimeSession(loaded.Program, _sampleRate, loaded.Resources, loaded.Storage, EditorWidth, EditorHeight);
         var app = new AppSession(name.ToLowerInvariant(), true, session, loaded.Title, launcher);
         session.Authoring = new AuthoringContext(this, app);
         session.Input.Layout = _layout;

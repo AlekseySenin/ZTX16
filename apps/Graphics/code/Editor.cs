@@ -20,7 +20,8 @@ public sealed partial class Editor : ICartridge
     // Layers: 0 static background (panels, checkerboards), 1 pixels, 2 overlays and interface.
     private const int Back = 0, Pixels = 1, Ui = 2;
     private const string Font = "small";
-    private const int Width = 384, Height = 256;
+    private static int Width => Graphics.ScreenWidth;      // the editor screen size of the settings (F8)
+    private static int Height => Graphics.ScreenHeight;
     private const int CharWidth = 4;
     private const int LineHeight = 7;
 
@@ -30,7 +31,9 @@ public sealed partial class Editor : ICartridge
     // The small panel (top left) and the big area (right), each with a zoom slider right of its vertical scrollbar.
     // The tilemap view and the work area take one each; the swap button (or Tab) exchanges them.
     private const int SmallX = 0, SmallY = 168, SmallWidth = 80, SmallHeight = 76, SmallZoomX = 86;
-    private const int BigX = 93, BigY = 5, BigWidth = 279, BigHeight = 240, BigZoomX = 378;
+    private const int BigX = 93, BigY = 5, BigHeight = 240;
+    private static int BigWidth => Width - 105;      // the big view takes the extra width of a wider screen
+    private static int BigZoomX => Width - 6;
     private const int ZoomWidth = 6;
     private bool _swapped;                                 // the tilemap in the big area
 

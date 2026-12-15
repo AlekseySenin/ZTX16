@@ -338,7 +338,8 @@ public sealed partial class Editor
     }
 
     // The swap button at the right end of the toolbar.
-    private const int SwapButtonX = 373, SwapButtonWidth = 10;
+    private const int SwapButtonWidth = 10;
+    private static int SwapButtonX => Graphics.ScreenWidth - 11;
 
     private void DrawSwapButton()
     {

@@ -97,16 +97,25 @@ internal sealed class EnvironmentDriver : IDisposable
     private static readonly Lazy<byte[]> CodeCartridge = new(() =>
         CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Code"), ProjectFixtures.CoreDirectory)));
 
+    private static readonly Lazy<byte[]> SettingsCartridge = new(() =>
+        CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Settings"), ProjectFixtures.CoreDirectory)));
+
     private static readonly Lazy<byte[]> ConsoleCartridge = new(() =>
         CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Console"), ProjectFixtures.CoreDirectory)));
 
     private readonly TempDirectory _root = new();
 
-    public EnvironmentDriver()
+    /// <param name="settings">Text of the workspace settings file "/.settings" (F8), written before the environment starts.</param>
+    public EnvironmentDriver(string? settings = null)
     {
         Workspace = new Workspace(Path.Combine(_root.Path, "workspace"));
-        Environment = new AppEnvironment(Workspace, new Tools(), ["code", "console", "font", "graphics", "help", "level", "sound"],
-            name => Load(name == "code" ? CodeCartridge.Value : name == "graphics" ? GraphicsCartridge.Value : name == "help" ? HelpCartridge.Value : name == "sound" ? SoundCartridge.Value : name == "font" ? FontCartridge.Value : name == "level" ? LevelCartridge.Value : ConsoleCartridge.Value),
+        if (settings is not null)
+        {
+            Workspace.WriteText(EnvironmentSettings.Path, settings);
+        }
+
+        Environment = new AppEnvironment(Workspace, new Tools(), ["code", "console", "font", "graphics", "help", "level", "settings", "sound"],
+            name => Load(name == "settings" ? SettingsCartridge.Value : name == "code" ? CodeCartridge.Value : name == "graphics" ? GraphicsCartridge.Value : name == "help" ? HelpCartridge.Value : name == "sound" ? SoundCartridge.Value : name == "font" ? FontCartridge.Value : name == "level" ? LevelCartridge.Value : ConsoleCartridge.Value),
             path => Load(File.ReadAllBytes(path)), 48000);
         Environment.Dialogs = Dialogs;
         Environment.Microphone = Microphone;
@@ -448,12 +457,12 @@ public class CodeEditorTests
         env.Click(230, 250);                            // FONT, the last toolbar button
         env.Tick();
         Assert.Equal(31, Pixel(env, 24, 200));         // big: a wider gutter for the 8 px digits
-        Assert.Equal(1, env.Active.Session.Storage.Read("session", "big-font")![0]);
+        Assert.Contains("bigFont=1", env.Workspace.ReadText("/.settings"));   // shared through the settings file
 
         env.Click(230, 250);
         env.Tick();
         Assert.NotEqual(31, Pixel(env, 24, 200));
-        Assert.Equal(0, env.Active.Session.Storage.Read("session", "big-font")![0]);
+        Assert.Contains("bigFont=0", env.Workspace.ReadText("/.settings"));
     }
 
     [Fact]
@@ -469,17 +478,45 @@ public class CodeEditorTests
     }
 
     [Fact]
+    public void SettingsAreReadWrittenAndClicked()
+    {
+        EnvironmentSettings parsed = EnvironmentSettings.Parse("editorScreen=480x256\nprojectScreen=256x256\norder=console,help,code,graphics,sound,font,level,settings\nbigFont=1\ndefaultProject=/Mine\n");
+        Assert.Equal(480, parsed.EditorWidth);
+        Assert.Equal(256, parsed.ProjectWidth);
+        Assert.Equal("console", parsed.AppOnKey(1));
+        Assert.True(parsed.BigFont);
+        Assert.Equal("/Mine", parsed.DefaultProject);
+        Assert.Equal(384, EnvironmentSettings.Parse("editorScreen=100x50\norder=help\n").EditorWidth);   // bad values: defaults
+
+        // The editors run at the editor screen size; the settings app saves a click at once.
+        using var env = new EnvironmentDriver("editorScreen=480x256\n");
+        Assert.Equal(480, env.Active.Session.Graphics.ScreenWidth);
+        Assert.True(env.Environment.SwitchTo("settings"));
+        env.Environment.AfterTick();
+        env.Tick(2);
+        env.Click(12, 193);                             // "256x224" under SCREEN OF NEW PROJECTS
+        env.Tick();
+        Assert.Contains("projectScreen=256x224", env.Workspace.ReadText(EnvironmentSettings.Path));
+        env.Environment.ReloadSettings();
+        env.Environment.SwitchTo("console");
+        env.Environment.AfterTick();
+        env.Type("new Small");
+        Assert.Contains("\"width\": 256", env.Workspace.ReadText("/Small/ztx16.project.json"));
+    }
+
+    [Fact]
     public void TheAppBarHasOneButtonPerFunctionKey()
     {
-        Assert.Equal(7, ZTX16.Platform.Authoring.AppBar.Apps.Length);
-        Assert.Equal("help", ZTX16.Platform.Authoring.AppBar.HitTest(5, 5));
-        (int x, int w) = ZTX16.Platform.Authoring.AppBar.Button(6);
-        Assert.Equal("level", ZTX16.Platform.Authoring.AppBar.HitTest(x + 1, 5));
-        Assert.True(x + w <= 384);
-        Assert.Null(ZTX16.Platform.Authoring.AppBar.HitTest(5, ZTX16.Platform.Authoring.AppBar.Height));
+        string[] order = EnvironmentSettings.DefaultOrder;
+        Assert.Equal(8, order.Length);
+        Assert.Equal("help", ZTX16.Platform.Authoring.AppBar.HitTest(order, 5, 5));
+        (int x, int w) = ZTX16.Platform.Authoring.AppBar.Button(order, 7);
+        Assert.Equal("settings", ZTX16.Platform.Authoring.AppBar.HitTest(order, x + 1, 5));
+        Assert.True(x + w <= 384);                     // all eight fit the narrowest editor screen
+        Assert.Null(ZTX16.Platform.Authoring.AppBar.HitTest(order, 5, ZTX16.Platform.Authoring.AppBar.Height));
         var argb = new uint[384 * ZTX16.Platform.Authoring.AppBar.Height];
-        ZTX16.Platform.Authoring.AppBar.Draw(argb, 384, "code", n => true, -1, -1);
-        Assert.NotEqual(argb[0], argb[(6 * 384) + ZTX16.Platform.Authoring.AppBar.Button(2).X + 1]);
+        ZTX16.Platform.Authoring.AppBar.Draw(argb, 384, order, "code", n => true, -1, -1);
+        Assert.NotEqual(argb[0], argb[(6 * 384) + ZTX16.Platform.Authoring.AppBar.Button(order, 2).X + 1]);
     }
 
     [Fact]

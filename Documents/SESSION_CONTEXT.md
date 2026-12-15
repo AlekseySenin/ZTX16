@@ -18,7 +18,8 @@ CameraController, ParallaxController, HudController, AudioController, Tuning). A
 and an exit flag in `world.png` (lower-left corner), font from UkrainianText, sounds = the Sound editor templates
 jump / hit / powerup, music = the HelloSquare theme. Its README has the script map and limitations (no Variable
 Editor exists). `tools/publish.ps1` now ships only `PlatformerDemo.ztx`; the other samples stay for the tests.
-Since then: the host shows an app bar (HELP … LEVEL) above every system app; the code editor and help have
+Settings app (F8, `apps/Settings`): editor screen size (next start), new-project screen size, F1-F8 order, project
+opened at start, standard/big text font; file `/.settings` in the workspace (`EnvironmentSettings`). Since then: the host shows an app bar (HELP … LEVEL) above every system app; the code editor and help have
 scroll bars; help has FONT and WRAP buttons. It is also the default project: embedded in the exe, unpacked into the workspace when missing, opened in the code
 editor at every start (instead of the last file).
 

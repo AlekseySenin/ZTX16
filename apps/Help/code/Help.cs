@@ -14,7 +14,8 @@ public sealed class Help : ICartridge
 {
     private const int Layer = 0;
     private const string Font = "small";
-    private const int Width = 384, Height = 256;
+    private static int Width => Graphics.ScreenWidth;      // the editor screen size of the settings (F8)
+    private static int Height => Graphics.ScreenHeight;
     private const int CharWidth = 4;      // the top bar always uses the small font
     private const int TopBar = 11;
     private const int ScrollBar = 5;
@@ -44,6 +45,7 @@ public sealed class Help : ICartridge
     private int _paneLeft;                               // first column shown when lines are not wrapped
     private int _paneWidest;                             // longest pane line
     private bool _big;                                   // big font (the built-in 8x8) for the list and the pane
+    private int _activations = -1;
     private bool _wrap = true;                           // word-wrap the pane to its width
     private int _drag;                                   // dragged scroll bar: 0 none, 1 list, 2 pane, 3 pane sideways
 
@@ -71,7 +73,6 @@ public sealed class Help : ICartridge
         byte[]? settings = Storage.Read("session", "view");
         if (settings != null && settings.Length >= 2)
         {
-            _big = settings[0] == 1;
             _wrap = settings[1] == 1;
         }
 
@@ -112,6 +113,19 @@ public sealed class Help : ICartridge
 
     public void Tick()
     {
+        // The text font is shared with the code editor and the settings app (F8).
+        int activations = Apps.Activations();
+        if (activations != _activations)
+        {
+            _activations = activations;
+            bool big = SettingsFile.Get("bigFont", "0") == "1";
+            if (big != _big)
+            {
+                _big = big;
+                BuildPane();
+            }
+        }
+
         string typed = Input.GetText();
         if (typed.Length > 0)
         {
@@ -188,7 +202,7 @@ public sealed class Help : ICartridge
             if (mx >= FontButtonX && mx < FontButtonX + ButtonWidth)
             {
                 _big = !_big;
-                SaveView();
+                SettingsFile.Set("bigFont", _big ? "1" : "0");
                 BuildPane();
             }
             else if (mx >= WrapButtonX && mx < WrapButtonX + ButtonWidth)

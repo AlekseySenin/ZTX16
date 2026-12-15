@@ -9,9 +9,11 @@ namespace ZTX16Sound;
 /// </summary>
 public sealed partial class App
 {
-    private const int LaneX = 29, LaneWidth = W - 35, ChannelTop = 211, ChannelRow = 18;
+    private static int LaneWidth => W - 35;
+    private const int LaneX = 29, ChannelTop = 211, ChannelRow = 18;
     private const int HierarchyHeight = 58;
-    private const int ChipsPerRow = 6, ChipStep = (W - 52) / ChipsPerRow;   // loops, sounds and kits below the lanes
+    private const int ChipsPerRow = 6;
+    private static int ChipStep => (W - 52) / ChipsPerRow;   // loops, sounds and kits below the lanes
 
     private static readonly string[] Categories = { "LOOPS", "SOUNDS", "KITS", "TEMPLATE" };
 

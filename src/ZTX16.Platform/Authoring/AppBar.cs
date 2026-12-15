@@ -3,29 +3,27 @@ using ZTX16.Platform.Graphics;
 namespace ZTX16.Platform.Authoring;
 
 /// <summary>
-/// The row of app buttons the host shows above every system app (HELP F1 … LEVEL F7): the active app is lit, a click
-/// switches apps like the function key. It is drawn straight into the host's ARGB frame with the built-in 8×8 font,
-/// so the apps themselves keep their whole screen.
+/// The row of app buttons the host shows above every system app, in function-key order (F1 … F8, as set in the
+/// settings): the active app is lit, a click switches apps like the function key. It is drawn straight into the
+/// host's ARGB frame with the built-in 8×8 font, so the apps themselves keep their whole screen.
 /// </summary>
 public static class AppBar
 {
     /// <summary>Height of the bar in screen pixels.</summary>
     public const int Height = 12;
 
-    /// <summary>The apps in function-key order (F1 … F7).</summary>
-    public static readonly string[] Apps = { "help", "console", "code", "graphics", "sound", "font", "level" };
+    /// <summary>Every system app the bar knows, with its label and what it is (for the "not installed" note).</summary>
+    public static readonly string[] Apps = { "help", "console", "code", "graphics", "sound", "font", "level", "settings" };
 
-    /// <summary>Button labels, in the order of <see cref="Apps"/>.</summary>
-    public static readonly string[] Labels = { "HELP", "CONSOLE", "CODE", "GRAPHICS", "SOUND", "FONT", "LEVEL" };
+    private static readonly string[] Labels = { "HELP", "CONSOLE", "CODE", "GFX", "SOUND", "FONT", "LEVEL", "SETUP" };
 
-    /// <summary>What each app is, for the "not installed" note.</summary>
-    public static readonly string[] Descriptions =
+    private static readonly string[] Descriptions =
     {
-        "help (API reference)", "Console", "code editor", "graphics editor", "sound editor", "font editor", "level editor",
+        "help (API reference)", "Console", "code editor", "graphics editor", "sound editor", "font editor", "level editor", "settings",
     };
 
     private const int Gap = 2;
-    private const int Padding = 4;
+    private const int Padding = 3;
     private const uint Back = 0xFF101018;
     private const uint ButtonFill = 0xFF283048;
     private const uint Hover = 0xFF384868;
@@ -37,32 +35,38 @@ public static class AppBar
 
     private static int[]? _glyphs;
 
-    /// <summary>Left edge and width of button <paramref name="index"/>.</summary>
-    public static (int X, int Width) Button(int index)
+    /// <summary>The bar label of an app.</summary>
+    public static string Label(string app) => Array.IndexOf(Apps, app) is >= 0 and int i ? Labels[i] : app.ToUpperInvariant();
+
+    /// <summary>What an app is, for messages.</summary>
+    public static string Description(string app) => Array.IndexOf(Apps, app) is >= 0 and int i ? Descriptions[i] : app;
+
+    /// <summary>Left edge and width of button <paramref name="index"/> of <paramref name="order"/>.</summary>
+    public static (int X, int Width) Button(IReadOnlyList<string> order, int index)
     {
         int x = Gap;
         for (int i = 0; i < index; i++)
         {
-            x += ButtonWidth(i) + Gap;
+            x += ButtonWidth(order[i]) + Gap;
         }
 
-        return (x, ButtonWidth(index));
+        return (x, ButtonWidth(order[index]));
     }
 
     /// <summary>The app under (x, y) in bar pixels (top-left origin), or null.</summary>
-    public static string? HitTest(int x, int y)
+    public static string? HitTest(IReadOnlyList<string> order, int x, int y)
     {
         if (y < 0 || y >= Height)
         {
             return null;
         }
 
-        for (int i = 0; i < Apps.Length; i++)
+        for (int i = 0; i < order.Count; i++)
         {
-            (int left, int width) = Button(i);
+            (int left, int width) = Button(order, i);
             if (x >= left && x < left + width)
             {
-                return Apps[i];
+                return order[i];
             }
         }
 
@@ -73,27 +77,29 @@ public static class AppBar
     /// Draws the bar into the first <see cref="Height"/> rows of <paramref name="argb"/> (<paramref name="width"/>
     /// pixels per row). <paramref name="installed"/> says which apps exist; (hoverX, hoverY) is the mouse in bar pixels.
     /// </summary>
-    public static void Draw(Span<uint> argb, int width, string active, Func<string, bool> installed, int hoverX, int hoverY)
+    public static void Draw(Span<uint> argb, int width, IReadOnlyList<string> order, string active, Func<string, bool> installed,
+        int hoverX, int hoverY)
     {
         argb[..(width * Height)].Fill(Back);
-        string? hover = HitTest(hoverX, hoverY);
-        for (int i = 0; i < Apps.Length; i++)
+        string? hover = HitTest(order, hoverX, hoverY);
+        for (int i = 0; i < order.Count; i++)
         {
-            (int x, int w) = Button(i);
+            (int x, int w) = Button(order, i);
             if (x + w > width)
             {
                 break;
             }
 
-            bool exists = installed(Apps[i]);
-            bool on = Apps[i] == active;
-            uint fill = on ? Active : !exists ? Missing : Apps[i] == hover ? Hover : ButtonFill;
+            string app = order[i];
+            bool exists = installed(app);
+            bool on = app == active;
+            uint fill = on ? Active : !exists ? Missing : app == hover ? Hover : ButtonFill;
             for (int y = 1; y < Height - 1; y++)
             {
                 argb.Slice((y * width) + x, w).Fill(fill);
             }
 
-            DrawText(argb, width, Labels[i], x + Padding, 2, exists ? TextColour : DimText);
+            DrawText(argb, width, Label(app), x + Padding, 2, exists ? TextColour : DimText);
             if (on)
             {
                 // A radio dot under the active label.
@@ -102,7 +108,7 @@ public static class AppBar
         }
     }
 
-    private static int ButtonWidth(int index) => (Labels[index].Length * 8) + (2 * Padding);
+    private static int ButtonWidth(string app) => (Label(app).Length * 8) + (2 * Padding);
 
     private static void DrawText(Span<uint> argb, int width, string text, int x, int top, uint colour)
     {

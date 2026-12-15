@@ -10,9 +10,10 @@ public sealed partial class App
 
     private static string FirstProject()
     {
-        if (Projects.IsProject("/PlatformerDemo"))
+        string chosen = SettingsFile.Get("defaultProject", "/PlatformerDemo");     // the settings app (F8)
+        if (Projects.IsProject(chosen))
         {
-            return "/PlatformerDemo";
+            return chosen;
         }
 
         if (Projects.IsProject("/HelloWorld"))

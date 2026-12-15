@@ -12,11 +12,14 @@ namespace ZTX16Level;
 /// </summary>
 public sealed partial class App : ICartridge
 {
-    private const int W = 384;
+    private static int W => Graphics.ScreenWidth;      // screen width: the editor screen size of the settings (F8)
     private const int ToolbarY = 245, StatusH = 11;
     private const int LeftW = 128, ScrollX = 122;
-    private const int ViewX = 130, ViewY = 16, ViewW = 248, ViewH = 217;
-    private const int ToolRowY = 234, HScrollY = 11, VScrollX = 379;
+    private const int ViewX = 130, ViewY = 16, ViewH = 217;
+    private static int ViewW => W - 136;      // the view takes the extra width of a wider screen
+
+    private const int ToolRowY = 234, HScrollY = 11;
+    private static int VScrollX => W - 5;
     private const int TabsY = 234;
     private const int WindowNone = 0, WindowName = 1, WindowOpen = 2, WindowConfirm = 3, WindowTilemap = 4, WindowVisual = 5, WindowGroup = 6;
     private const int NameNew = 0, NameSaveAs = 1, NameLayer = 2, NameActor = 3, NameGroup = 4;

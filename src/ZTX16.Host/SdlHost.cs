@@ -428,7 +428,7 @@ internal sealed unsafe class SdlHost : IDisposable
         if (bar > 0)
         {
             AppEnvironment environment = _environment!;
-            AppBar.Draw(_argb, _width, active!.Name, name => environment.SystemApps.Contains(name), _cursorX, _cursorY);
+            AppBar.Draw(_argb, _width, environment.Settings.Order, active!.Name, name => environment.SystemApps.Contains(name), _cursorX, _cursorY);
         }
 
         bool overDisplay = _mouseInWindow && _cursorX >= 0 && _cursorY >= 0 && _cursorX < _width && _cursorY < _height;
@@ -720,9 +720,9 @@ internal sealed unsafe class SdlHost : IDisposable
                     if (_bar > 0 && barY >= 0 && barY < _bar && e.Type != SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP)
                     {
                         if (e.Type == SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == 1
-                            && AppBar.HitTest((int)MathF.Floor(e.button.x), (int)MathF.Floor(e.button.y)) is { } app)
+                            && AppBar.HitTest(_environment!.Settings.Order, (int)MathF.Floor(e.button.x), (int)MathF.Floor(e.button.y)) is { } app)
                         {
-                            SwitchApp(app, AppBar.Descriptions[Array.IndexOf(AppBar.Apps, app)]);
+                            SwitchApp(app);
                         }
 
                         break;
@@ -741,11 +741,11 @@ internal sealed unsafe class SdlHost : IDisposable
     }
 
     // Switches to a system app; one that is not installed yet sends the user to the Console with a note.
-    private bool SwitchApp(string app, string description)
+    private bool SwitchApp(string app)
     {
         if (!_environment!.SwitchTo(app))
         {
-            _environment.Notify("The " + description + " is not installed yet.");
+            _environment.Notify("The " + AppBar.Description(app) + " is not installed yet.");
         }
 
         _environment.AfterTick();
@@ -761,27 +761,17 @@ internal sealed unsafe class SdlHost : IDisposable
                 SDL_SetWindowFullscreen(_window, _fullscreen);
                 return true;
 
-            // Function keys switch between the environment's apps (also out of a running cartridge):
-            // F1 help, F2 Console, F3 code editor, F4 graphics editor, F5 sound editor, F6 font editor, F7 level editor.
+            // F1 … F8 switch between the environment's apps (also out of a running cartridge), in the order of the
+            // settings (default: help, Console, code, graphics, sound, font, level, settings); F12 returns to the Console.
             // Ctrl+F1 shows or hides the ticks-per-second counter.
             case SDL_Scancode.SDL_SCANCODE_F1 when (SDL_GetModState() & SDL_Keymod.SDL_KMOD_CTRL) != 0:
                 _showTps = !_showTps;
                 return true;
-            case SDL_Scancode.SDL_SCANCODE_F1 when _environment is not null:
-                return SwitchApp("help", "help (API reference)");
-            case SDL_Scancode.SDL_SCANCODE_F2 when _environment is not null:
             case SDL_Scancode.SDL_SCANCODE_F12 when _environment is not null:
-                return SwitchApp(AppEnvironment.ShellApp, "Console");
-            case SDL_Scancode.SDL_SCANCODE_F3 when _environment is not null:
-                return SwitchApp("code", "code editor");
-            case SDL_Scancode.SDL_SCANCODE_F4 when _environment is not null:
-                return SwitchApp("graphics", "graphics editor");
-            case SDL_Scancode.SDL_SCANCODE_F5 when _environment is not null:
-                return SwitchApp("sound", "sound editor");
-            case SDL_Scancode.SDL_SCANCODE_F6 when _environment is not null:
-                return SwitchApp("font", "font editor");
-            case SDL_Scancode.SDL_SCANCODE_F7 when _environment is not null:
-                return SwitchApp("level", "level editor");
+                return SwitchApp(AppEnvironment.ShellApp);
+            case >= SDL_Scancode.SDL_SCANCODE_F1 and <= SDL_Scancode.SDL_SCANCODE_F8 when _environment is not null:
+                _environment.ReloadSettings();
+                return _environment.Settings.AppOnKey((int)scancode - (int)SDL_Scancode.SDL_SCANCODE_F1 + 1) is { } app && SwitchApp(app);
 
             case SDL_Scancode.SDL_SCANCODE_F10 when !_fullscreen:
                 SDL_RestoreWindow(_window);         // F10 leaves the maximized size for a fixed scale

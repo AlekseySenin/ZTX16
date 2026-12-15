@@ -22,8 +22,8 @@ public sealed class Editor : ICartridge
     private const int ToolbarHeight = 11;
     private const int StatusHeight = 8;
     private const int GutterWidth = 18;
-    private const int Width = 384, Height = 256;
-    private const int Columns = (Width - GutterWidth) / CharWidth;
+    private static int Width => Graphics.ScreenWidth;      // the editor screen size of the settings (F8)
+    private static int Height => Graphics.ScreenHeight;
     private const int LogRows = 10;
 
     // Colours (default palette).
@@ -137,11 +137,11 @@ public sealed class Editor : ICartridge
             x += _buttonWidth[i] + 2;
         }
 
-        byte[]? font = Storage.Read("session", "big-font");
-        _bigFont = font != null && font.Length > 0 && font[0] == 1;
+        _bigFont = SettingsFile.Get("bigFont", "0") == "1";
 
-        // Every start opens the default project (PlatformerDemo); without it, the file of the last session.
-        string path = DefaultFile;
+        // Every start opens the default project of the settings (F8; PlatformerDemo unless changed): its
+        // code/Game.cs or else its first code file. Without it, the file of the last session.
+        string path = DefaultFile();
         if (!Workspace.Exists(path))
         {
             byte[]? last = Storage.Read("session", "last-file");
@@ -156,7 +156,26 @@ public sealed class Editor : ICartridge
         SetStatus("F1 help  F2 console  Ctrl+F5 run  Ctrl+B compile", InfoColor);
     }
 
-    private const string DefaultFile = "/PlatformerDemo/code/Game.cs";
+    private static string DefaultFile()
+    {
+        string project = SettingsFile.Get("defaultProject", "/PlatformerDemo");
+        string game = project + "/code/Game.cs";
+        if (Workspace.Exists(game))
+        {
+            return game;
+        }
+
+        List<string> files = Strings.Split(Workspace.List(project + "/code") ?? "", '\n');
+        for (int i = 0; i < files.Count; i++)
+        {
+            if (Strings.EndsWith(files[i], ".cs"))
+            {
+                return project + "/code/" + files[i];
+            }
+        }
+
+        return game;
+    }
 
     // Remembered so the next session reopens it.
     private void RememberFile()
@@ -170,6 +189,14 @@ public sealed class Editor : ICartridge
 
     public void Tick()
     {
+        // Back in the editor: the settings app or help may have changed the shared text font.
+        int activations = Apps.Activations();
+        if (activations != _activations)
+        {
+            _activations = activations;
+            _bigFont = SettingsFile.Get("bigFont", "0") == "1";
+        }
+
         string request = Apps.Request();
         if (request.Length > 0)
         {
@@ -996,6 +1023,7 @@ public sealed class Editor : ICartridge
     // ---- code font: standard (4x7) or big (the built-in 8x8) ----------------------------------------------
 
     private bool _bigFont;
+    private int _activations = -1;
 
     // Font and metrics of the text area (lines, line numbers, cursor, completion list); panels keep the small font.
     private string CodeFont => _bigFont ? "" : Font;
@@ -1012,7 +1040,7 @@ public sealed class Editor : ICartridge
     private void SetBigFont(bool big)
     {
         _bigFont = big;
-        Storage.Write("session", "big-font", new byte[] { big ? (byte)1 : (byte)0 });
+        SettingsFile.Set("bigFont", big ? "1" : "0");     // shared with help and the settings app (F8)
         KeepCursorVisible();
         SetStatus(big ? "Font: big" : "Font: standard", InfoColor);
     }
