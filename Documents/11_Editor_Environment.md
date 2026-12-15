@@ -47,6 +47,11 @@ Responsibilities:
 
 C# is the reference language implementation.
 
+The last toolbar button, FONT, switches the code font between standard (4×7, the `small` font) and big (the
+built-in 8×8 font, line height 9, a wider line-number gutter). Only the text area changes (code, line numbers,
+cursor, completion list); the toolbar, status line, log and panels keep the small font. The choice is kept in the
+editor's Storage (`session/big-font`) and restored at the next start.
+
 The first version does not require a full desktop IDE feature set such as debugger, profiler, Git client, package manager or AI assistant.
 
 ## 3. Graphics Editor

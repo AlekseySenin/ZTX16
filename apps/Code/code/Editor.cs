@@ -5,7 +5,7 @@ using ZTX16.Collections;
 namespace ZTX16Code;
 
 /// <summary>
-/// The ZTX16 code editor: a toolbar (Explorer, Save, Save As, New, Compile, Log, Find, Run) over a C# editor with
+/// The ZTX16 code editor: a toolbar (Explorer, Save, Save As, New, Compile, Log, Find, Run, Font) over a C# editor with
 /// syntax colouring, line numbers, selection, clipboard, undo, search and compiler errors shown in place.
 /// </summary>
 /// <remarks>
@@ -49,12 +49,12 @@ public sealed class Editor : ICartridge
     private const int ActionNone = 0, ActionOpen = 1, ActionNew = 2;
     private const int PromptSaveAs = 1;
 
-    private static readonly string[] ButtonLabels = { "EXPLORER", "SAVE", "SAVE AS", "NEW", "COMPILE", "LOG", "FIND", "RUN" };
+    private static readonly string[] ButtonLabels = { "EXPLORER", "SAVE", "SAVE AS", "NEW", "COMPILE", "LOG", "FIND", "RUN", "FONT: BIG" };
 
     private readonly Document _doc = new();
     private readonly Highlighter _highlighter = new();
-    private readonly int[] _buttonX = new int[8];
-    private readonly int[] _buttonWidth = new int[8];
+    private readonly int[] _buttonX = new int[9];
+    private readonly int[] _buttonWidth = new int[9];
 
     private string _path = "";
     private int _scrollTop;
@@ -136,6 +136,9 @@ public sealed class Editor : ICartridge
             _buttonWidth[i] = (ButtonLabels[i].Length * CharWidth) + 5;
             x += _buttonWidth[i] + 2;
         }
+
+        byte[]? font = Storage.Read("session", "big-font");
+        _bigFont = font != null && font.Length > 0 && font[0] == 1;
 
         // Every start opens the default project (PlatformerDemo); without it, the file of the last session.
         string path = DefaultFile;
@@ -884,7 +887,7 @@ public sealed class Editor : ICartridge
 
             if (pressed)
             {
-                int row = (_popupY + _popupHeight - 2 - my) / LineHeight;
+                int row = (_popupY + _popupHeight - 2 - my) / Lh;
                 int index = _completionScroll + row;
                 if (row >= 0 && row < _popupRows && index < _cShown.Count)
                 {
@@ -932,9 +935,9 @@ public sealed class Editor : ICartridge
 
     private void PositionAt(int mx, int my, out int line, out int column)
     {
-        int row = (EditorTop() - 1 - my) / LineHeight;
+        int row = (EditorTop() - 1 - my) / Lh;
         line = Document.Clamp(_scrollTop + row, 0, _doc.Lines.Count - 1);
-        int col = _scrollLeft + ((mx - GutterWidth + 2) / CharWidth);
+        int col = _scrollLeft + ((mx - Gutter + 2) / Cw);
         column = Document.Clamp(col, 0, _doc.Lines[line].Length);
     }
 
@@ -968,10 +971,38 @@ public sealed class Editor : ICartridge
         {
             OpenFind();
         }
-        else
+        else if (index == 7)
         {
             Compile(true);
         }
+        else
+        {
+            SetBigFont(!_bigFont);
+        }
+    }
+
+    // ---- code font: standard (4x7) or big (the built-in 8x8) ----------------------------------------------
+
+    private bool _bigFont;
+
+    // Font and metrics of the text area (lines, line numbers, cursor, completion list); panels keep the small font.
+    private string CodeFont => _bigFont ? "" : Font;
+
+    private int Cw => _bigFont ? 8 : CharWidth;
+
+    private int Lh => _bigFont ? 9 : LineHeight;
+
+    private int Gutter => _bigFont ? 34 : GutterWidth;
+
+    private int CodeColumns => (Width - Gutter) / Cw;
+
+    // Switches the code font and remembers the choice for the next session.
+    private void SetBigFont(bool big)
+    {
+        _bigFont = big;
+        Storage.Write("session", "big-font", new byte[] { big ? (byte)1 : (byte)0 });
+        KeepCursorVisible();
+        SetStatus(big ? "Font: big" : "Font: standard", InfoColor);
     }
 
     // ---- files ------------------------------------------------------------------------------------------
@@ -1644,7 +1675,7 @@ public sealed class Editor : ICartridge
     // Bottom edge of the text area: above the status bar and the log.
     private int EditorBottom() => StatusHeight + (_logVisible ? LogRows * LineHeight : 0);
 
-    private int EditorRows() => (EditorTop() - EditorBottom()) / LineHeight;
+    private int EditorRows() => (EditorTop() - EditorBottom()) / Lh;
 
     private void KeepCursorVisible()
     {
@@ -1664,9 +1695,9 @@ public sealed class Editor : ICartridge
             _scrollLeft = _doc.Column;
         }
 
-        if (_doc.Column >= _scrollLeft + Columns - 1)
+        if (_doc.Column >= _scrollLeft + CodeColumns - 1)
         {
-            _scrollLeft = _doc.Column - Columns + 2;
+            _scrollLeft = _doc.Column - CodeColumns + 2;
         }
     }
 
@@ -1722,26 +1753,26 @@ public sealed class Editor : ICartridge
                 break;
             }
 
-            int y = top - ((r + 1) * LineHeight);
+            int y = top - ((r + 1) * Lh);
             if (line == _doc.Line)
             {
-                Graphics.FillRect(Layer, GutterWidth, y, Width - GutterWidth, LineHeight, CurrentLine);
+                Graphics.FillRect(Layer, Gutter, y, Width - Gutter, Lh, CurrentLine);
             }
 
             if (line >= selStartLine && line <= selEndLine)
             {
                 int from = line == selStartLine ? selStartColumn : 0;
                 int to = line == selEndLine ? selEndColumn : _doc.Lines[line].Length + 1;
-                int x0 = GutterWidth + ((from - _scrollLeft) * CharWidth);
-                int x1 = GutterWidth + ((to - _scrollLeft) * CharWidth);
-                if (x0 < GutterWidth)
+                int x0 = Gutter + ((from - _scrollLeft) * Cw);
+                int x1 = Gutter + ((to - _scrollLeft) * Cw);
+                if (x0 < Gutter)
                 {
-                    x0 = GutterWidth;
+                    x0 = Gutter;
                 }
 
                 if (x1 > x0)
                 {
-                    Graphics.FillRect(Layer, x0, y, x1 - x0, LineHeight, Selection);
+                    Graphics.FillRect(Layer, x0, y, x1 - x0, Lh, Selection);
                 }
             }
 
@@ -1752,27 +1783,27 @@ public sealed class Editor : ICartridge
             for (int s = 0; s < texts.Length; s++)
             {
                 int end = starts[s] + texts[s].Length;
-                if (end <= _scrollLeft || starts[s] >= _scrollLeft + Columns + 1)
+                if (end <= _scrollLeft || starts[s] >= _scrollLeft + CodeColumns + 1)
                 {
                     continue;
                 }
 
-                Text.Draw(Layer, texts[s], GutterWidth + ((starts[s] - _scrollLeft) * CharWidth), y + 1, colors[s], Font);
+                Text.Draw(Layer, texts[s], Gutter + ((starts[s] - _scrollLeft) * Cw), y + 1, colors[s], CodeFont);
             }
 
             DrawUnderlines(line, y);
         }
 
         // Gutter: line numbers (drawn over any text scrolled under it).
-        Graphics.FillRect(Layer, 0, EditorBottom(), GutterWidth - 2, top - EditorBottom(), GutterBack);
+        Graphics.FillRect(Layer, 0, EditorBottom(), Gutter - 2, top - EditorBottom(), GutterBack);
         for (int r = 0; r < rows && _scrollTop + r < _doc.Lines.Count; r++)
         {
             int line = _scrollTop + r;
-            int y = top - ((r + 1) * LineHeight);
+            int y = top - ((r + 1) * Lh);
             string number = Strings.PadLeft((line + 1).ToString(), 4);
             int problem = WorstProblem(line);
             int color = problem == 0 ? ErrorColor : problem == 1 ? WarningColor : line == _doc.Line ? Cursor : GutterText;
-            Text.Draw(Layer, number, 0, y + 1, color, Font);
+            Text.Draw(Layer, number, 0, y + 1, color, CodeFont);
         }
 
         // Cursor.
@@ -1781,10 +1812,10 @@ public sealed class Editor : ICartridge
             int row = _doc.Line - _scrollTop;
             if (row >= 0 && row < rows)
             {
-                int x = GutterWidth + ((_doc.Column - _scrollLeft) * CharWidth) - 1;
-                if (x >= GutterWidth - 1)
+                int x = Gutter + ((_doc.Column - _scrollLeft) * Cw) - 1;
+                if (x >= Gutter - 1)
                 {
-                    Graphics.FillRect(Layer, x, top - ((row + 1) * LineHeight), 1, LineHeight, Cursor);
+                    Graphics.FillRect(Layer, x, top - ((row + 1) * Lh), 1, Lh, Cursor);
                 }
             }
         }
@@ -1809,11 +1840,11 @@ public sealed class Editor : ICartridge
                     to = from + 1;
                 }
 
-                int x0 = GutterWidth + ((from - _scrollLeft) * CharWidth);
-                int x1 = GutterWidth + ((to - _scrollLeft) * CharWidth);
-                if (x0 < GutterWidth)
+                int x0 = Gutter + ((from - _scrollLeft) * Cw);
+                int x1 = Gutter + ((to - _scrollLeft) * Cw);
+                if (x0 < Gutter)
                 {
-                    x0 = GutterWidth;
+                    x0 = Gutter;
                 }
 
                 // A dotted "squiggle": every other pixel, alternating rows.
@@ -1968,10 +1999,10 @@ public sealed class Editor : ICartridge
 
     private void DrawCell(int column, int y, int color)
     {
-        int x = GutterWidth + ((column - _scrollLeft) * CharWidth) - 1;
-        if (x >= GutterWidth - 1 && x < Width)
+        int x = Gutter + ((column - _scrollLeft) * Cw) - 1;
+        if (x >= Gutter - 1 && x < Width)
         {
-            Graphics.FillRect(Layer, x, y, CharWidth + 1, LineHeight, color);
+            Graphics.FillRect(Layer, x, y, Cw + 1, Lh, color);
         }
     }
 
@@ -2002,16 +2033,16 @@ public sealed class Editor : ICartridge
         }
 
         int rows = Document.Min(CompletionRows, _cShown.Count);
-        int width = 34 * CharWidth;
-        int height = (rows * LineHeight) + 2;
+        int width = 34 * Cw;
+        int height = (rows * Lh) + 2;
         int cursorRow = _doc.Line - _scrollTop;
-        int lineBottom = EditorTop() - ((cursorRow + 1) * LineHeight);
-        int x = GutterWidth + ((_completionStart - _scrollLeft) * CharWidth) - CharWidth - 3;
+        int lineBottom = EditorTop() - ((cursorRow + 1) * Lh);
+        int x = Gutter + ((_completionStart - _scrollLeft) * Cw) - Cw - 3;
         x = Document.Clamp(x, 0, Width - width);
         int y = lineBottom - height;                       // below the line…
         if (y < EditorBottom())
         {
-            y = lineBottom + LineHeight;                   // …or above it
+            y = lineBottom + Lh;                   // …or above it
         }
 
         Box(x, y, width, height);
@@ -2025,21 +2056,21 @@ public sealed class Editor : ICartridge
             }
 
             int item = _cShown[index];
-            int rowY = y + height - 1 - ((r + 1) * LineHeight);
+            int rowY = y + height - 1 - ((r + 1) * Lh);
             if (index == _completionSelected)
             {
-                Graphics.FillRect(Layer, x + 1, rowY, width - 2, LineHeight, Selection);
+                Graphics.FillRect(Layer, x + 1, rowY, width - 2, Lh, Selection);
             }
 
             int kind = _cKind[item];
-            Text.Draw(Layer, KindLetter(kind), x + 2, rowY + 1, kind == 10 ? Highlighter.Keyword : Highlighter.KindColor(kind) == Highlighter.Plain ? GutterText : Highlighter.KindColor(kind), Font);
+            Text.Draw(Layer, KindLetter(kind), x + 2, rowY + 1, kind == 10 ? Highlighter.Keyword : Highlighter.KindColor(kind) == Highlighter.Plain ? GutterText : Highlighter.KindColor(kind), CodeFont);
             string label = _cLabel[item];
             if (label.Length > 31)
             {
                 label = Strings.Sub(label, 0, 30) + "..";
             }
 
-            Text.Draw(Layer, label, x + 2 + (2 * CharWidth), rowY + 1, index == _completionSelected ? ButtonText : StatusText, Font);
+            Text.Draw(Layer, label, x + 2 + (2 * Cw), rowY + 1, index == _completionSelected ? ButtonText : StatusText, CodeFont);
         }
 
         if (_cShown.Count > rows)
@@ -2060,7 +2091,8 @@ public sealed class Editor : ICartridge
             bool hover = my >= Height - ToolbarHeight && mx >= _buttonX[i] && mx < _buttonX[i] + _buttonWidth[i];
             bool active = (i == 0 && _panel == PanelExplorer) || (i == 5 && _logVisible) || (i == 6 && _panel == PanelFind);
             Graphics.FillRect(Layer, _buttonX[i], Height - ToolbarHeight + 1, _buttonWidth[i], ToolbarHeight - 2, hover || active ? ButtonHover : ButtonBack);
-            Text.Draw(Layer, ButtonLabels[i], _buttonX[i] + 3, Height - ToolbarHeight + 2, ButtonText, Font);
+            string label = i == 8 ? (_bigFont ? "FONT: BIG" : "FONT: STD") : ButtonLabels[i];
+            Text.Draw(Layer, label, _buttonX[i] + 3, Height - ToolbarHeight + 2, ButtonText, Font);
         }
     }
 

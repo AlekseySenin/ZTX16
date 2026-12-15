@@ -439,6 +439,24 @@ public class CodeEditorTests
     private static int Pixel(EnvironmentDriver env, int x, int y) => env.Active.Session.Graphics.Layers[0].GetPixel(x, y);
 
     [Fact]
+    public void TheFontButtonSwitchesBetweenStandardAndBigCode()
+    {
+        using EnvironmentDriver env = StartWithProject();
+        env.Tick();
+        Assert.NotEqual(31, Pixel(env, 24, 200));      // standard: the line-number gutter is 16 px wide
+
+        env.Click(230, 250);                            // FONT, the last toolbar button
+        env.Tick();
+        Assert.Equal(31, Pixel(env, 24, 200));         // big: a wider gutter for the 8 px digits
+        Assert.Equal(1, env.Active.Session.Storage.Read("session", "big-font")![0]);
+
+        env.Click(230, 250);
+        env.Tick();
+        Assert.NotEqual(31, Pixel(env, 24, 200));
+        Assert.Equal(0, env.Active.Session.Storage.Read("session", "big-font")![0]);
+    }
+
+    [Fact]
     public void TypesSavesAndCopies()
     {
         using EnvironmentDriver env = StartWithProject();
