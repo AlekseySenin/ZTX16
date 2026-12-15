@@ -8,7 +8,7 @@ namespace ZTX16.Platform.Authoring;
 /// <list type="bullet">
 /// <item><c>screen</c>: one screen size for the system apps (Console and editors) and for new projects, one of
 /// <see cref="ScreenSizes"/>, e.g. <c>512x288</c>;</item>
-/// <item><c>order</c>: the system apps on F1 … F8, comma-separated;</item>
+/// <item><c>order</c>: the system apps on F1 … F9, comma-separated;</item>
 /// <item><c>defaultProject</c>: the project the code editor opens at start, e.g. <c>/PlatformerDemo</c>;</item>
 /// <item><c>bigFont</c>: 1 for the big (8×8) text font in the code editor and help, 0 for the standard one.</item>
 /// </list>
@@ -20,7 +20,7 @@ public sealed class EnvironmentSettings
     public const string Path = "/.settings";
 
     /// <summary>The system apps in their default function-key order.</summary>
-    public static readonly string[] DefaultOrder = { "help", "console", "code", "graphics", "sound", "font", "level", "settings" };
+    public static readonly string[] DefaultOrder = { "help", "console", "code", "graphics", "sound", "font", "level", "project", "settings" };
 
     /// <summary>
     /// The screen sizes offered: standard aspect ratios (4:3, 3:2, 16:10, 16:9, 2:1), each at least 384×256
@@ -37,7 +37,7 @@ public sealed class EnvironmentSettings
     /// <summary>Screen height of the system apps and of new projects.</summary>
     public int ScreenHeight { get; set; } = 256;
 
-    /// <summary>App names on F1 … F8.</summary>
+    /// <summary>App names on F1 … F9.</summary>
     public string[] Order { get; set; } = (string[])DefaultOrder.Clone();
 
     /// <summary>Workspace path of the project the code editor opens at start.</summary>
@@ -101,7 +101,7 @@ public sealed class EnvironmentSettings
         return text.ToString();
     }
 
-    /// <summary>The app on function key F<paramref name="number"/> (1 … 8), or null.</summary>
+    /// <summary>The app on function key F<paramref name="number"/> (1 … 9), or null.</summary>
     public string? AppOnKey(int number) => number >= 1 && number <= Order.Length ? Order[number - 1] : null;
 
     private static bool Size(string value, out int width, out int height)

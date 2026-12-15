@@ -5,8 +5,8 @@ using ZTX16.Collections;
 namespace ZTX16Settings;
 
 /// <summary>
-/// The ZTX16 settings app (F8): one screen size for the editors and new projects (standard aspect ratios), which app
-/// is on which function key (F1 … F8), the project the code editor opens at start, and the text font of the code
+/// The ZTX16 system settings app (F9): one screen size for the editors and new projects (standard aspect ratios), which app
+/// is on which function key (F1 … F9), the project the code editor opens at start, and the text font of the code
 /// editor and help (standard or big). Changes wait for APPLY, which saves them into the workspace file "/.settings"
 /// and applies them at once (a new screen size resizes every system app); CANCEL drops them.
 /// </summary>
@@ -22,9 +22,9 @@ public sealed class App : ICartridge
 
     private static readonly string[] Sizes = { "384x288", "512x384", "384x256", "480x320", "448x280", "512x320", "512x288", "512x256" };
     private static readonly string[] Ratios = { "4:3", "4:3", "3:2", "3:2", "16:10", "16:10", "16:9", "2:1" };
-    private static readonly string[] DefaultOrder = { "help", "console", "code", "graphics", "sound", "font", "level", "settings" };
-    private static readonly string[] AppNames = { "help", "console", "code", "graphics", "sound", "font", "level", "settings" };
-    private static readonly string[] AppLabels = { "HELP", "CONSOLE", "CODE EDITOR", "GRAPHICS", "SOUND", "FONT EDITOR", "LEVEL EDITOR", "SETTINGS" };
+    private static readonly string[] DefaultOrder = { "help", "console", "code", "graphics", "sound", "font", "level", "project", "settings" };
+    private static readonly string[] AppNames = { "help", "console", "code", "graphics", "sound", "font", "level", "project", "settings" };
+    private static readonly string[] AppLabels = { "HELP", "CONSOLE", "CODE EDITOR", "GRAPHICS", "SOUND", "FONT EDITOR", "LEVEL EDITOR", "PROJECT SETTINGS", "SYSTEM SETTINGS" };
 
     // Action ids of clickable areas: kind * 100 + index.
     private const int ScreenSize = 1, Apply = 2, MoveUp = 3, MoveDown = 4, PickProject = 5, PickFont = 6, Page = 7, Cancel = 8;
@@ -80,21 +80,38 @@ public sealed class App : ICartridge
         }
 
         _projects.Clear();
-        List<string> entries = Strings.Split(Workspace.List("/") ?? "", '\n');
+        ScanProjects("/", 0);
+        _saved = Snapshot();
+    }
+
+    // Projects anywhere in the workspace (three folders deep), except the tools' own sources in /tools.
+    private void ScanProjects(string directory, int depth)
+    {
+        List<string> entries = Strings.Split(Workspace.List(directory) ?? "", '\n');
         for (int i = 0; i < entries.Count; i++)
         {
             string entry = entries[i];
-            if (Strings.EndsWith(entry, "/"))
+            if (!Strings.EndsWith(entry, "/"))
             {
-                string path = "/" + Strings.Sub(entry, 0, entry.Length - 1);
-                if (Projects.IsProject(path))
-                {
-                    _projects.Add(path);
-                }
+                continue;
+            }
+
+            string name = Strings.Sub(entry, 0, entry.Length - 1);
+            string path = directory == "/" ? "/" + name : directory + "/" + name;
+            if (path == "/tools" || name == "bin" || name == "obj")
+            {
+                continue;
+            }
+
+            if (Projects.IsProject(path))
+            {
+                _projects.Add(path);
+            }
+            else if (depth < 2)
+            {
+                ScanProjects(path, depth + 1);
             }
         }
-
-        _saved = Snapshot();
     }
 
     // The settings being edited, as one string (equal to _saved when nothing is pending).
@@ -220,7 +237,7 @@ public sealed class App : ICartridge
         Graphics.Clear(Layer);
         Graphics.FillRect(Layer, 0, 0, W, H, Back);
         Graphics.FillRect(Layer, 0, H - TopBar, W, TopBar, Bar);
-        Text.Draw(Layer, "ZTX16 SETTINGS", 3, H - TopBar + 2, Title, Font);
+        Text.Draw(Layer, "ZTX16 SYSTEM SETTINGS", 3, H - TopBar + 2, Title, Font);
         bool pending = Pending;
         string state = pending ? "CHANGED: APPLY OR CANCEL" : "";
         Text.Draw(Layer, state, W - (state.Length * CharWidth) - 4, H - TopBar + 2, Accent, Font);
@@ -244,17 +261,17 @@ public sealed class App : ICartridge
             Text.Draw(Layer, Label(_order[i]), 24, y + 1, Ink, Font);
             if (i > 0)
             {
-                SmallButton(82, y, "UP", (MoveUp * 100) + i);
+                SmallButton(92, y, "UP", (MoveUp * 100) + i);
             }
 
             if (i < _order.Count - 1)
             {
-                SmallButton(100, y, "DOWN", (MoveDown * 100) + i);
+                SmallButton(110, y, "DOWN", (MoveDown * 100) + i);
             }
         }
 
         // Default project.
-        int px = 140;
+        int px = 150;
         Heading("PROJECT OPENED AT START", px, keysTop);
         int first = _projectPage * ProjectsPerPage;
         for (int r = 0; r < ProjectsPerPage && first + r < _projects.Count; r++)
@@ -276,7 +293,7 @@ public sealed class App : ICartridge
         }
 
         // Text font.
-        int fontTop = keysTop - 100;
+        int fontTop = keysTop - 110;
         Heading("TEXT FONT OF THE CODE EDITOR AND HELP", 6, fontTop);
         int x = Radio(10, fontTop - 12, "STANDARD", !_bigFont, PickFont * 100) + 6;
         Radio(x, fontTop - 12, "BIG", _bigFont, (PickFont * 100) + 1);

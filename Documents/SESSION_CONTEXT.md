@@ -6,10 +6,19 @@ Last updated: 2026-12-15. Branch: `editors`. Main branch: `main`.
 
 A fantasy computer: a 384×256 screen (by default), 8 audio channels, a typed-stack VM that runs cartridges compiled from C# with
 Roslyn. .NET 10, SDL3 (only in `src/ZTX16.Host`). The environment has system apps, each one a cartridge in `apps/`:
-Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F5), Font editor (F6), Level editor (F7), Settings (F8) (default order; F8 changes it). Design documents are in
+Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F5), Font editor (F6), Level editor (F7), Project settings (F8), System settings (F9) (default order; F9 changes it). Design documents are in
 `Documents/` (00…19); `Documents/IMPLEMENTATION_NOTES.md` says how things are actually built.
 
 ## Done in the latest sessions
+
+Projects and settings (2026-12-15): Console `CD ROOT` goes to the top of the workspace; `STARTPROJECT "My Game"`
+makes the folder My_Game in the current folder (a project with the standard assets) and makes it the current project;
+CD into a project also makes it current (`apps.project` / `apps.set_project`, `AppEnvironment.CurrentProject`, used by
+the font, level, sound and project apps). New app `apps/Project` (F8, PROJ): name, game ID, version, screen, TPS and
+folders of the current project (`projects.get` / `projects.set` / `projects.categories`). Settings is now System
+settings (F9, SYS; app id still `settings`). Project TPS: `ProjectConfig.Tps` (10…240, default 60) goes to
+`Machine.TickRate`, the host scheduler and the music tempo. `/tools` in the workspace: the system apps unpacked as
+projects (`EmbeddedEnvironment.InstallTools`, only when missing).
 
 Last set of changes (2026-12-15): `Documents/DEVELOPMENT_PROCESS.md` (how to continue on another machine); several
 ZTX16 windows (the + on the app bar or `WINDOW` in the Console start another instance on the same workspace;

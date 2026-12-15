@@ -15,6 +15,13 @@ public static class Machine
         get => throw new NotInVmException();
     }
 
+    /// <summary>Ticks per second: how often Tick and Render run (<c>tps</c> in the project config, 60 by default).</summary>
+    public static int TickRate
+    {
+        [Syscall("machine.tick_rate")]
+        get => throw new NotInVmException();
+    }
+
     /// <summary>Requests session termination.</summary>
     [Syscall("machine.exit")]
     public static void Exit() => throw new NotInVmException();

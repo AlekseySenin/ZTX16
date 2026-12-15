@@ -880,8 +880,8 @@ public sealed class SequencePlayback
     /// <summary>Current position in Sequence Ticks.</summary>
     public float Position => (float)_cursor.Time;
 
-    /// <summary>Sets <see cref="TimeScale"/> from beats per minute (60 runtime ticks per second).</summary>
-    public void SetBpm(float bpm) => TimeScale = bpm * Sequence.TicksPerBeat / 3600f;
+    /// <summary>Sets <see cref="TimeScale"/> from beats per minute (at <see cref="Machine.TickRate"/> runtime ticks per second).</summary>
+    public void SetBpm(float bpm) => TimeScale = bpm * Sequence.TicksPerBeat / (60f * Machine.TickRate);   // music ticks per game tick
 
     /// <summary>Starts from the beginning.</summary>
     public void Play()
@@ -1107,7 +1107,7 @@ public sealed class SongPlayback
     public float Position => (float)_time;
 
     /// <summary>Sets <see cref="TimeScale"/> from beats per minute.</summary>
-    public void SetBpm(float bpm) => TimeScale = bpm * Song.TicksPerBeat / 3600f;
+    public void SetBpm(float bpm) => TimeScale = bpm * Song.TicksPerBeat / (60f * Machine.TickRate);
 
     /// <summary>True if the song currently controls <paramref name="channel"/> (it is not stolen).</summary>
     public bool Controls(int channel) => AudioChannels.Owner(channel) == this;

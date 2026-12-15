@@ -46,7 +46,10 @@ public sealed class Machine
     /// <summary>Real wall-clock time elapsed since session start.</summary>
     public TimeSpan ElapsedTime { get; private set; }
 
-    /// <summary>Measured simulation throughput over the last second (nominal 60).</summary>
+    /// <summary>The nominal simulation rate in ticks per second (the cartridge config's <c>tps</c>, 60 by default).</summary>
+    public int TickRate { get; internal set; } = 60;
+
+    /// <summary>Measured simulation throughput over the last second (nominal <see cref="TickRate"/>).</summary>
     public double TicksPerSecond { get; private set; }
 
     /// <summary>True once the cartridge has requested exit.</summary>

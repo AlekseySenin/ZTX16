@@ -61,6 +61,25 @@ public static class Workspace
 /// <summary>Project operations: create, build, extract and run.</summary>
 public static class Projects
 {
+    /// <summary>
+    /// One setting of a project's config by key: <c>name</c>, <c>gameId</c>, <c>version</c>, <c>screen</c>
+    /// ("WIDTHxHEIGHT"), <c>tps</c> (ticks per second), or <c>dir:</c> + a category (e.g. <c>dir:tilemaps</c>: its folder).
+    /// "" if there is no such project or key.
+    /// </summary>
+    [Syscall("projects.get")]
+    public static string Get(string path, string key) => throw new NotInVmException();
+
+    /// <summary>
+    /// Changes one setting of a project's config (keys as for <see cref="Get"/>); the config is validated and saved. A new
+    /// folder for a category also moves the old folder there. Returns an error message or "".
+    /// </summary>
+    [Syscall("projects.set")]
+    public static string Set(string path, string key, string value) => throw new NotInVmException();
+
+    /// <summary>The folder categories of a project config, one per line (code, palettes, tilemaps ...).</summary>
+    [Syscall("projects.categories")]
+    public static string Categories() => throw new NotInVmException();
+
     /// <summary>True if the directory holds a project (a <c>ztx16.project.json</c>).</summary>
     [Syscall("projects.is_project")]
     public static bool IsProject(string path) => throw new NotInVmException();
@@ -104,6 +123,17 @@ public static class Projects
 /// <summary>The environment's apps: switching between the Console and the editors.</summary>
 public static class Apps
 {
+    /// <summary>
+    /// The current project's workspace path: the project opened at start, then the one the Console went into or created
+    /// last. The project settings (F8) edit it.
+    /// </summary>
+    [Syscall("apps.project")]
+    public static string Project() => throw new NotInVmException();
+
+    /// <summary>Makes a project the current one. False if <paramref name="path"/> is not a project.</summary>
+    [Syscall("apps.set_project")]
+    public static bool SetProject(string path) => throw new NotInVmException();
+
     /// <summary>Number of system apps.</summary>
     [Syscall("apps.count")]
     public static int Count() => throw new NotInVmException();

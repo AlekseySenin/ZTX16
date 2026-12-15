@@ -37,7 +37,7 @@ IRuntimeProgram program;
 ResourceStore? resources = null;
 ZTX16.Platform.Storage.StorageSystem? storage = null;
 string title = "ZTX16";
-int screenWidth = ScreenConfig.DefaultWidth, screenHeight = ScreenConfig.DefaultHeight;
+int screenWidth = ScreenConfig.DefaultWidth, screenHeight = ScreenConfig.DefaultHeight, tps = ProjectConfig.DefaultTps;
 try
 {
     options = HostOptions.Parse(args);
@@ -63,7 +63,7 @@ try
     {
         HostProgram.VmDemo => VmProgram.Load(VmDemoCartridge.BuildExecutable()),
         HostProgram.Executable when options.ExecutablePath!.EndsWith(CartridgeFile.Extension, StringComparison.OrdinalIgnoreCase)
-            => LoadCartridge(options.ExecutablePath, out resources, out title, out storage, out screenWidth, out screenHeight),
+            => LoadCartridge(options.ExecutablePath, out resources, out title, out storage, out screenWidth, out screenHeight, out tps),
         HostProgram.Executable => VmProgram.Load(File.ReadAllBytes(options.ExecutablePath)),
         _ => new DiagnosticProgram(),
     };
@@ -78,7 +78,7 @@ catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedA
 using var host = new SdlHost(options, title);
 try
 {
-    return host.Run(program, resources, storage, screenWidth, screenHeight);
+    return host.Run(program, resources, storage, screenWidth, screenHeight, tps);
 }
 catch (Exception e) when (e is VmTrapException or LinkException)
 {
@@ -94,17 +94,18 @@ catch (InvalidOperationException e)
 
 // Loads a packed cartridge file.
 static IRuntimeProgram LoadCartridge(string path, out ResourceStore? resources, out string title, out ZTX16.Platform.Storage.StorageSystem storage,
-    out int screenWidth, out int screenHeight) =>
-    LoadCartridgeBytes(File.ReadAllBytes(path), out resources, out title, out storage, out screenWidth, out screenHeight);
+    out int screenWidth, out int screenHeight, out int tps) =>
+    LoadCartridgeBytes(File.ReadAllBytes(path), out resources, out title, out storage, out screenWidth, out screenHeight, out tps);
 
 // Loads a packed cartridge: the executable runs in the VM, the resources go to the session.
 static IRuntimeProgram LoadCartridgeBytes(byte[] bytes, out ResourceStore? resources, out string title, out ZTX16.Platform.Storage.StorageSystem storage,
-    out int screenWidth, out int screenHeight)
+    out int screenWidth, out int screenHeight, out int tps)
 {
     CartridgeContent cartridge = CartridgeFile.Read(bytes);
     resources = new ResourceStore(cartridge.Resources);
     ProjectConfig config = cartridge.Config;
     (screenWidth, screenHeight) = (config.Screen.Width, config.Screen.Height);
+    tps = config.Tps;
     string name = config.Name;
     title = string.IsNullOrWhiteSpace(name) ? "ZTX16" : $"{name} — ZTX16";
 
@@ -141,8 +142,8 @@ static int RunEnvironment(HostOptions options, string systemDirectory)
     LoadedProgram Load(byte[] bytes)
     {
         IRuntimeProgram program = LoadCartridgeBytes(bytes, out ResourceStore? resources, out string title, out ZTX16.Platform.Storage.StorageSystem storage,
-            out int width, out int height);
-        return new LoadedProgram(program, resources!, title, storage, width, height);
+            out int width, out int height, out int rate);
+        return new LoadedProgram(program, resources!, title, storage, width, height, rate);
     }
 
     try
@@ -156,6 +157,10 @@ static int RunEnvironment(HostOptions options, string systemDirectory)
         {
             EmbeddedEnvironment.InstallDemo(workspace.Root);
         }
+
+        // The tools' own projects (help, Console, editors, settings) in /tools: to read, change and build like any project.
+        EmbeddedEnvironment.InstallTools(workspace.Root, apps,
+            name => embedded ? EmbeddedEnvironment.SystemApp(name) : File.ReadAllBytes(Path.Combine(systemDirectory, name + CartridgeFile.Extension)));
 
         var environment = new AppEnvironment(workspace, new HostProjectTools(), apps,
             name => Load(embedded ? EmbeddedEnvironment.SystemApp(name) : File.ReadAllBytes(Path.Combine(systemDirectory, name + CartridgeFile.Extension))),

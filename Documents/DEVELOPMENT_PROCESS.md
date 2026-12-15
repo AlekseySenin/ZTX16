@@ -39,7 +39,7 @@ a built exe, the rules the work follows and where to look for what. What was don
 | `tests/ZTX16.Tests` | xUnit tests; `EnvironmentDriver` (in `EnvironmentTests.cs`) runs the real apps headless |
 | `tools/publish.ps1` | single-file publish for win-x64 / linux-x64 |
 
-User data at run time: the workspace `Documents\ZTX16` (projects, `/.settings` of the F8 app), and
+User data at run time: the workspace `Documents\ZTX16` (projects, `/.settings` of the F9 system settings app, `/tools` with the sources of the system apps), and
 `%LOCALAPPDATA%\ZTX16` (`storage/<game id>` of every cartridge and system app, `toolchain/` unpacked core and
 reference assemblies, `error.log`). On Linux the same under `~/.local/share/ZTX16`.
 
@@ -71,7 +71,7 @@ The user tests **only through the built exe**, so the exe must always match the 
   Smart App Control blocks unsigned binaries, signing costs money; the platform is host-independent C#, so a web host
   is a new host project.
 - PlatformerDemo is the default project (embedded in the exe, unpacked when missing).
-- The F8 settings apply only on APPLY; one screen size (standard aspect ratios, at least 384×256) for the tools and
+- The F9 system settings (and the F8 project settings) apply only on APPLY; one screen size (standard aspect ratios, at least 384×256) for the tools and
   new projects.
 
 ## 4. Rules of the code

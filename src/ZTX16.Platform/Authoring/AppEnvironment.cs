@@ -58,8 +58,9 @@ public sealed class MemoryClipboard : IClipboard
 /// <param name="Storage">Its persistent storage.</param>
 /// <param name="ScreenWidth">Screen width in pixels (the cartridge config's screen size).</param>
 /// <param name="ScreenHeight">Screen height in pixels.</param>
+/// <param name="Tps">Ticks per second (the cartridge config's <c>tps</c>).</param>
 public sealed record LoadedProgram(IRuntimeProgram Program, ResourceStore Resources, string Title, StorageSystem Storage,
-    int ScreenWidth = ZTX16.Platform.Graphics.GraphicsSystem.DefaultScreenWidth, int ScreenHeight = ZTX16.Platform.Graphics.GraphicsSystem.DefaultScreenHeight);
+    int ScreenWidth = ZTX16.Platform.Graphics.GraphicsSystem.DefaultScreenWidth, int ScreenHeight = ZTX16.Platform.Graphics.GraphicsSystem.DefaultScreenHeight, int Tps = 60);
 
 /// <summary>One running application of the environment.</summary>
 public sealed class AppSession
@@ -153,7 +154,14 @@ public sealed class AppEnvironment
         Settings = EnvironmentSettings.Load(workspace);
         EditorWidth = Settings.ScreenWidth;
         EditorHeight = Settings.ScreenHeight;
+        CurrentProject = Settings.DefaultProject;
     }
+
+    /// <summary>
+    /// The current project (a workspace path): the project opened at start, then the one the Console went into or
+    /// created last. The project settings app (F8) edits it.
+    /// </summary>
+    public string CurrentProject { get; set; }
 
     /// <summary>The authoring storage.</summary>
     public Workspace Workspace { get; }
@@ -283,7 +291,7 @@ public sealed class AppEnvironment
         }
 
         CloseUser();
-        var session = new RuntimeSession(loaded.Program, _sampleRate, loaded.Resources, loaded.Storage, loaded.ScreenWidth, loaded.ScreenHeight);
+        var session = new RuntimeSession(loaded.Program, _sampleRate, loaded.Resources, loaded.Storage, loaded.ScreenWidth, loaded.ScreenHeight, loaded.Tps);
         var app = new AppSession(Path.GetFileName(cartridgePath), false, session, loaded.Title, from);
         if (session.Input.Layout.Layout is null)
         {

@@ -106,6 +106,53 @@ internal static class AuthoringSyscalls
             return File.Exists(path) ? File.ReadAllText(path) : null;
         }
 
+        // Project settings (F8): one value of the config by key, and changing it.
+        bind("projects.get", (c, a) =>
+        {
+            string? dir = Ws().Resolve(Text(c, a[0]), out _);
+            string? text = dir is null ? null : ReadConfig(dir);
+            if (text is null)
+            {
+                return c.NewString("");
+            }
+
+            try
+            {
+                return c.NewString(ProjectSetting(ZTX16.Cartridge.ProjectConfig.Parse(text), Text(c, a[1])));
+            }
+            catch (ZTX16.Cartridge.ProjectException)
+            {
+                return c.NewString("");
+            }
+        });
+        bind("projects.set", (c, a) =>
+        {
+            string? dir = Ws().Resolve(Text(c, a[0]), out string error);
+            string? text = dir is null ? null : ReadConfig(dir);
+            if (dir is null || text is null)
+            {
+                return c.NewString(dir is null ? error : "not a project");
+            }
+
+            string key = Text(c, a[1]), value = Text(c, a[2]);
+            return c.NewString(Guard(() => SetProjectSetting(dir, ZTX16.Cartridge.ProjectConfig.Parse(text), key, value)));
+        });
+        bind("projects.categories", (c, _) => c.NewString(string.Join("\n", ZTX16.Cartridge.ProjectConfig.StandardDirectories().Keys)));
+
+        // The current project: the one the Console is in or last created, which the project settings (F8) edit.
+        bind("apps.project", (c, _) => c.NewString(Env().CurrentProject));
+        bind("apps.set_project", (c, a) =>
+        {
+            string path = Text(c, a[0]);
+            bool ok = Ws().Resolve(path, out _) is { } dir && Env().Tools.IsProject(dir);
+            if (ok)
+            {
+                Env().CurrentProject = path;
+            }
+
+            return ok ? 1 : 0;
+        });
+
         bind("projects.run", (c, a) =>
         {
             string path = Text(c, a[0]);
@@ -562,6 +609,82 @@ internal static class AuthoringSyscalls
     }
 
     private static string Text(ISyscallContext context, long slot) => context.ReadString(slot) ?? string.Empty;
+
+    // A config value by key: name, gameId, version, screen ("WxH"), tps, or "dir:" + category.
+    private static string ProjectSetting(ZTX16.Cartridge.ProjectConfig config, string key) => key switch
+    {
+        "name" => config.Name,
+        "gameId" => config.GameId,
+        "version" => config.Version,
+        "screen" => $"{config.Screen.Width}x{config.Screen.Height}",
+        "tps" => config.Tps.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        _ when key.StartsWith("dir:", StringComparison.Ordinal) => config.Directories.GetValueOrDefault(key[4..]) ?? string.Empty,
+        _ => string.Empty,
+    };
+
+    // Changes one config value (validated) and saves the config; a new folder for a category also moves the old folder.
+    private static string SetProjectSetting(string dir, ZTX16.Cartridge.ProjectConfig config, string key, string value)
+    {
+        value = value.Trim();
+        string? moveFrom = null;
+        switch (key)
+        {
+            case "name":
+                config.Name = value;
+                break;
+            case "gameId":
+                config.GameId = value;
+                break;
+            case "version":
+                config.Version = value;
+                break;
+            case "screen":
+                int x = value.IndexOf('x');
+                if (x <= 0 || !int.TryParse(value[..x], out int width) || !int.TryParse(value[(x + 1)..], out int height))
+                {
+                    return "the screen is WIDTHxHEIGHT, e.g. 320x240";
+                }
+
+                config.Screen = new ZTX16.Cartridge.ScreenConfig { Width = width, Height = height };
+                break;
+            case "tps":
+                if (!int.TryParse(value, out int tps))
+                {
+                    return "ticks per second is a number";
+                }
+
+                config.Tps = tps;
+                break;
+            default:
+                if (!key.StartsWith("dir:", StringComparison.Ordinal) || !config.Directories.ContainsKey(key[4..]))
+                {
+                    return $"unknown setting '{key}'";
+                }
+
+                moveFrom = config.Directories[key[4..]];
+                config.Directories[key[4..]] = value.Replace('\\', '/').Trim('/');
+                break;
+        }
+
+        config.Validate();
+        if (moveFrom is not null)
+        {
+            string from = Path.GetFullPath(Path.Combine(dir, moveFrom)), to = Path.GetFullPath(Path.Combine(dir, config.Directories[key[4..]]));
+            if (!to.StartsWith(Path.GetFullPath(dir) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                return "the folder must be inside the project";
+            }
+
+            if (Directory.Exists(from) && !Directory.Exists(to) && !from.Equals(to, StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                Directory.Move(from, to);
+            }
+        }
+
+        File.WriteAllText(Path.Combine(dir, ZTX16.Cartridge.ProjectConfig.FileName), config.ToJson());
+        return string.Empty;
+    }
 
     private static string Guard(Func<string> action)
     {

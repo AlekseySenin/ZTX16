@@ -330,4 +330,35 @@ public class BuildAndExtractTests
         session.RunTick(TimeSpan.Zero);
         Assert.Equal(0, ZTX16.Toolchain.ProjectTools.AddStandardAssets(root));     // existing files are kept
     }
+
+    [Fact]
+    public void ATickRateGoesFromTheConfigIntoTheCartridgeAndTheMachine()
+    {
+        using var dir = new TempDirectory();
+        string root = Path.Combine(dir.Path, "fresh");
+        Project.Create(root, "Fresh", "dev.test.fresh", ProjectTemplates.GameSource, ProjectTemplates.DefaultPalette);
+        string file = Path.Combine(root, ProjectConfig.FileName);
+        ProjectConfig config = ProjectConfig.Parse(File.ReadAllText(file));
+        Assert.Equal(60, config.Tps);
+        config.Tps = 30;
+        File.WriteAllText(file, config.ToJson());
+        Assert.Throws<ProjectException>(() => ProjectConfig.Parse(File.ReadAllText(file).Replace("\"tps\": 30", "\"tps\": 1000")));
+
+        CartridgeContent built = ProjectBuilder.Build(root, ProjectFixtures.CoreDirectory);
+        Assert.Equal(30, built.Config.Tps);
+        var session = new RuntimeSession(VmProgram.Load(built.Executable), 48000, new ResourceStore(built.Resources), null, 384, 256, built.Config.Tps);
+        Assert.Equal(30, session.Machine.TickRate);
+    }
+
+    [Fact]
+    public void TheToolsUnpackIntoProjectsThatBuild()
+    {
+        // What the host does for /tools: a system app's cartridge back into a project, which builds again.
+        using var dir = new TempDirectory();
+        byte[] cartridge = CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Project"), ProjectFixtures.CoreDirectory));
+        string target = Path.Combine(dir.Path, "tools", "project");
+        ProjectExtractor.Extract(CartridgeFile.Read(cartridge), target);
+        Assert.True(File.Exists(Path.Combine(target, "code", "App.cs")));
+        Assert.NotEmpty(ProjectBuilder.Build(target, ProjectFixtures.CoreDirectory).Executable);
+    }
 }

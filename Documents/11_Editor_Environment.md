@@ -33,15 +33,24 @@ Typical editor shortcuts may launch Code, Graphics and Sound editors, but the ex
 
 ## App bar
 
-Above every system app the host shows a row of app buttons, HELP CONSOLE CODE GRAPHICS SOUND FONT LEVEL (F1 … F7):
+Above every system app the host shows a row of app buttons, HELP CONSOLE CODE GFX SOUND FONT LEVEL PROJ SYS (F1 … F9), with a + at the right end that opens another window:
 the active app is lit with a dot under it, a click switches apps like the function key, apps that are not installed
 are dimmed. It is 12 pixels high and is not part of the app's screen (`AppBar` in the platform, drawn by the host
 with the built-in font); games started from the environment do not get it. The help app (F1) has FONT (standard /
 big) and WRAP (word wrap on / off) buttons and draggable scroll bars for the type list and the reference pane.
 
-## Settings (F8)
+## Project settings (F8)
 
-The settings app edits the workspace file `/.settings` ("key=value" lines, read by the platform's
+The project settings app (`apps/Project`, bar label PROJ) edits `ztx16.project.json` of the current project
+(`apps.project`: set by STARTPROJECT, NEW or CD into a project in the Console; at start it is the project opened at
+start; < > pick another project of the workspace). Fields: name, game ID, version, screen size (the standard sizes
+plus 256×224, 256×256, 320×240, 384×216), ticks per second (`tps`, 15 … 120; `Machine.TickRate` in a game, and the
+music tempo follows it) and the folder of each resource category; typing a new folder name moves the folder. Changes
+wait for **APPLY** (`projects.set`); **CANCEL** drops them.
+
+## System settings (F9)
+
+The system settings app (`apps/Settings`, bar label SYS; its app id stays `settings`) edits the workspace file `/.settings` ("key=value" lines, read by the platform's
 `EnvironmentSettings` and by the apps). Changes wait for **APPLY**, which saves them and applies them at once
 (`apps.apply_settings`); **CANCEL** drops them (so does leaving the app and coming back):
 
@@ -52,7 +61,7 @@ The settings app edits the workspace file `/.settings` ("key=value" lines, read 
   (and the sound editor's piano) grow. APPLY resizes every running system app at once (their layers are cleared and
   redrawn); projects made with NEW get the size as `screen` in their `ztx16.project.json`. A project keeps its own
   size when it runs.
-- **Function keys**: which app is on F1 … F8 (UP / DOWN move an app); the app bar follows the same order.
+- **Function keys**: which app is on F1 … F9 (UP / DOWN move an app); the app bar follows the same order.
 - **Project opened at start**: the code editor opens its `code/Game.cs` (or first code file); the Font, Level and
   Sound editors start in it. PlatformerDemo is unpacked again only while it is the chosen project.
 - **Text font of the code editor and help**: standard (4×7) or big (8×8); the FONT buttons of those apps change

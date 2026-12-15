@@ -346,6 +346,10 @@ public sealed class Shell : ICartridge
         {
             NewProject(a);
         }
+        else if (command == "startproject")
+        {
+            StartProject(a);
+        }
         else if (command == "build")
         {
             Build(a.Length == 0 ? _cwd : Resolve(a));
@@ -405,11 +409,14 @@ public sealed class Shell : ICartridge
         Print("FILES", TitleColor);
         Print(" DIR [path]      list (LS)", TextColor);
         Print(" CD path         change dir", TextColor);
+        Print(" CD ROOT         to the root", TextColor);
         Print(" MD dir / RD dir [/S]", TextColor);
         Print(" DEL file", TextColor);
         Print(" REN a b / COPY a b", TextColor);
         Print(" TYPE file       show text", TextColor);
         Print("PROJECTS", TitleColor);
+        Print(" STARTPROJECT \"My Game\"", TextColor);
+        Print("                 new project here", TextColor);
         Print(" NEW name        create project", TextColor);
         Print(" BUILD [dir]     build .ztx", TextColor);
         Print(" RUN [dir|.ztx]  build and run", TextColor);
@@ -473,7 +480,8 @@ public sealed class Shell : ICartridge
             return;
         }
 
-        string target = Resolve(path);
+        // CD ROOT (or CD /) goes back to the workspace root, where the projects and the tools' folders are.
+        string target = Strings.EqualsIgnoreCase(path, "root") ? "/" : Resolve(path);
         if (!Workspace.IsDirectory(target))
         {
             Print("Not a directory: " + target, ErrorColor);
@@ -481,6 +489,79 @@ public sealed class Shell : ICartridge
         }
 
         _cwd = target;
+        UseProjectAround(target);
+    }
+
+    // Going into a project (or a folder inside one) makes it the current project, which F8 edits.
+    private void UseProjectAround(string path)
+    {
+        string project = path;
+        while (project != "/" && !Projects.IsProject(project))
+        {
+            project = Strings.Sub(project, 0, Strings.LastIndexOf(project, '/'));
+            if (project.Length == 0)
+            {
+                project = "/";
+            }
+        }
+
+        if (project != "/" && project != Apps.Project())
+        {
+            Apps.SetProject(project);
+            Print("Current project: " + project + "  (F8: its settings)", InfoColor);
+        }
+    }
+
+    // STARTPROJECT "My Game": a new project folder in the current folder (spaces become '_'), with the standard assets.
+    private void StartProject(string name)
+    {
+        string title = Strings.Trim(name);
+        if (title.Length == 0)
+        {
+            Print("Usage: STARTPROJECT \"project name\"", ErrorColor);
+            return;
+        }
+
+        string folder = FolderName(title);
+        string path = Join(_cwd, folder);
+        if (Workspace.Exists(path))
+        {
+            Print("There is already " + path + ": choose another name", ErrorColor);
+            return;
+        }
+
+        string error = Projects.Create(path, title);
+        if (error.Length > 0)
+        {
+            Print(error, ErrorColor);
+            return;
+        }
+
+        Apps.SetProject(path);
+        Print("Created project " + path, InfoColor);
+        Print("It is the current project (F8: its settings).", TextColor);
+        Print("Next: CD " + folder + "  then RUN, or EDIT code/Game.cs", TextColor);
+    }
+
+    // A folder name from a project name: letters, digits, '-' and '_' are kept, spaces become '_'.
+    private static string FolderName(string name)
+    {
+        string result = "";
+        for (int i = 0; i < name.Length; i++)
+        {
+            char c = name[i];
+            bool keep = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+            if (keep)
+            {
+                result = result + Strings.Sub(name, i, 1);
+            }
+            else if (c == ' ' && result.Length > 0 && !Strings.EndsWith(result, "_"))
+            {
+                result = result + "_";
+            }
+        }
+
+        return result.Length == 0 ? "project" : result;
     }
 
     private void TypeFile(string path)
@@ -521,6 +602,7 @@ public sealed class Shell : ICartridge
             return;
         }
 
+        Apps.SetProject(path);
         Print("Created project " + path, InfoColor);
         Print("Try: CD " + name + "  then RUN", TextColor);
     }

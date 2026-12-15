@@ -81,7 +81,7 @@ public sealed partial class App
 
     private static string FirstProject()
     {
-        string chosen = SettingsFile.Get("defaultProject", "/PlatformerDemo");     // the settings app (F8)
+        string chosen = Apps.Project();     // the current project: the one opened at start (F9) or the Console went into
         if (Projects.IsProject(chosen))
         {
             return chosen;

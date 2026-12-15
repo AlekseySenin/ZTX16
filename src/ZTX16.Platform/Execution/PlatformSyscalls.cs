@@ -36,6 +36,7 @@ internal static class PlatformSyscalls
         Bind("machine.exit", _ => { machine.Exit(); return 0; });
         Bind("machine.suspend", _ => { machine.Suspend(); return 0; });
         Bind("machine.tick_count", _ => machine.TickCount);
+        Bind("machine.tick_rate", _ => machine.TickRate);
         BindWithContext("machine.warn", (c, a) => { machine.Warn(Text(c, a[0])); return 0; });
 
         // Graphics layers

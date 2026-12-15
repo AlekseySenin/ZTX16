@@ -127,6 +127,7 @@ internal sealed unsafe class SdlHost : IDisposable
 
                 SDL_SetWindowTitle(_window, active.Title);
                 bound = active;
+                scheduler.Rate = active.Session.Machine.TickRate;     // a cartridge may run at its own tps
             }
 
             if (!PumpEvents(active.Session))
@@ -184,19 +185,19 @@ internal sealed unsafe class SdlHost : IDisposable
 
     /// <summary>Runs <paramref name="program"/> until it exits or the window closes. Returns the process exit code.</summary>
     public int Run(IRuntimeProgram program, ResourceStore? resources = null, ZTX16.Platform.Storage.StorageSystem? storage = null,
-        int screenWidth = GraphicsSystem.DefaultScreenWidth, int screenHeight = GraphicsSystem.DefaultScreenHeight)
+        int screenWidth = GraphicsSystem.DefaultScreenWidth, int screenHeight = GraphicsSystem.DefaultScreenHeight, int tps = 60)
     {
         UseScreen(screenWidth, screenHeight);
         CreateWindowAndRenderer();
 
-        var session = new RuntimeSession(program, AudioSampleRate, resources, storage, screenWidth, screenHeight);
+        var session = new RuntimeSession(program, AudioSampleRate, resources, storage, screenWidth, screenHeight, tps);
         session.Machine.Warned += message => Console.Error.WriteLine($"ZTX16: warning: {message}");
         _input = new SdlInputTranslator(session.Input);
         _input.SetDisplayHeight(_height);
         _audio = new SdlAudioOutput(session.Audio);
 
         var clock = Stopwatch.StartNew();
-        var scheduler = new TickScheduler(Stopwatch.Frequency);
+        var scheduler = new TickScheduler(Stopwatch.Frequency, session.Machine.TickRate);
 
         // An unhandled exception leaves this method without Deinitialize; the host's
         // Dispose then performs emergency cleanup, as the lifecycle contract requires.
@@ -767,15 +768,15 @@ internal sealed unsafe class SdlHost : IDisposable
                 SDL_SetWindowFullscreen(_window, _fullscreen);
                 return true;
 
-            // F1 … F8 switch between the environment's apps (also out of a running cartridge), in the order of the
-            // settings (default: help, Console, code, graphics, sound, font, level, settings); F12 returns to the Console.
+            // F1 … F9 switch between the environment's apps (also out of a running cartridge), in the order of the
+            // settings (default: help, Console, code, graphics, sound, font, level, project, system settings); F12: Console.
             // Ctrl+F1 shows or hides the ticks-per-second counter.
             case SDL_Scancode.SDL_SCANCODE_F1 when (SDL_GetModState() & SDL_Keymod.SDL_KMOD_CTRL) != 0:
                 _showTps = !_showTps;
                 return true;
             case SDL_Scancode.SDL_SCANCODE_F12 when _environment is not null:
                 return SwitchApp(AppEnvironment.ShellApp);
-            case >= SDL_Scancode.SDL_SCANCODE_F1 and <= SDL_Scancode.SDL_SCANCODE_F8 when _environment is not null:
+            case >= SDL_Scancode.SDL_SCANCODE_F1 and <= SDL_Scancode.SDL_SCANCODE_F9 when _environment is not null:
                 _environment.ReloadSettings();
                 return _environment.Settings.AppOnKey((int)scancode - (int)SDL_Scancode.SDL_SCANCODE_F1 + 1) is { } app && SwitchApp(app);
 

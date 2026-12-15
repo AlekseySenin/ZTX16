@@ -1,7 +1,7 @@
 namespace ZTX16.Platform.Runtime;
 
 /// <summary>
-/// Decides when simulation ticks run at the nominal 60 Hz rate.
+/// Decides when simulation ticks run at the nominal rate (60 Hz unless the cartridge's <c>tps</c> sets another one).
 /// </summary>
 /// <remarks>
 /// No catch-up: if a tick overruns, the schedule restarts from the moment the late
@@ -10,20 +10,34 @@ namespace ZTX16.Platform.Runtime;
 /// </remarks>
 internal sealed class TickScheduler
 {
-    /// <summary>Nominal tick rate.</summary>
+    /// <summary>Default nominal tick rate.</summary>
     public const int NominalTicksPerSecond = 60;
 
     private readonly long _ticksPerSecondOfClock;
-    private readonly long _period;
+    private long _period;
     private long _nextTickTime;
     private bool _started;
+    private int _rate;
 
     /// <param name="clockFrequency">Clock units per second (e.g. Stopwatch.Frequency).</param>
-    public TickScheduler(long clockFrequency)
+    /// <param name="ticksPerSecond">Nominal tick rate.</param>
+    public TickScheduler(long clockFrequency, int ticksPerSecond = NominalTicksPerSecond)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(clockFrequency, NominalTicksPerSecond);
+        ArgumentOutOfRangeException.ThrowIfLessThan(clockFrequency, 1000);
         _ticksPerSecondOfClock = clockFrequency;
-        _period = clockFrequency / NominalTicksPerSecond;
+        Rate = ticksPerSecond;
+    }
+
+    /// <summary>Nominal ticks per second; changing it takes effect from the next scheduled tick.</summary>
+    public int Rate
+    {
+        get => _rate;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _rate = value;
+            _period = _ticksPerSecondOfClock / value;
+        }
     }
 
     /// <summary>Length of one tick in clock units.</summary>

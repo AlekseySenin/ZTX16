@@ -51,6 +51,18 @@ public sealed partial class ProjectConfig
     /// <summary>The cartridge's screen size (256×256 when absent).</summary>
     public ScreenConfig Screen { get; set; } = new();
 
+    /// <summary>Default simulation rate: ticks (Tick + Render) per second.</summary>
+    public const int DefaultTps = 60;
+
+    /// <summary>Lowest allowed simulation rate.</summary>
+    public const int MinTps = 10;
+
+    /// <summary>Highest allowed simulation rate.</summary>
+    public const int MaxTps = 240;
+
+    /// <summary>Simulation rate: Tick and Render run this many times per second (60 when absent).</summary>
+    public int Tps { get; set; } = DefaultTps;
+
     /// <summary>Category → directory relative to the project root.</summary>
     public Dictionary<string, string> Directories { get; set; } = StandardDirectories();
 
@@ -125,6 +137,16 @@ public sealed partial class ProjectConfig
         if (!ScreenConfig.IsValid(Screen.Width, Screen.Height))
         {
             throw new ProjectException($"{FileName}: screen {Screen.Width}x{Screen.Height}: each side must be {ScreenConfig.Min}..{ScreenConfig.Max} pixels in steps of {ScreenConfig.Step}.");
+        }
+
+        if (Tps == 0)
+        {
+            Tps = DefaultTps;                         // configs written before the setting existed
+        }
+
+        if (Tps < MinTps || Tps > MaxTps)
+        {
+            throw new ProjectException($"{FileName}: tps {Tps}: the simulation rate must be {MinTps}..{MaxTps} ticks per second.");
         }
 
         Directories ??= StandardDirectories();

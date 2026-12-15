@@ -3,7 +3,7 @@ using ZTX16.Platform.Graphics;
 namespace ZTX16.Platform.Authoring;
 
 /// <summary>
-/// The row of app buttons the host shows above every system app, in function-key order (F1 … F8, as set in the
+/// The row of app buttons the host shows above every system app, in function-key order (F1 … F9, as set in the
 /// settings): the active app is lit, a click switches apps like the function key. It is drawn straight into the
 /// host's ARGB frame with the built-in 8×8 font, so the apps themselves keep their whole screen.
 /// </summary>
@@ -13,17 +13,17 @@ public static class AppBar
     public const int Height = 12;
 
     /// <summary>Every system app the bar knows, with its label and what it is (for the "not installed" note).</summary>
-    public static readonly string[] Apps = { "help", "console", "code", "graphics", "sound", "font", "level", "settings" };
+    public static readonly string[] Apps = { "help", "console", "code", "graphics", "sound", "font", "level", "project", "settings" };
 
-    private static readonly string[] Labels = { "HELP", "CONSOLE", "CODE", "GFX", "SOUND", "FONT", "LEVEL", "SETUP" };
+    private static readonly string[] Labels = { "HELP", "CONSOLE", "CODE", "GFX", "SOUND", "FONT", "LEVEL", "PROJ", "SYS" };
 
     private static readonly string[] Descriptions =
     {
-        "help (API reference)", "Console", "code editor", "graphics editor", "sound editor", "font editor", "level editor", "settings",
+        "help", "Console", "code editor", "graphics editor", "sound editor", "font editor", "level editor", "project settings", "system settings",
     };
 
-    private const int Gap = 2;
-    private const int Padding = 3;
+    private const int Gap = 1;
+    private const int Padding = 2;
     private const uint Back = 0xFF101018;
     private const uint ButtonFill = 0xFF283048;
     private const uint Hover = 0xFF384868;

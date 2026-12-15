@@ -15,9 +15,11 @@ public sealed class RuntimeSession
     private bool _deinitialized;
 
     internal RuntimeSession(IRuntimeProgram program, int audioSampleRate, ResourceStore? resources = null, Storage.StorageSystem? storage = null,
-        int screenWidth = GraphicsSystem.DefaultScreenWidth, int screenHeight = GraphicsSystem.DefaultScreenHeight)
+        int screenWidth = GraphicsSystem.DefaultScreenWidth, int screenHeight = GraphicsSystem.DefaultScreenHeight, int tickRate = 60)
     {
         ArgumentNullException.ThrowIfNull(program);
+        ArgumentOutOfRangeException.ThrowIfLessThan(tickRate, 1);
+        Machine.TickRate = tickRate;
         _program = program;
         Audio = new AudioEngine(audioSampleRate);
         Graphics = new GraphicsSystem(screenWidth, screenHeight);

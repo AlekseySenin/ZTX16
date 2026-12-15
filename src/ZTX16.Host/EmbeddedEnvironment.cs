@@ -1,4 +1,5 @@
 using System.Reflection;
+using ZTX16.Cartridge;
 using ZTX16.Toolchain;
 
 namespace ZTX16.Host;
@@ -140,6 +141,56 @@ internal static class EmbeddedEnvironment
         }
 
         return any;
+    }
+
+    /// <summary>Workspace folder of the tools' projects.</summary>
+    public const string ToolsFolder = "tools";
+
+    /// <summary>
+    /// Unpacks the project of every system app (its code and resources, from its cartridge) into
+    /// <c>/tools/&lt;app&gt;</c> of the workspace when that folder is missing, so the tools can be read, changed and
+    /// built like any project. The running tools stay the built-in ones. Returns how many were unpacked.
+    /// </summary>
+    public static int InstallTools(string workspaceRoot, IEnumerable<string> apps, Func<string, byte[]> cartridge)
+    {
+        string root = Path.Combine(workspaceRoot, ToolsFolder);
+        int count = 0;
+        foreach (string app in apps)
+        {
+            string target = Path.Combine(root, app);
+            if (Directory.Exists(target))
+            {
+                continue;
+            }
+
+            try
+            {
+                ProjectExtractor.Extract(CartridgeFile.Read(cartridge(app)), target);
+                count++;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ProjectException or CartridgeFormatException)
+            {
+                HostShell.WriteLog($"Could not unpack the {app} project into /{ToolsFolder}: {e.Message}");
+            }
+        }
+
+        string readme = Path.Combine(root, "README.txt");
+        if (count > 0 || (Directory.Exists(root) && !File.Exists(readme)))
+        {
+            try
+            {
+                File.WriteAllText(readme,
+                    "The projects of the ZTX16 tools: help, console, code, graphics, sound, font, level, project, settings.\n"
+                    + "Each is an ordinary ZTX16 project: read its code, change it, BUILD and RUN it from the Console.\n"
+                    + "ZTX16 itself keeps using its built-in tools; a folder deleted here is unpacked again at the next start.\n");
+            }
+            catch (IOException)
+            {
+                // Another ZTX16 window is writing it.
+            }
+        }
+
+        return count;
     }
 
     private static byte[]? Read(string name)

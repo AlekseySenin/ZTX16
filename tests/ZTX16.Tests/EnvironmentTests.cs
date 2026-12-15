@@ -100,6 +100,9 @@ internal sealed class EnvironmentDriver : IDisposable
     private static readonly Lazy<byte[]> SettingsCartridge = new(() =>
         CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Settings"), ProjectFixtures.CoreDirectory)));
 
+    private static readonly Lazy<byte[]> ProjectCartridge = new(() =>
+        CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Project"), ProjectFixtures.CoreDirectory)));
+
     private static readonly Lazy<byte[]> ConsoleCartridge = new(() =>
         CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Console"), ProjectFixtures.CoreDirectory)));
 
@@ -114,8 +117,8 @@ internal sealed class EnvironmentDriver : IDisposable
             Workspace.WriteText(EnvironmentSettings.Path, settings);
         }
 
-        Environment = new AppEnvironment(Workspace, new Tools(), ["code", "console", "font", "graphics", "help", "level", "settings", "sound"],
-            name => Load(name == "settings" ? SettingsCartridge.Value : name == "code" ? CodeCartridge.Value : name == "graphics" ? GraphicsCartridge.Value : name == "help" ? HelpCartridge.Value : name == "sound" ? SoundCartridge.Value : name == "font" ? FontCartridge.Value : name == "level" ? LevelCartridge.Value : ConsoleCartridge.Value),
+        Environment = new AppEnvironment(Workspace, new Tools(), ["code", "console", "font", "graphics", "help", "level", "project", "settings", "sound"],
+            name => Load(name == "project" ? ProjectCartridge.Value : name == "settings" ? SettingsCartridge.Value : name == "code" ? CodeCartridge.Value : name == "graphics" ? GraphicsCartridge.Value : name == "help" ? HelpCartridge.Value : name == "sound" ? SoundCartridge.Value : name == "font" ? FontCartridge.Value : name == "level" ? LevelCartridge.Value : ConsoleCartridge.Value),
             path => Load(File.ReadAllBytes(path)), 48000);
         Environment.Dialogs = Dialogs;
         Environment.Microphone = Microphone;
@@ -474,13 +477,13 @@ public class CodeEditorTests
         env.Tick();
         env.Text("// top");                             // the cursor is still on the first line
         env.Press(Key.S, ctrl: true);
-        Assert.StartsWith("// top" + original.Split((char)10)[0], env.Workspace.ReadText("/Game/code/Game.cs"));
+        Assert.StartsWith("// top" + original.Split((char)10)[0].TrimEnd((char)13), env.Workspace.ReadText("/Game/code/Game.cs"));
     }
 
     [Fact]
     public void SettingsAreReadWrittenAndClicked()
     {
-        EnvironmentSettings parsed = EnvironmentSettings.Parse("screen=512x288\norder=console,help,code,graphics,sound,font,level,settings\nbigFont=1\ndefaultProject=/Mine\n");
+        EnvironmentSettings parsed = EnvironmentSettings.Parse("screen=512x288\norder=console,help,code,graphics,sound,font,level,project,settings\nbigFont=1\ndefaultProject=/Mine\n");
         Assert.Equal(512, parsed.ScreenWidth);
         Assert.Equal(288, parsed.ScreenHeight);
         Assert.Equal("console", parsed.AppOnKey(1));
@@ -540,11 +543,11 @@ public class CodeEditorTests
     public void TheAppBarHasOneButtonPerFunctionKey()
     {
         string[] order = EnvironmentSettings.DefaultOrder;
-        Assert.Equal(8, order.Length);
+        Assert.Equal(9, order.Length);
         Assert.Equal("help", ZTX16.Platform.Authoring.AppBar.HitTest(order, 5, 5));
-        (int x, int w) = ZTX16.Platform.Authoring.AppBar.Button(order, 7);
+        (int x, int w) = ZTX16.Platform.Authoring.AppBar.Button(order, 8);
         Assert.Equal("settings", ZTX16.Platform.Authoring.AppBar.HitTest(order, x + 1, 5));
-        Assert.True(x + w <= 384);                     // all eight fit the narrowest editor screen
+        Assert.True(x + w <= 384);                     // all nine fit the narrowest editor screen
         Assert.Null(ZTX16.Platform.Authoring.AppBar.HitTest(order, 5, ZTX16.Platform.Authoring.AppBar.Height));
         var argb = new uint[384 * ZTX16.Platform.Authoring.AppBar.Height];
         ZTX16.Platform.Authoring.AppBar.Draw(argb, 384, order, "code", n => true, -1, -1);
@@ -556,6 +559,59 @@ public class CodeEditorTests
         Assert.True(ZTX16.Platform.Authoring.AppBar.IsNewWindow(384, nx + 1, 5));
         Assert.Null(ZTX16.Platform.Authoring.AppBar.HitTest(order, nx + 1, 5));
         Assert.NotEqual(argb[0], argb[(6 * 384) + nx + 1]);
+    }
+
+    [Fact]
+    public void StartProjectMakesAProjectInTheCurrentFolderAndCdRootGoesBack()
+    {
+        using var env = new EnvironmentDriver();
+        env.Type("md games");
+        env.Type("cd games");
+        env.Type("startproject \"My Game\"");
+        string config = env.Workspace.ReadText("/games/My_Game/ztx16.project.json")!;
+        Assert.Contains("\"name\": \"My Game\"", config);
+        Assert.Contains("\"tps\": 60", config);
+        Assert.True(env.Workspace.Exists("/games/My_Game/instruments/piano.instrument"));     // the standard assets
+        Assert.Equal("/games/My_Game", env.Environment.CurrentProject);
+
+        env.Type("cd root");
+        env.Type("md here");
+        Assert.True(env.Workspace.IsDirectory("/here"));            // the root again
+        env.Type("startproject \"Second\"");
+        Assert.Equal("/Second", env.Environment.CurrentProject);
+        env.Type("cd games/My_Game/code");                            // inside a project: it becomes the current one
+        Assert.Equal("/games/My_Game", env.Environment.CurrentProject);
+    }
+
+    [Fact]
+    public void ProjectSettingsChangeTicksPerSecondAndMoveAFolder()
+    {
+        using var env = new EnvironmentDriver();
+        env.Type("startproject \"Fresh\"");
+        Assert.True(env.Environment.SwitchTo("project"));
+        env.Environment.AfterTick();
+        env.Tick(2);
+        int sizes = 256 - 11 - 14 - 16 - 16;
+        env.Click(320, sizes - 10);                    // TICKS PER SECOND: 30
+        env.Tick();
+        int folders = sizes - 52;
+        env.Click(60, folders - 13 - 22 + 3);            // the "tilemaps" folder field
+        env.Tick();
+        for (int i = 0; i < 8; i++)
+        {
+            env.Press(Key.Backspace);
+        }
+
+        env.Text("art");
+        env.Press(Key.Enter);
+        Assert.Contains("\"tps\": 60", env.Workspace.ReadText("/Fresh/ztx16.project.json"));    // nothing before APPLY
+        env.Click(384 - 98 + 5, 8);                    // APPLY
+        env.Tick();
+        string config = env.Workspace.ReadText("/Fresh/ztx16.project.json")!;
+        Assert.Contains("\"tps\": 30", config);
+        Assert.Contains("\"tilemaps\": \"art\"", config);
+        Assert.True(env.Workspace.Exists("/Fresh/art/big.png"));      // the folder moved with it
+        Assert.False(env.Workspace.Exists("/Fresh/tilemaps"));
     }
 
     [Fact]
