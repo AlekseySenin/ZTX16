@@ -1,0 +1,21 @@
+{
+  "name": "Platformer Demo",
+  "gameId": "dev.ztx16.platformerdemo",
+  "version": "1.0.0",
+  "language": { "name": "csharp" },
+  "screen": { "width": 256, "height": 256 },
+  "directories": {
+    "code": "code",
+    "palettes": "palettes",
+    "tilemaps": "tilemaps",
+    "sprites": "sprites",
+    "regions": "regions",
+    "animations": "animations",
+    "fonts": "fonts",
+    "levels": "levels",
+    "samples": "samples",
+    "instruments": "instruments",
+    "sequences": "sequences",
+    "songs": "songs"
+  }
+}

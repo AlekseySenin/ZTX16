@@ -1,0 +1,15 @@
+{
+  "ticksPerBeat": 4, "bpm": 110, "length": 64, "loop": true,
+  "events": [
+    { "at": 0, "channel": 2, "sequence": "bass" },
+    { "at": 0, "channel": 3, "sequence": "arp" },
+    { "at": 0, "channel": 4, "sequence": "lead" }
+  ],
+  "mixer": {
+    "master": 0.8,
+    "channels": [
+      { "fx1": 0.3 }, { "fx1": 0.3 }, { "fx1": 0.3 }, { "fx1": 0.3 }, { "fx1": 0.3 }, { "fx1": 0.3 }, { "fx1": 0.3 }, { "fx1": 0.3 }
+    ],
+    "fx1": { "type": "reverb", "parameters": [0.6, 0.5], "mix": 0.6 }
+  }
+}

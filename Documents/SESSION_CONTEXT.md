@@ -1,6 +1,6 @@
 # Session context (for continuing on another machine)
 
-Last updated: 2026-12-14. Branch: `editors`. Main branch: `main`.
+Last updated: 2026-12-15. Branch: `editors`. Main branch: `main`.
 
 ## What ZTX16 is
 
@@ -10,6 +10,14 @@ Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F
 `Documents/` (00…19); `Documents/IMPLEMENTATION_NOTES.md` says how things are actually built.
 
 ## Done in the latest sessions
+
+Platformer demo (2026-12-15, from `Documents/ZTX16_Platformer_Demo_Design_Document.md`): `samples/PlatformerDemo`, a
+256×256 three-screen platformer split into focused scripts (GameController, LevelController, PlayerController,
+RobotController, PhysicsController + PhysicsBody, CollisionController, HealthController, AnimationController,
+CameraController, ParallaxController, HudController, AudioController, Tuning). Art reused from LevelDemo plus hearts
+and an exit flag in `world.png` (lower-left corner), font from UkrainianText, sounds = the Sound editor templates
+jump / hit / powerup, music = the HelloSquare theme. Its README has the script map and limitations (no Variable
+Editor exists). `tools/publish.ps1` now ships only `PlatformerDemo.ztx`; the other samples stay for the tests.
 
 Level editor, second round (2026-12-14, the user's list of 7 points): MOVE / ROT / SCALE tools in the view;
 TILEMAP card with EDIT (opens the tilemap in F4; `Apps.Launch`, F7 rereads assets on `Apps.Activations()` change);

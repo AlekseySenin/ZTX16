@@ -32,6 +32,8 @@ dotnet build samples/HelloSquare
 dotnet run --project src/ZTX16.Host -- --exe samples/HelloSquare/bin/Debug/net10.0/HelloSquare.ztx
 ```
 
+PlatformerDemo (`samples/PlatformerDemo`, see [its README](samples/PlatformerDemo/README.md)) is the reference game: a three-screen platformer with gravity, platforms, patrolling robots, hearts, parallax backgrounds, music and sound effects, split into focused scripts.
+
 HelloSquare: arrows / WASD / D-pad / left stick move a ship sprite (from an indexed PNG tilemap) with an animated engine flame; it turns to face its direction, slides along the brick walls of the "stage" level and collects its gems (scattered randomly from the second launch; the best time is saved), with sound-effect voices and a background song; text uses the built-in font; Space toggles the scrolling background, P cycles palettes, C shows colliders, M toggles the music, Escape exits.
 
 Resource files in a project: palettes `*.pal` (text), tilemaps `*.png` (indexed color, up to 256×256), sprites `*.sprite`, fonts `*.font`, animations `*.anim`, levels `*.level`, wavetables `*.wavetable`, instruments `*.instrument`, sequences `*.sequence` and songs `*.song` (JSON), samples `*.wav`. See [IMPLEMENTATION_NOTES.md](Documents/IMPLEMENTATION_NOTES.md) for the formats.
@@ -44,7 +46,7 @@ A cartridge is one class implementing `ZTX16.ICartridge` (`Initialize`, `Tick`, 
 powershell -ExecutionPolicy Bypass -File tools/publish.ps1
 ```
 
-This produces `dist/ZTX16/ZTX16.exe` — one self-contained file with everything inside (the .NET runtime, SDL3, the Console, the code editor and the cartridge compiler; nothing to install) — and `dist/ZTX16/cartridges/` with the sample cartridges. The exe works on its own: copy it anywhere. Then:
+This produces `dist/ZTX16/ZTX16.exe` — one self-contained file with everything inside (the .NET runtime, SDL3, the Console, the code editor and the cartridge compiler; nothing to install) — and `dist/ZTX16/cartridges/PlatformerDemo.ztx`, the demo game (samples/PlatformerDemo; the other samples are not shipped). The exe works on its own: copy it anywhere. Then:
 
 - **double-click `ZTX16.exe`**: boots into the code editor with your last file (on the first start: a new Hello World project); **F1** switches to the Console (type HELP), **F2** back to the editor; create, build and run projects in your workspace (`Documents\ZTX16`); F12 returns from a running game;
 - **drag a `.ztx` onto `ZTX16.exe`**, or use **Open with → ZTX16.exe** on a `.ztx` file (tick "always" to make `.ztx` files open with a double-click);
@@ -82,6 +84,6 @@ Diagnostic program: arrows / WASD / D-pad / left stick move the square (its heig
 - `apps/Console` — the ZTX16 Console (system app: shell, file manager, project workflow).
 - `apps/Code` — the ZTX16 code editor (system app: C# editing, compile with errors and warnings, run).
 - `apps/Graphics` — the ZTX16 graphics editor (system app: tilemap pixels, palettes, import/export).
-- `tools/publish.ps1` — publishes the single-file `ZTX16.exe` with the system apps, build support and sample cartridges to `dist/`.
-- `samples/` — example cartridges.
+- `tools/publish.ps1` — publishes the single-file `ZTX16.exe` with the system apps, build support and the PlatformerDemo cartridge to `dist/`.
+- `samples/` — example cartridges: PlatformerDemo (the shipped demo game, see its README), HelloSquare, LevelDemo, UkrainianText (used by the tests).
 - `tests/ZTX16.Tests` — unit, VM, toolchain and differential tests.

@@ -1,8 +1,8 @@
-# Publishes ZTX16 as one self-contained executable with the sample cartridges, ready to copy anywhere:
+# Publishes ZTX16 as one self-contained executable with the demo cartridge, ready to copy anywhere:
 #
 #   dist/ZTX16/ZTX16.exe               the whole machine: .NET runtime, SDL3, the Console and the code
 #                                      editor, and everything needed to build cartridges are inside
-#   dist/ZTX16/cartridges/*.ztx        sample cartridges
+#   dist/ZTX16/cartridges/*.ztx        the demo cartridge (samples/PlatformerDemo)
 #
 # ZTX16.exe works on its own; a system/ folder next to it can hold replacement system apps.
 #
@@ -42,15 +42,12 @@ Get-ChildItem (Join-Path $root "apps") -Directory | ForEach-Object {
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 Get-ChildItem $out -File | Where-Object { $_.Extension -in ".pdb", ".xml" } | Remove-Item
 
-Get-ChildItem (Join-Path $root "samples") -Directory | ForEach-Object {
-    $project = Get-ChildItem $_.FullName -Filter *.csproj | Select-Object -First 1
-    if ($project) {
-        & $dotnet build $project.FullName -c Release --nologo -v quiet
-        if ($LASTEXITCODE -ne 0) { throw "building $($project.Name) failed" }
-        Get-ChildItem (Join-Path $_.FullName "bin/Release") -Recurse -Filter *.ztx |
-            Copy-Item -Destination (Join-Path $out "cartridges")
-    }
-}
+# Only the platformer demo is shipped; the other samples stay in the repository for the tests.
+$demo = Join-Path $root "samples/PlatformerDemo"
+& $dotnet build (Join-Path $demo "PlatformerDemo.csproj") -c Release --nologo -v quiet
+if ($LASTEXITCODE -ne 0) { throw "building PlatformerDemo failed" }
+Get-ChildItem (Join-Path $demo "bin/Release") -Recurse -Filter *.ztx |
+    Copy-Item -Destination (Join-Path $out "cartridges")
 
 # The toolchain's core/ copy is embedded in ZTX16.exe; the published folder keeps only the executable.
 $core = Join-Path $out "core"
