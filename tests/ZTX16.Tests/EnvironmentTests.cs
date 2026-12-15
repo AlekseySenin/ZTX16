@@ -480,28 +480,60 @@ public class CodeEditorTests
     [Fact]
     public void SettingsAreReadWrittenAndClicked()
     {
-        EnvironmentSettings parsed = EnvironmentSettings.Parse("editorScreen=480x256\nprojectScreen=256x256\norder=console,help,code,graphics,sound,font,level,settings\nbigFont=1\ndefaultProject=/Mine\n");
-        Assert.Equal(480, parsed.EditorWidth);
-        Assert.Equal(256, parsed.ProjectWidth);
+        EnvironmentSettings parsed = EnvironmentSettings.Parse("screen=512x288\norder=console,help,code,graphics,sound,font,level,settings\nbigFont=1\ndefaultProject=/Mine\n");
+        Assert.Equal(512, parsed.ScreenWidth);
+        Assert.Equal(288, parsed.ScreenHeight);
         Assert.Equal("console", parsed.AppOnKey(1));
         Assert.True(parsed.BigFont);
         Assert.Equal("/Mine", parsed.DefaultProject);
-        Assert.Equal(384, EnvironmentSettings.Parse("editorScreen=100x50\norder=help\n").EditorWidth);   // bad values: defaults
+        Assert.Equal(384, EnvironmentSettings.Parse("screen=400x300\norder=help\n").ScreenWidth);   // not offered: defaults
+        Assert.Equal(EnvironmentSettings.DefaultOrder, EnvironmentSettings.Parse("order=help\n").Order);
 
-        // The editors run at the editor screen size; the settings app saves a click at once.
-        using var env = new EnvironmentDriver("editorScreen=480x256\n");
+        // The editors run at the settings' screen size; a choice waits for APPLY, which resizes them at once.
+        using var env = new EnvironmentDriver("screen=480x320\n");
         Assert.Equal(480, env.Active.Session.Graphics.ScreenWidth);
         Assert.True(env.Environment.SwitchTo("settings"));
         env.Environment.AfterTick();
         env.Tick(2);
-        env.Click(12, 193);                             // "256x224" under SCREEN OF NEW PROJECTS
+        int top = 320 - 11 - 14;
+        env.Click(240, top - 10);                       // "16:9 512x288"
         env.Tick();
-        Assert.Contains("projectScreen=256x224", env.Workspace.ReadText(EnvironmentSettings.Path));
-        env.Environment.ReloadSettings();
+        Assert.DoesNotContain("screen=512x288", env.Workspace.ReadText(EnvironmentSettings.Path));
+        env.Click(480 - 50 + 5, 8);                     // CANCEL
+        env.Tick();
+        env.Click(240, top - 10);
+        env.Tick();
+        env.Click(480 - 98 + 5, 8);                     // APPLY
+        env.Tick();
+        Assert.Contains("screen=512x288", env.Workspace.ReadText(EnvironmentSettings.Path));
+        Assert.Equal(512, env.Active.Session.Graphics.ScreenWidth);
+        Assert.Equal(288, env.Active.Session.Graphics.ScreenHeight);
+        env.Tick(2);                                    // it keeps running at the new size
+
         env.Environment.SwitchTo("console");
         env.Environment.AfterTick();
+        Assert.Equal(512, env.Active.Session.Graphics.ScreenWidth);
         env.Type("new Small");
-        Assert.Contains("\"width\": 256", env.Workspace.ReadText("/Small/ztx16.project.json"));
+        Assert.Contains("\"width\": 512", env.Workspace.ReadText("/Small/ztx16.project.json"));
+        Assert.Contains("\"height\": 288", env.Workspace.ReadText("/Small/ztx16.project.json"));
+    }
+
+    [Fact]
+    public void CancelDropsPendingSettings()
+    {
+        using var env = new EnvironmentDriver();
+        Assert.True(env.Environment.SwitchTo("settings"));
+        env.Environment.AfterTick();
+        env.Tick(2);
+        int top = 256 - 11 - 14;
+        env.Click(10 + (3 * 76) + 2, top - 10);         // "16:9 512x288"
+        env.Tick();
+        env.Click(384 - 50 + 5, 8);                     // CANCEL
+        env.Tick();
+        env.Click(384 - 98 + 5, 8);                     // APPLY: nothing pending
+        env.Tick();
+        Assert.Equal(384, env.Active.Session.Graphics.ScreenWidth);
+        Assert.DoesNotContain("screen=512x288", env.Workspace.ReadText(EnvironmentSettings.Path) ?? "");
     }
 
     [Fact]

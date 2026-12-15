@@ -116,10 +116,11 @@ public sealed partial class App : ICartridge
 
     public void Render()
     {
+        _ui.Lift = Graphics.ScreenHeight - 256;            // a taller screen: the layout stays at the top, the piano grows
         _ui.Begin();
         bool modal = _window != WindowNone;
         _ui.Blocked = modal;
-        _ui.Rect(0, 0, W, 256, Ui.Panel);
+        _ui.Rect(0, -_ui.Lift, W, Graphics.ScreenHeight, Ui.Panel);
         Toolbar();
         TabRow();
         if (_library.Project.Length > 0)
@@ -317,6 +318,8 @@ public sealed partial class App : ICartridge
     // A piano on the screen from the current octave: three octaves (21 white keys) if it is wide, else two (14).
     private void Piano(int x, int y, int w, int h)
     {
+        y -= _ui.Lift;                                      // down to the bottom of a taller screen
+        h += _ui.Lift;
         int keys = w >= 300 ? 36 : 24, keyWidth = w / (keys / 12 * 7), first = (_octave + 1) * 12;
         int white = 0, hit = -1;
         for (int i = 0; i < keys; i++)

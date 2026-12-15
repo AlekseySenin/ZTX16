@@ -13,14 +13,18 @@ namespace ZTX16Level;
 public sealed partial class App : ICartridge
 {
     private static int W => Graphics.ScreenWidth;      // screen width: the editor screen size of the settings (F8)
-    private const int ToolbarY = 245, StatusH = 11;
+    private static int Extra => Graphics.ScreenHeight - 256;    // a taller screen: the top rows move up, the view and panels grow
+    private static int ToolbarY => 245 + Extra;
+    private const int StatusH = 11;
     private const int LeftW = 128, ScrollX = 122;
-    private const int ViewX = 130, ViewY = 16, ViewH = 217;
+    private const int ViewX = 130, ViewY = 16;
+    private static int ViewH => 217 + Extra;
     private static int ViewW => W - 136;      // the view takes the extra width of a wider screen
 
-    private const int ToolRowY = 234, HScrollY = 11;
+    private static int ToolRowY => 234 + Extra;
+    private const int HScrollY = 11;
     private static int VScrollX => W - 5;
-    private const int TabsY = 234;
+    private static int TabsY => 234 + Extra;
     private const int WindowNone = 0, WindowName = 1, WindowOpen = 2, WindowConfirm = 3, WindowTilemap = 4, WindowVisual = 5, WindowGroup = 6;
     private const int NameNew = 0, NameSaveAs = 1, NameLayer = 2, NameActor = 3, NameGroup = 4;
     private const int PendingNew = 1, PendingOpen = 2, PendingPath = 3;
@@ -51,7 +55,7 @@ public sealed partial class App : ICartridge
     private int _tool = ToolMove;
     private int _tab = TabLayers;
     private int _brush = -1;                 // index into _objects, -1 none
-    private int _divider = 150;
+    private int _divider = 150 + ((Graphics.ScreenHeight - 256) / 2);
     private int _layerScroll, _objectScroll, _actorScroll;
     private int _camX = -8, _camY = -8;
     private int _zoom = 100;                 // percent: 50, 100, 200
@@ -165,7 +169,7 @@ public sealed partial class App : ICartridge
         _ui.Begin();
         bool modal = _window != WindowNone;
         _ui.Blocked = modal;
-        _ui.Rect(0, 0, W, 256, Ui.Panel);
+        _ui.Rect(0, 0, W, Graphics.ScreenHeight, Ui.Panel);
         if (_levelPath.Length > 0)
         {
             ViewPanel();                     // first: what it draws past its edges is covered by the rest
@@ -174,7 +178,7 @@ public sealed partial class App : ICartridge
         }
         else
         {
-            _ui.Label("NO LEVEL OPEN", 166, 140, Ui.Soft);
+            _ui.Label("NO LEVEL OPEN", 166, 140 + (Extra / 2), Ui.Soft);
             _ui.Label("NEW MAKES ONE, OPEN CHOOSES ONE", 130, 128, Ui.Soft);
         }
 

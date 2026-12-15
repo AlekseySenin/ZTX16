@@ -151,8 +151,8 @@ public sealed class AppEnvironment
         _loadCartridge = loadCartridge;
         _sampleRate = sampleRate;
         Settings = EnvironmentSettings.Load(workspace);
-        EditorWidth = Settings.EditorWidth;          // the editors' screen size is fixed for this run
-        EditorHeight = Settings.EditorHeight;
+        EditorWidth = Settings.ScreenWidth;
+        EditorHeight = Settings.ScreenHeight;
     }
 
     /// <summary>The authoring storage.</summary>
@@ -161,14 +161,34 @@ public sealed class AppEnvironment
     /// <summary>The environment settings (F8); <see cref="ReloadSettings"/> rereads them.</summary>
     public EnvironmentSettings Settings { get; private set; }
 
-    /// <summary>Screen width of the system apps in this run (settings changes apply at the next start).</summary>
-    public int EditorWidth { get; }
+    /// <summary>Screen width of the system apps (the settings' screen size, applied by <see cref="ApplySettings"/>).</summary>
+    public int EditorWidth { get; private set; }
 
-    /// <summary>Screen height of the system apps in this run.</summary>
-    public int EditorHeight { get; }
+    /// <summary>Screen height of the system apps.</summary>
+    public int EditorHeight { get; private set; }
 
     /// <summary>Rereads the settings file (after the Settings app saved it).</summary>
     public void ReloadSettings() => Settings = EnvironmentSettings.Load(Workspace);
+
+    /// <summary>
+    /// Rereads the settings file and applies it at once: a new screen size resizes every running system app
+    /// (their layers are cleared; the apps draw their next frame at the new size).
+    /// </summary>
+    public void ApplySettings()
+    {
+        ReloadSettings();
+        if (Settings.ScreenWidth == EditorWidth && Settings.ScreenHeight == EditorHeight)
+        {
+            return;
+        }
+
+        EditorWidth = Settings.ScreenWidth;
+        EditorHeight = Settings.ScreenHeight;
+        foreach (AppSession app in _system.Values)
+        {
+            app.Session.Graphics.ResizeScreen(EditorWidth, EditorHeight);
+        }
+    }
 
     /// <summary>
     /// Gives a new project the screen size of the settings (when it differs from the default 384×256): the
@@ -177,14 +197,14 @@ public sealed class AppEnvironment
     public void ApplyProjectScreen(string directory)
     {
         string file = System.IO.Path.Combine(directory, ZTX16.Cartridge.ProjectConfig.FileName);
-        if (!File.Exists(file) || (Settings.ProjectWidth == ZTX16.Cartridge.ScreenConfig.DefaultWidth && Settings.ProjectHeight == ZTX16.Cartridge.ScreenConfig.DefaultHeight))
+        if (!File.Exists(file) || (Settings.ScreenWidth == ZTX16.Cartridge.ScreenConfig.DefaultWidth && Settings.ScreenHeight == ZTX16.Cartridge.ScreenConfig.DefaultHeight))
         {
             return;
         }
 
         if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file)) is System.Text.Json.Nodes.JsonObject json)
         {
-            json["screen"] = new System.Text.Json.Nodes.JsonObject { ["width"] = Settings.ProjectWidth, ["height"] = Settings.ProjectHeight };
+            json["screen"] = new System.Text.Json.Nodes.JsonObject { ["width"] = Settings.ScreenWidth, ["height"] = Settings.ScreenHeight };
             File.WriteAllText(file, json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
         }
     }

@@ -157,7 +157,7 @@ public sealed partial class Editor
         _panel = PanelNewMenu;
     }
 
-    private const int NewMenuTop = ToolbarY - 1;
+    private static int NewMenuTop => ToolbarY - 1;
 
     private void NewMenuInput(int mx, int my)
     {
@@ -731,7 +731,7 @@ public sealed partial class Editor
         return kind + stem;
     }
 
-    private const int ChooserTop = 232;
+    private static int ChooserTop => 232 + Extra;
 
     private int ChooserRows() => (ChooserTop - ModePanelTop - 4) / LineHeight;
 

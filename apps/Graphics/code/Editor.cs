@@ -26,12 +26,15 @@ public sealed partial class Editor : ICartridge
     private const int LineHeight = 7;
 
     // Layout (lower-left origin).
-    private const int ToolbarY = 245;
+    private static int Extra => Height - 256;              // a taller screen: the top-anchored parts move up, the big area grows
+    private static int ToolbarY => 245 + Extra;
     private const int LeftWidth = 92;
     // The small panel (top left) and the big area (right), each with a zoom slider right of its vertical scrollbar.
     // The tilemap view and the work area take one each; the swap button (or Tab) exchanges them.
-    private const int SmallX = 0, SmallY = 168, SmallWidth = 80, SmallHeight = 76, SmallZoomX = 86;
-    private const int BigX = 93, BigY = 5, BigHeight = 240;
+    private const int SmallX = 0, SmallWidth = 80, SmallHeight = 76, SmallZoomX = 86;
+    private static int SmallY => 168 + Extra;
+    private const int BigX = 93, BigY = 5;
+    private static int BigHeight => 240 + Extra;
     private static int BigWidth => Width - 105;      // the big view takes the extra width of a wider screen
     private static int BigZoomX => Width - 6;
     private const int ZoomWidth = 6;
@@ -47,10 +50,10 @@ public sealed partial class Editor : ICartridge
     private int MainWidth => _swapped ? SmallWidth : BigWidth;
     private int MainHeight => _swapped ? SmallHeight : BigHeight;
     private int ZoomX => _swapped ? SmallZoomX : BigZoomX;
-    private const int AreaY = 155;                         // tile region size buttons
-    private const int PaletteY = 129;
-    private const int ToolsY = 106;
-    private const int SettingsY = 79;
+    private static int AreaY => 155 + Extra;                         // tile region size buttons
+    private static int PaletteY => 129 + Extra;
+    private static int ToolsY => 106 + Extra;
+    private static int SettingsY => 79 + Extra;
     private static readonly int[] AreaSizes = { 1, 2, 4, 8, 16, 32 };
     private const int Bar = 5;
 
@@ -94,6 +97,7 @@ public sealed partial class Editor : ICartridge
     private byte[][] _icons = new byte[IconCount][];
     private byte[][] _dimIcons = new byte[IconCount][];
     private bool _backgroundDirty = true;
+    private int _backgroundSize;                           // the screen size the background was drawn for
 
     private string _path = "";
     private string _status = "";
@@ -719,9 +723,9 @@ public sealed partial class Editor : ICartridge
     }
 
     // Settings panel rows (bottom edge y): title row (tool name, GRID), option row, slider row.
-    private const int SettingsTitleY = SettingsY + 19;
-    private const int SettingsOptionY = SettingsY + 10;
-    private const int SettingsSliderY = SettingsY + 2;
+    private static int SettingsTitleY => SettingsY + 19;
+    private static int SettingsOptionY => SettingsY + 10;
+    private static int SettingsSliderY => SettingsY + 2;
     private const int SliderX = 22, SliderWidth = 58;
 
     private void SettingsClick(int mx, int my)
@@ -1572,7 +1576,7 @@ public sealed partial class Editor : ICartridge
         }
     }
 
-    private const int ExplorerTopY = 226;
+    private static int ExplorerTopY => 226 + Extra;
 
     private int ExplorerTop() => ExplorerTopY;
 
@@ -1583,10 +1587,12 @@ public sealed partial class Editor : ICartridge
     public void Render()
     {
         CheckWorkChange();
-        if (_backgroundDirty)
+        int size = (Width * 1000) + Height;
+        if (_backgroundDirty || size != _backgroundSize)      // the settings may have changed the screen size
         {
             DrawBackground();
             _backgroundDirty = false;
+            _backgroundSize = size;
         }
 
         Graphics.Clear(Pixels);

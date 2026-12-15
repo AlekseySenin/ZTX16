@@ -135,6 +135,13 @@ public static class Apps
     [Syscall("apps.back")]
     public static void Back() => throw new NotInVmException();
 
+    /// <summary>
+    /// Applies the settings file "/.settings" at once (after the Settings app saved it): the function keys, and a new
+    /// screen size for every system app (this one draws its next frame at that size).
+    /// </summary>
+    [Syscall("apps.apply_settings")]
+    public static void ApplySettings() => throw new NotInVmException();
+
     /// <summary>The host clipboard text ("" if none).</summary>
     [Syscall("apps.get_clipboard")]
     public static string GetClipboard() => throw new NotInVmException();

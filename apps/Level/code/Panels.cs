@@ -8,7 +8,8 @@ public sealed partial class App
 {
     private const int DividerId = 910, LayerScrollId = 911, ObjectScrollId = 912, ActorScrollId = 913;
     private const int LayerStride = 26, ObjectStride = 36, ActorStride = 52;
-    private const int MinDivider = 64, MaxDivider = 200;
+    private const int MinDivider = 64;
+    private static int MaxDivider => 200 + Extra;
 
     private void LeftPanels()
     {
@@ -22,6 +23,7 @@ public sealed partial class App
 
     private void DividerBar()
     {
+        _divider = Util.Clamp(_divider, MinDivider, MaxDivider);     // the screen may have become smaller
         bool over = _ui.Over(0, _divider - 2, LeftW, 5);
         _ui.Rect(0, _divider - 1, LeftW, 3, over || _drag == 4 ? Ui.Soft : Ui.Mid);
         if (over)

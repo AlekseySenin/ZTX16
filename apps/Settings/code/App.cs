@@ -5,9 +5,10 @@ using ZTX16.Collections;
 namespace ZTX16Settings;
 
 /// <summary>
-/// The ZTX16 settings app (F8): the editors' screen size, the screen size of new projects, which app is on which
-/// function key (F1 … F8), the project the code editor opens at start, and the text font of the code editor and
-/// help (standard or big). Every change is saved at once into the workspace file "/.settings".
+/// The ZTX16 settings app (F8): one screen size for the editors and new projects (standard aspect ratios), which app
+/// is on which function key (F1 … F8), the project the code editor opens at start, and the text font of the code
+/// editor and help (standard or big). Changes wait for APPLY, which saves them into the workspace file "/.settings"
+/// and applies them at once (a new screen size resizes every system app); CANCEL drops them.
 /// </summary>
 public sealed class App : ICartridge
 {
@@ -19,18 +20,18 @@ public sealed class App : ICartridge
     // Colours of the default palette.
     private const int Back = 31, Bar = 26, Ink = 4, Dim = 3, Title = 15, Accent = 11, Hover = 19, Box = 27, Note = 17;
 
-    private static readonly string[] EditorSizes = { "384x256", "416x256", "448x256", "480x256", "512x256" };
-    private static readonly string[] ProjectSizes = { "256x224", "256x256", "320x240", "384x256", "480x256", "512x256", "512x384" };
+    private static readonly string[] Sizes = { "384x288", "512x384", "384x256", "480x320", "448x280", "512x320", "512x288", "512x256" };
+    private static readonly string[] Ratios = { "4:3", "4:3", "3:2", "3:2", "16:10", "16:10", "16:9", "2:1" };
     private static readonly string[] DefaultOrder = { "help", "console", "code", "graphics", "sound", "font", "level", "settings" };
     private static readonly string[] AppNames = { "help", "console", "code", "graphics", "sound", "font", "level", "settings" };
     private static readonly string[] AppLabels = { "HELP", "CONSOLE", "CODE EDITOR", "GRAPHICS", "SOUND", "FONT EDITOR", "LEVEL EDITOR", "SETTINGS" };
 
     // Action ids of clickable areas: kind * 100 + index.
-    private const int EditorSize = 1, ProjectSize = 2, MoveUp = 3, MoveDown = 4, PickProject = 5, PickFont = 6, Page = 7;
+    private const int ScreenSize = 1, Apply = 2, MoveUp = 3, MoveDown = 4, PickProject = 5, PickFont = 6, Page = 7, Cancel = 8;
     private const int ProjectsPerPage = 8;
 
-    private string _editorSize = "384x256";
-    private string _projectSize = "384x256";
+    private string _screen = "384x256";
+    private string _saved = "";          // the settings as in the file, to tell pending changes
     private readonly List<string> _order = new();
     private string _defaultProject = "/PlatformerDemo";
     private bool _bigFont;
@@ -58,8 +59,7 @@ public sealed class App : ICartridge
     // Reads the settings file and the workspace's projects.
     private void Load()
     {
-        _editorSize = SettingsFile.Get("editorScreen", "384x256");
-        _projectSize = SettingsFile.Get("projectScreen", "384x256");
+        _screen = SettingsFile.Get("screen", "384x256");
         _defaultProject = SettingsFile.Get("defaultProject", "/PlatformerDemo");
         _bigFont = SettingsFile.Get("bigFont", "0") == "1";
         _order.Clear();
@@ -93,7 +93,17 @@ public sealed class App : ICartridge
                 }
             }
         }
+
+        _saved = Snapshot();
     }
+
+    // The settings being edited, as one string (equal to _saved when nothing is pending).
+    private string Snapshot()
+    {
+        return _screen + ";" + OrderText() + ";" + _defaultProject + ";" + (_bigFont ? "1" : "0");
+    }
+
+    private bool Pending => Snapshot() != _saved;
 
     public void Tick()
     {
@@ -128,17 +138,33 @@ public sealed class App : ICartridge
 
     private void Act(int kind, int index)
     {
-        if (kind == EditorSize)
+        if (kind == ScreenSize)
         {
-            _editorSize = EditorSizes[index];
-            SettingsFile.Set("editorScreen", _editorSize);
-            _status = "Editor screen " + _editorSize + ": restart ZTX16 to use it.";
+            _screen = Sizes[index];
+            _status = "";
         }
-        else if (kind == ProjectSize)
+        else if (kind == Apply)
         {
-            _projectSize = ProjectSizes[index];
-            SettingsFile.Set("projectScreen", _projectSize);
-            _status = "New projects get a " + _projectSize + " screen.";
+            if (!Pending)
+            {
+                _status = "Nothing to apply.";
+                return;
+            }
+
+            SettingsFile.Set("screen", _screen);
+            SettingsFile.Set("order", OrderText());
+            SettingsFile.Set("defaultProject", _defaultProject);
+            SettingsFile.Set("bigFont", _bigFont ? "1" : "0");
+            Apps.ApplySettings();
+            _saved = Snapshot();
+            _status = "Applied: the screen is " + _screen + ".";
+        }
+        else if (kind == Cancel)
+        {
+            int page = _projectPage;
+            Load();
+            _projectPage = page;
+            _status = "Changes dropped.";
         }
         else if (kind == MoveUp || kind == MoveDown)
         {
@@ -151,20 +177,17 @@ public sealed class App : ICartridge
             string app = _order[index];
             _order[index] = _order[other];
             _order[other] = app;
-            SaveOrder();
-            _status = Label(app) + " is now on F" + Number(other + 1) + ".";
+            _status = Label(app) + " goes to F" + Number(other + 1) + ".";
         }
         else if (kind == PickProject)
         {
             _defaultProject = _projects[index];
-            SettingsFile.Set("defaultProject", _defaultProject);
-            _status = "The code editor opens " + _defaultProject + " at start.";
+            _status = "";
         }
         else if (kind == PickFont)
         {
             _bigFont = index == 1;
-            SettingsFile.Set("bigFont", _bigFont ? "1" : "0");
-            _status = _bigFont ? "Big text in the code editor and help." : "Standard text in the code editor and help.";
+            _status = "";
         }
         else if (kind == Page)
         {
@@ -174,7 +197,7 @@ public sealed class App : ICartridge
         }
     }
 
-    private void SaveOrder()
+    private string OrderText()
     {
         string text = "";
         for (int i = 0; i < _order.Count; i++)
@@ -182,7 +205,7 @@ public sealed class App : ICartridge
             text = text + (i > 0 ? "," : "") + _order[i];
         }
 
-        SettingsFile.Set("order", text);
+        return text;
     }
 
     // ---- render -------------------------------------------------------------------------------------------
@@ -198,27 +221,21 @@ public sealed class App : ICartridge
         Graphics.FillRect(Layer, 0, 0, W, H, Back);
         Graphics.FillRect(Layer, 0, H - TopBar, W, TopBar, Bar);
         Text.Draw(Layer, "ZTX16 SETTINGS", 3, H - TopBar + 2, Title, Font);
-        Text.Draw(Layer, "saved at once", W - (13 * CharWidth) - 4, H - TopBar + 2, Dim, Font);
+        bool pending = Pending;
+        string state = pending ? "CHANGED: APPLY OR CANCEL" : "";
+        Text.Draw(Layer, state, W - (state.Length * CharWidth) - 4, H - TopBar + 2, Accent, Font);
 
         int top = H - TopBar - 14;
 
-        // Screen sizes.
-        Heading("EDITOR SCREEN (CONSOLE AND EDITORS, FROM THE NEXT START)", 6, top);
-        int x = 10;
-        for (int i = 0; i < EditorSizes.Length; i++)
+        // The screen size: two rows of four, by aspect ratio.
+        Heading("SCREEN SIZE (EDITORS AND NEW PROJECTS)", 6, top);
+        for (int i = 0; i < Sizes.Length; i++)
         {
-            x = Radio(x, top - 12, EditorSizes[i], EditorSizes[i] == _editorSize, (EditorSize * 100) + i) + 6;
-        }
-
-        Heading("SCREEN OF NEW PROJECTS", 6, top - 30);
-        x = 10;
-        for (int i = 0; i < ProjectSizes.Length; i++)
-        {
-            x = Radio(x, top - 42, ProjectSizes[i], ProjectSizes[i] == _projectSize, (ProjectSize * 100) + i) + 6;
+            Radio(10 + ((i / 2) * 76), top - 12 - ((i % 2) * 11), Ratios[i] + "  " + Sizes[i], Sizes[i] == _screen, (ScreenSize * 100) + i);
         }
 
         // Function keys.
-        int keysTop = top - 62;
+        int keysTop = top - 42;
         Heading("FUNCTION KEYS", 6, keysTop);
         for (int i = 0; i < _order.Count; i++)
         {
@@ -261,10 +278,23 @@ public sealed class App : ICartridge
         // Text font.
         int fontTop = keysTop - 100;
         Heading("TEXT FONT OF THE CODE EDITOR AND HELP", 6, fontTop);
-        x = Radio(10, fontTop - 12, "STANDARD", !_bigFont, PickFont * 100) + 6;
+        int x = Radio(10, fontTop - 12, "STANDARD", !_bigFont, PickFont * 100) + 6;
         Radio(x, fontTop - 12, "BIG", _bigFont, (PickFont * 100) + 1);
 
-        Text.Draw(Layer, _status, 6, 4, Note, Font);
+        // Apply and cancel.
+        Button(W - 98, 3, "APPLY", Apply * 100, pending);
+        Button(W - 50, 3, "CANCEL", Cancel * 100, pending);
+
+        Text.Draw(Layer, _status, 6, 5, Note, Font);
+    }
+
+    // A 44x13 button; dim while there is nothing to apply or cancel.
+    private void Button(int x, int y, string label, int id, bool enabled)
+    {
+        bool hover = enabled && Over(x, y, 44, 13);
+        Graphics.FillRect(Layer, x, y, 44, 13, hover ? Hover : Box);
+        Text.Draw(Layer, label, x + ((44 - (label.Length * CharWidth)) / 2), y + 3, enabled ? Title : Dim, Font);
+        Hit(x, y, 44, 13, id);
     }
 
     private static void Heading(string text, int x, int y)

@@ -6,8 +6,8 @@ namespace ZTX16.Platform.Authoring;
 /// The environment settings the Settings app (F8) edits, kept as "key=value" lines in the workspace file
 /// <see cref="Path"/>:
 /// <list type="bullet">
-/// <item><c>editorScreen</c>: screen size of the system apps (Console and editors), e.g. <c>384x256</c>; applies at the next start;</item>
-/// <item><c>projectScreen</c>: screen size written into new projects, e.g. <c>256x256</c>;</item>
+/// <item><c>screen</c>: one screen size for the system apps (Console and editors) and for new projects, one of
+/// <see cref="ScreenSizes"/>, e.g. <c>512x288</c>;</item>
 /// <item><c>order</c>: the system apps on F1 … F8, comma-separated;</item>
 /// <item><c>defaultProject</c>: the project the code editor opens at start, e.g. <c>/PlatformerDemo</c>;</item>
 /// <item><c>bigFont</c>: 1 for the big (8×8) text font in the code editor and help, 0 for the standard one.</item>
@@ -22,20 +22,20 @@ public sealed class EnvironmentSettings
     /// <summary>The system apps in their default function-key order.</summary>
     public static readonly string[] DefaultOrder = { "help", "console", "code", "graphics", "sound", "font", "level", "settings" };
 
-    /// <summary>Editor screen sizes offered (the editors are laid out for at least 384×256).</summary>
-    public static readonly int[] EditorWidths = { 384, 416, 448, 480, 512 };
+    /// <summary>
+    /// The screen sizes offered: standard aspect ratios (4:3, 3:2, 16:10, 16:9, 2:1), each at least 384×256
+    /// (what the editors are laid out for) and at most 512 per side.
+    /// </summary>
+    public static readonly (int Width, int Height)[] ScreenSizes =
+    {
+        (384, 288), (512, 384), (384, 256), (480, 320), (448, 280), (512, 320), (512, 288), (512, 256),
+    };
 
-    /// <summary>Screen width of the system apps.</summary>
-    public int EditorWidth { get; set; } = 384;
+    /// <summary>Screen width of the system apps and of new projects.</summary>
+    public int ScreenWidth { get; set; } = 384;
 
-    /// <summary>Screen height of the system apps.</summary>
-    public int EditorHeight { get; set; } = 256;
-
-    /// <summary>Screen width of new projects.</summary>
-    public int ProjectWidth { get; set; } = 384;
-
-    /// <summary>Screen height of new projects.</summary>
-    public int ProjectHeight { get; set; } = 256;
+    /// <summary>Screen height of the system apps and of new projects.</summary>
+    public int ScreenHeight { get; set; } = 256;
 
     /// <summary>App names on F1 … F8.</summary>
     public string[] Order { get; set; } = (string[])DefaultOrder.Clone();
@@ -66,13 +66,9 @@ public sealed class EnvironmentSettings
             string value = line[(equals + 1)..].Trim();
             switch (key)
             {
-                case "editorScreen" when Size(value, out int w, out int h) && Array.IndexOf(EditorWidths, w) >= 0 && h == 256:
-                    settings.EditorWidth = w;
-                    settings.EditorHeight = h;
-                    break;
-                case "projectScreen" when Size(value, out int w, out int h) && ZTX16.Cartridge.ScreenConfig.IsValid(w, h):
-                    settings.ProjectWidth = w;
-                    settings.ProjectHeight = h;
+                case "screen" when Size(value, out int w, out int h) && Array.IndexOf(ScreenSizes, (w, h)) >= 0:
+                    settings.ScreenWidth = w;
+                    settings.ScreenHeight = h;
                     break;
                 case "order":
                     string[] apps = value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -98,8 +94,7 @@ public sealed class EnvironmentSettings
     public string Format()
     {
         var text = new StringBuilder();
-        text.Append("editorScreen=").Append(EditorWidth).Append('x').Append(EditorHeight).Append('\n');
-        text.Append("projectScreen=").Append(ProjectWidth).Append('x').Append(ProjectHeight).Append('\n');
+        text.Append("screen=").Append(ScreenWidth).Append('x').Append(ScreenHeight).Append('\n');
         text.Append("order=").Append(string.Join(',', Order)).Append('\n');
         text.Append("defaultProject=").Append(DefaultProject).Append('\n');
         text.Append("bigFont=").Append(BigFont ? '1' : '0').Append('\n');

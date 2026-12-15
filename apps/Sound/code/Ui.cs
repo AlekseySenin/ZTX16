@@ -13,6 +13,9 @@ public sealed class Ui
     public const int Back = 1, Dark = 31, Panel = 2, Mid = 3, Soft = 4, Light = 5, Accent = 9, Blue = 19, Green = 14, Purple = 22, Cyan = 17;
 
     public int X, Y, Wheel;
+
+    /// <summary>How far everything is drawn above its coordinates: a taller screen than 256 keeps the layout at the top.</summary>
+    public int Lift;
     public bool Left, Right, LeftHit, RightHit, Shift, Ctrl;
 
     /// <summary>The mouse does nothing (a window is open above).</summary>
@@ -34,7 +37,7 @@ public sealed class Ui
     public void Begin()
     {
         X = Input.MouseX;
-        Y = Input.MouseY;
+        Y = Input.MouseY - Lift;
         Wheel = Input.MouseWheel;
         Left = Input.IsMouseButtonDown(MouseButton.Left);
         Right = Input.IsMouseButtonDown(MouseButton.Right);
@@ -113,7 +116,7 @@ public sealed class Ui
     {
         if (w > 0 && h > 0)
         {
-            Graphics.FillRect(Layer, x, y, w, h, color);
+            Graphics.FillRect(Layer, x, y + Lift, w, h, color);
         }
     }
 
@@ -136,7 +139,7 @@ public sealed class Ui
 
         if (text.Length > 0)
         {
-            Text.Draw(Layer, text, x, y, color, Font);
+            Text.Draw(Layer, text, x, y + Lift, color, Font);
         }
     }
 
@@ -147,7 +150,7 @@ public sealed class Ui
         for (int i = 0; i <= steps; i++)
         {
             int x = steps == 0 ? x0 : x0 + (dx * i / steps), y = steps == 0 ? y0 : y0 + (dy * i / steps);
-            Graphics.FillRect(Layer, x, y, 1, 1, color);
+            Graphics.FillRect(Layer, x, y + Lift, 1, 1, color);
         }
     }
 

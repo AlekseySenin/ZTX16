@@ -31,10 +31,18 @@ public sealed class GraphicsLayer
     }
 
     /// <summary>Width of one screen unit in pixels.</summary>
-    public int ScreenWidth { get; }
+    public int ScreenWidth { get; private set; }
 
     /// <summary>Height of one screen unit in pixels.</summary>
-    public int ScreenHeight { get; }
+    public int ScreenHeight { get; private set; }
+
+    /// <summary>Changes the screen unit (the machine's screen size); the layer keeps its size in screens and is cleared.</summary>
+    internal void ResizeScreen(int screenWidth, int screenHeight)
+    {
+        ScreenWidth = screenWidth;
+        ScreenHeight = screenHeight;
+        _pixels = new byte[Width * Height];
+    }
 
     /// <summary>Physical layer index, 0 (lowest) through 7 (highest).</summary>
     public int Index { get; }

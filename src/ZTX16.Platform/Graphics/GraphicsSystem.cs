@@ -28,10 +28,29 @@ public sealed class GraphicsSystem
     private static bool IsValidSide(int side) => side >= MinScreenSize && side <= MaxScreenSize && side % ScreenStep == 0;
 
     /// <summary>Logical display width in pixels.</summary>
-    public int ScreenWidth { get; }
+    public int ScreenWidth { get; private set; }
 
     /// <summary>Logical display height in pixels.</summary>
-    public int ScreenHeight { get; }
+    public int ScreenHeight { get; private set; }
+
+    /// <summary>
+    /// Changes the screen size of a running machine (the system apps, when the settings change it): every layer
+    /// keeps its size in screens and is cleared; display origins and the palette stay.
+    /// </summary>
+    internal void ResizeScreen(int screenWidth, int screenHeight)
+    {
+        if (!IsValidScreenSize(screenWidth, screenHeight))
+        {
+            throw new ArgumentOutOfRangeException(nameof(screenWidth), $"Screen size {screenWidth}×{screenHeight} is not supported.");
+        }
+
+        ScreenWidth = screenWidth;
+        ScreenHeight = screenHeight;
+        foreach (GraphicsLayer layer in _layers)
+        {
+            layer.ResizeScreen(screenWidth, screenHeight);
+        }
+    }
 
     /// <summary>Number of physical layers.</summary>
     public const int LayerCount = 8;

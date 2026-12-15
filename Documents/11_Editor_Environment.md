@@ -42,12 +42,16 @@ big) and WRAP (word wrap on / off) buttons and draggable scroll bars for the typ
 ## Settings (F8)
 
 The settings app edits the workspace file `/.settings` ("key=value" lines, read by the platform's
-`EnvironmentSettings` and by the apps); every change is saved at once:
+`EnvironmentSettings` and by the apps). Changes wait for **APPLY**, which saves them and applies them at once
+(`apps.apply_settings`); **CANCEL** drops them (so does leaving the app and coming back):
 
-- **Editor screen**: the screen of the Console and editors, 384×256 … 512×256 (the editors are laid out for at least
-  384×256; a wider screen gives the code, help, graphics, sound, level and font views more room). It applies at the
-  next start of ZTX16.
-- **Screen of new projects**: written as `screen` into the `ztx16.project.json` of projects made with NEW.
+- **Screen size**: one size for the Console, the editors and new projects, in standard aspect ratios:
+  4:3 (384×288, 512×384), 3:2 (384×256, 480×320), 16:10 (448×280, 512×320), 16:9 (512×288), 2:1 (512×256). The
+  editors are laid out for at least 384×256: a wider screen gives the code, help, graphics, sound, level and font
+  views more room; on a taller one the top rows stay at the top and the code, help, graphics, level and font views
+  (and the sound editor's piano) grow. APPLY resizes every running system app at once (their layers are cleared and
+  redrawn); projects made with NEW get the size as `screen` in their `ztx16.project.json`. A project keeps its own
+  size when it runs.
 - **Function keys**: which app is on F1 … F8 (UP / DOWN move an app); the app bar follows the same order.
 - **Project opened at start**: the code editor opens its `code/Game.cs` (or first code file); the Font, Level and
   Sound editors start in it. PlatformerDemo is unpacked again only while it is the chosen project.
