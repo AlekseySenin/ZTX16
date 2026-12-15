@@ -272,7 +272,8 @@ internal sealed unsafe class SdlHost : IDisposable
             throw new InvalidOperationException($"SDL_Init failed: {SDL_GetError()}");
         }
 
-        _window = SDL_CreateWindow(_title, _width * _scale, _height * _scale, SDL_WindowFlags.SDL_WINDOW_RESIZABLE);
+        // The window opens maximized: as large as the screen allows (the picture keeps whole-number scaling inside it).
+        _window = SDL_CreateWindow(_title, _width * _scale, _height * _scale, SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_MAXIMIZED);
         if (_window == null)
         {
             throw new InvalidOperationException($"SDL_CreateWindow failed: {SDL_GetError()}");
@@ -409,8 +410,9 @@ internal sealed unsafe class SdlHost : IDisposable
             SDL_SetRenderLogicalPresentation(_renderer, width, height, SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
         }
 
-        if (!_fullscreen)
+        if (!_fullscreen && (SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_MAXIMIZED) == 0)
         {
+            // A maximized window keeps its size when the screen size changes (switching apps, starting a game).
             int scale = Math.Max(1, Math.Min(_scale, 1024 / Math.Max(width, height)));
             SDL_SetWindowSize(_window, width * scale, height * scale);
         }
@@ -782,6 +784,7 @@ internal sealed unsafe class SdlHost : IDisposable
                 return SwitchApp("level", "level editor");
 
             case SDL_Scancode.SDL_SCANCODE_F10 when !_fullscreen:
+                SDL_RestoreWindow(_window);         // F10 leaves the maximized size for a fixed scale
                 _scale = _scale >= 4 ? 1 : _scale + 1;
                 SDL_SetWindowSize(_window, _width * _scale, _height * _scale);
                 return true;

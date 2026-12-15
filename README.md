@@ -52,7 +52,7 @@ This produces `dist/ZTX16/ZTX16.exe` — one self-contained file with everything
 - **drag a `.ztx` onto `ZTX16.exe`**, or use **Open with → ZTX16.exe** on a `.ztx` file (tick "always" to make `.ztx` files open with a double-click);
 - from a terminal: `ZTX16.exe game.ztx [--scale N] [--fullscreen]` — messages appear in that terminal.
 
-The window title shows the cartridge name. Without a terminal, errors (a broken cartridge, a cartridge failure) are shown in a message box. The executable is not code-signed, so Windows SmartScreen or Smart App Control may ask before the first start.
+The window opens maximized (as large as the screen allows); F10 switches to a fixed scale, F11 to fullscreen. The window title shows the cartridge name. Without a terminal, errors (a broken cartridge, a cartridge failure) are shown in a message box. The executable is not code-signed, so Windows SmartScreen or Smart App Control may ask before the first start.
 
 ## Host options
 
