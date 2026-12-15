@@ -69,6 +69,39 @@ internal static class EmbeddedEnvironment
         }
     }
 
+    /// <summary>Folder of the default project in the workspace.</summary>
+    public const string DemoProject = "PlatformerDemo";
+
+    /// <summary>
+    /// Unpacks the embedded PlatformerDemo project into <paramref name="workspaceRoot"/> when the workspace has no
+    /// folder of that name. Returns true if it was unpacked.
+    /// </summary>
+    public static bool InstallDemo(string workspaceRoot)
+    {
+        string target = Path.Combine(workspaceRoot, DemoProject);
+        if (Directory.Exists(target))
+        {
+            return false;
+        }
+
+        bool any = false;
+        foreach (string name in Host.GetManifestResourceNames())
+        {
+            if (!name.StartsWith("demo/", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string relative = name["demo/".Length..].Replace('\\', '/');
+            string path = Path.Combine(target, relative.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, Read(name)!);
+            any = true;
+        }
+
+        return any;
+    }
+
     private static byte[]? Read(string name)
     {
         using Stream? stream = Host.GetManifestResourceStream(name);

@@ -45,6 +45,7 @@
   <Target Name="EmbedEnvironment" AfterTargets="ResolveAssemblyReferences" BeforeTargets="PrepareResources">
     <ItemGroup>
       <ZTX16EmbedApp Include="$(MSBuildThisFileDirectory)..\..\apps\*\bin\$(Configuration)\net10.0\*.ztx" />
+      <ZTX16EmbedDemo Include="$(MSBuildThisFileDirectory)..\..\samples\PlatformerDemo\**\*" Exclude="$(MSBuildThisFileDirectory)..\..\samples\PlatformerDemo\bin\**;$(MSBuildThisFileDirectory)..\..\samples\PlatformerDemo\obj\**" />
       <ZTX16EmbedCore Include="$(MSBuildThisFileDirectory)..\ZTX16.Core\*.cs" />
       <ZTX16EmbedRef Include="$(NetCoreRoot)shared\Microsoft.NETCore.App\$(BundledNETCoreAppPackageVersion)\System.Private.CoreLib.dll" />
       <ZTX16EmbedRef Include="$(NetCoreRoot)shared\Microsoft.NETCore.App\$(BundledNETCoreAppPackageVersion)\System.Runtime.dll" />
@@ -52,6 +53,8 @@
       <!-- The SDK's XML documentation: the Help app's API reference reads it. -->
       <ZTX16EmbedRef Include="@(ReferencePath->WithMetadataValue('Filename', 'ZTX16.Sdk')->'%(RootDir)%(Directory)%(Filename).xml')" />
       <EmbeddedResource Include="@(ZTX16EmbedApp)" LogicalName="system/%(ZTX16EmbedApp.Filename)%(ZTX16EmbedApp.Extension)" />
+      <!-- The default project (samples/PlatformerDemo), unpacked into the workspace when it is missing. -->
+      <EmbeddedResource Include="@(ZTX16EmbedDemo)" LogicalName="demo/%(ZTX16EmbedDemo.RecursiveDir)%(ZTX16EmbedDemo.Filename)%(ZTX16EmbedDemo.Extension)" />
       <EmbeddedResource Include="@(ZTX16EmbedCore)" LogicalName="core/%(ZTX16EmbedCore.Filename)%(ZTX16EmbedCore.Extension)" />
       <EmbeddedResource Include="@(ZTX16EmbedRef)" LogicalName="ref/%(ZTX16EmbedRef.Filename)%(ZTX16EmbedRef.Extension)" />
     </ItemGroup>

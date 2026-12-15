@@ -10,6 +10,11 @@ public sealed partial class App
 
     private static string FirstProject()
     {
+        if (Projects.IsProject("/PlatformerDemo"))
+        {
+            return "/PlatformerDemo";
+        }
+
         if (Projects.IsProject("/HelloWorld"))
         {
             return "/HelloWorld";

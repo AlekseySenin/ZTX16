@@ -87,7 +87,7 @@ internal sealed unsafe class SdlHost : IDisposable
         environment.Microphone = new SdlMicrophone();
         environment.AppFailed += (app, message) => Console.Error.WriteLine($"ZTX16: {app.Name} failed: {message}");
         environment.Start();
-        // The environment opens in the code editor (it reopens the last file, or the Hello World project);
+        // The environment opens in the code editor with the PlatformerDemo project;
         // F1 switches to the Console, F2 back to the editor.
         if (environment.Active is { } shell && environment.SystemApps.Contains("code"))
         {

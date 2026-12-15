@@ -619,6 +619,11 @@ public sealed partial class App : ICartridge
 
     private static string FirstProject()
     {
+        if (Projects.IsProject("/PlatformerDemo"))
+        {
+            return "/PlatformerDemo";
+        }
+
         if (Projects.IsProject("/HelloWorld"))
         {
             return "/HelloWorld";

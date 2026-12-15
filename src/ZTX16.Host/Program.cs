@@ -149,12 +149,10 @@ static int RunEnvironment(HostOptions options, string systemDirectory)
     {
         EmbeddedEnvironment.PrepareToolchain();
 
-        // First start: an empty workspace receives the Hello World project, which the code editor opens.
+        // The default project: PlatformerDemo is unpacked into the workspace when it is missing, and the code editor
+        // opens it at every start.
         var workspace = new Workspace(workspaceRoot);
-        if (string.IsNullOrEmpty(workspace.List("/")))
-        {
-            ZTX16.Toolchain.ProjectTools.Create(Path.Combine(workspace.Root, "HelloWorld"), "Hello World", "dev.local.helloworld");
-        }
+        EmbeddedEnvironment.InstallDemo(workspace.Root);
 
         var environment = new AppEnvironment(workspace, new HostProjectTools(), apps,
             name => Load(embedded ? EmbeddedEnvironment.SystemApp(name) : File.ReadAllBytes(Path.Combine(systemDirectory, name + CartridgeFile.Extension))),

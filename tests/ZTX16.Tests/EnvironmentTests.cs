@@ -559,19 +559,21 @@ public class AppSwitchingTests
     }
 
     [Fact]
-    public void EditorOpensHelloWorldThenRemembersTheLastFile()
+    public void EditorOpensTheDefaultProjectAndRemembersTheLastFile()
     {
         using var env = new EnvironmentDriver();
         env.Type("new HelloWorld");
         env.Workspace.WriteText("/HelloWorld/code/Extra.cs", "// extra");
+        env.Workspace.CreateDirectory("/PlatformerDemo/code");
+        env.Workspace.WriteText("/PlatformerDemo/code/Game.cs", "// demo");
         env.Environment.SwitchTo("code");
         env.Environment.AfterTick();
         env.Tick();
 
-        // It opened /HelloWorld/code/Game.cs: typing and saving changes that file.
+        // It opened the default project's /PlatformerDemo/code/Game.cs: typing and saving changes that file.
         env.Text("// hi");
         env.Press(Key.S, ctrl: true);
-        Assert.StartsWith("// hi", env.Workspace.ReadText("/HelloWorld/code/Game.cs"));
+        Assert.StartsWith("// hi", env.Workspace.ReadText("/PlatformerDemo/code/Game.cs"));
 
         env.Press(Key.Escape);
         env.Type("edit /HelloWorld/code/Extra.cs");

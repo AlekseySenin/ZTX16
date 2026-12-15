@@ -18,6 +18,8 @@ CameraController, ParallaxController, HudController, AudioController, Tuning). A
 and an exit flag in `world.png` (lower-left corner), font from UkrainianText, sounds = the Sound editor templates
 jump / hit / powerup, music = the HelloSquare theme. Its README has the script map and limitations (no Variable
 Editor exists). `tools/publish.ps1` now ships only `PlatformerDemo.ztx`; the other samples stay for the tests.
+It is also the default project: embedded in the exe, unpacked into the workspace when missing, opened in the code
+editor at every start (instead of the last file).
 
 Level editor, second round (2026-12-14, the user's list of 7 points): MOVE / ROT / SCALE tools in the view;
 TILEMAP card with EDIT (opens the tilemap in F4; `Apps.Launch`, F7 rereads assets on `Apps.Activations()` change);

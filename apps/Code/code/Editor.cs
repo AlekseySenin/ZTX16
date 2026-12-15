@@ -137,12 +137,12 @@ public sealed class Editor : ICartridge
             x += _buttonWidth[i] + 2;
         }
 
-        // Reopen the file of the last session, or the Hello World project of a new workspace.
-        byte[]? last = Storage.Read("session", "last-file");
-        string path = last is null ? "" : new ByteReader(last).ReadString() ?? "";
-        if (path.Length == 0 || !Workspace.Exists(path))
+        // Every start opens the default project (PlatformerDemo); without it, the file of the last session.
+        string path = DefaultFile;
+        if (!Workspace.Exists(path))
         {
-            path = DefaultFile;
+            byte[]? last = Storage.Read("session", "last-file");
+            path = last is null ? "" : new ByteReader(last).ReadString() ?? "";
         }
 
         if (Workspace.Exists(path))
@@ -153,7 +153,7 @@ public sealed class Editor : ICartridge
         SetStatus("F1 help  F2 console  Ctrl+F5 run  Ctrl+B compile", InfoColor);
     }
 
-    private const string DefaultFile = "/HelloWorld/code/Game.cs";
+    private const string DefaultFile = "/PlatformerDemo/code/Game.cs";
 
     // Remembered so the next session reopens it.
     private void RememberFile()
