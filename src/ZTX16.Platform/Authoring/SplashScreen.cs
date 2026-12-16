@@ -1,0 +1,258 @@
+namespace ZTX16.Platform.Authoring;
+
+/// <summary>
+/// The animated ZTX16 logo the host shows when the environment starts (<c>Documents/images/ztx16-logo.png</c>,
+/// drawn from polygons so it stays sharp at any screen size): the green, yellow and red band draws itself like a
+/// pen stroke (the Z, the top of the T and one stroke of the X), the white parts of T, X, 1 and 6 rise in one after
+/// another, a light sweeps over the logo, the tagline types itself and the picture fades out.
+/// </summary>
+public sealed class SplashScreen
+{
+    /// <summary>Seconds the splash lasts (a key or a click ends it sooner).</summary>
+    public const double Duration = 3.2;
+
+    /// <summary>The tagline under the logo.</summary>
+    public const string Tagline = "FANTASY COMPUTER";
+
+    // ---- the logo, in the units of the source picture (2172×724; the logo spans x 228…2076, y 137…540) ----------
+
+    private const double Left = 228, Top = 137, Right = 2076, Bottom = 540, Slope = 0.97;
+    private const double StripeUnits = 34.5;          // the thickness of one colour stripe
+
+    // The four edges of the band (outer green edge … inner red edge): the bottom bar at y B from x = Left, the
+    // diagonal x = C + Slope*y up to the top bar at y T, the top bar, then the X diagonal x = D + Slope*y down to Bottom.
+    private static readonly double[] B = { 428, 462.5, 498, 540 };
+    private static readonly double[] T = { 137, 172.5, 206, 239.5 };
+    private static readonly double[] C = { 82.5, 123, 164, 209 };
+    private static readonly double[] D = { 996, 951, 906.5, 862 };
+
+    private static readonly double[][] Glyphs =
+    {
+        new double[] { 742, 239.5, 850, 239.5, 850, 540, 742, 540 },                                   // T stem
+        new double[] { 1399, 137, 1520, 137, 1337, 319.8, 1277.6, 258.4 },                             // X, upper right
+        new double[] { 967, 540, 1101, 540, 1228, 412.7, 1162, 344.7 },                                // X, lower left
+        new double[] { 1635, 137, 1702, 137, 1702, 540, 1588, 540, 1588, 265, 1507, 265 },             // 1
+        new double[] { 1949, 137, 1991, 137, 1991, 224, 1910, 305, 2076, 305, 2076, 462, 1998, 540, 1784, 540, 1784, 302 }, // 6
+    };
+
+    private static readonly double[] SixHole = { 1875, 362, 1979, 456 };
+
+    // Pixel kinds: 0 nothing, 1…3 the green, yellow and red stripes, 4… the white glyphs (in Glyphs order).
+    private const int Green = 1, Red = 3, FirstGlyph = 4;
+    private static readonly int[] GlyphOrder = { 0, 1, 1, 2, 3 };     // T, X, X, 1, 6 rise one after another
+
+    private static readonly uint[] Colours = { 0xFF000000, 0xFF009B48, 0xFFFFDD00, 0xFFE30A2A };
+    private const uint White = 0xFFF8F6F0, Grey = 0xFF8A8A8A, Background = 0xFF000000;
+
+    private readonly int _width, _height;
+    private readonly byte[] _kind;
+    private readonly float[] _along;      // band: how far along the stroke (0…1); glyphs: height from the bottom (0…1)
+    private readonly float[] _across;     // the position of the light sweep (0…1, left to right)
+    private readonly int _taglineX, _taglineY;
+
+    /// <summary>Lays the logo out for a screen of <paramref name="width"/>×<paramref name="height"/> pixels.</summary>
+    public SplashScreen(int width, int height)
+    {
+        _width = width;
+        _height = height;
+        _kind = new byte[width * height];
+        _along = new float[width * height];
+        _across = new float[width * height];
+
+        // Whole pixels per stripe, the logo about four fifths of the screen width.
+        int stripe = Math.Max(1, (int)Math.Round(width * 0.8 / (Right - Left) * StripeUnits));
+        while (stripe > 1 && (Right - Left) * stripe / StripeUnits > width - 8)
+        {
+            stripe--;
+        }
+
+        double scale = stripe / StripeUnits;
+        int logoW = (int)Math.Round((Right - Left) * scale), logoH = (int)Math.Round((Bottom - Top) * scale);
+        int ox = (width - logoW) / 2, oy = Math.Max(0, ((height - logoH) / 2) - 8);
+        _taglineX = (width - (Tagline.Length * 8)) / 2;
+        _taglineY = Math.Min(height - 8, oy + logoH + Math.Max(8, stripe * 2));
+
+        double[][] stripes = new double[3][];
+        for (int k = 0; k < 3; k++)
+        {
+            double[] outer = Edge(k), inner = Edge(k + 1);
+            var polygon = new double[outer.Length * 2];
+            outer.CopyTo(polygon, 0);
+            for (int i = 0; i < inner.Length; i += 2)
+            {
+                polygon[outer.Length + i] = inner[inner.Length - 2 - i];
+                polygon[outer.Length + i + 1] = inner[inner.Length - 1 - i];
+            }
+
+            stripes[k] = polygon;
+        }
+
+        double[] middle = Middle();
+        for (int y = oy; y < Math.Min(height, oy + logoH); y++)
+        {
+            for (int x = Math.Max(0, ox); x < Math.Min(width, ox + logoW); x++)
+            {
+                double lx = Left + ((x - ox + 0.5) / scale), ly = Top + ((y - oy + 0.5) / scale);
+                int at = (y * width) + x;
+                _across[at] = (float)((lx - Left + ((Bottom - ly) * 0.5)) / (Right - Left + ((Bottom - Top) * 0.5)));
+                for (int k = 0; k < 3 && _kind[at] == 0; k++)
+                {
+                    if (Inside(stripes[k], lx, ly))
+                    {
+                        _kind[at] = (byte)(Green + k);
+                        _along[at] = (float)Along(middle, lx, ly);
+                    }
+                }
+
+                for (int g = 0; g < Glyphs.Length && _kind[at] == 0; g++)
+                {
+                    bool hole = g == Glyphs.Length - 1 && lx >= SixHole[0] && lx < SixHole[2] && ly >= SixHole[1] && ly < SixHole[3];
+                    if (!hole && Inside(Glyphs[g], lx, ly))
+                    {
+                        _kind[at] = (byte)(FirstGlyph + g);
+                        _along[at] = (float)((Bottom - ly) / (Bottom - Top));
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Screen width the splash was laid out for.</summary>
+    public int Width => _width;
+
+    /// <summary>Screen height the splash was laid out for.</summary>
+    public int Height => _height;
+
+    /// <summary>
+    /// Draws the frame at <paramref name="seconds"/> after the start into <paramref name="argb"/> (Width×Height,
+    /// rows top down). Returns false once the splash is over.
+    /// </summary>
+    public bool Render(Span<uint> argb, double seconds)
+    {
+        argb[..(_width * _height)].Fill(Background);
+        double stroke = Phase(seconds, 0.2, 1.3);           // the band draws itself
+        double sweep = Phase(seconds, 1.75, 2.35);           // a light passes over the logo
+        double fade = 1 - Phase(seconds, Duration - 0.45, Duration);
+        for (int i = 0; i < _kind.Length; i++)
+        {
+            int kind = _kind[i];
+            if (kind == 0)
+            {
+                continue;
+            }
+
+            uint colour;
+            if (kind <= Red)
+            {
+                double behind = stroke - _along[i];
+                if (behind < 0)
+                {
+                    continue;
+                }
+
+                colour = behind < 0.025 && stroke < 1 ? White : Colours[kind];      // the bright pen tip
+            }
+            else
+            {
+                double rise = Phase(seconds, 1.0 + (GlyphOrder[kind - FirstGlyph] * 0.13), 1.25 + (GlyphOrder[kind - FirstGlyph] * 0.13));
+                if (_along[i] > rise)
+                {
+                    continue;
+                }
+
+                colour = White;
+            }
+
+            double light = 1 - (Math.Abs(_across[i] - ((sweep * 1.3) - 0.15)) / 0.06);
+            if (sweep > 0 && sweep < 1 && light > 0)
+            {
+                colour = Mix(colour, White, light * 0.7);
+            }
+
+            argb[i] = Mix(Background, colour, fade);
+        }
+
+        int letters = (int)(Phase(seconds, 1.9, 2.5) * Tagline.Length);
+        if (letters > 0)
+        {
+            AppBar.DrawText(argb, _width, Tagline[..letters], _taglineX, _taglineY, Mix(Background, Grey, fade));
+        }
+
+        return seconds < Duration;
+    }
+
+    // 0 before start, 1 after end, linear between.
+    private static double Phase(double t, double start, double end) => t <= start ? 0 : t >= end ? 1 : (t - start) / (end - start);
+
+    private static uint Mix(uint from, uint to, double amount)
+    {
+        amount = Math.Clamp(amount, 0, 1);
+        uint r = (uint)(((from >> 16) & 0xFF) + ((((int)((to >> 16) & 0xFF)) - (int)((from >> 16) & 0xFF)) * amount));
+        uint g = (uint)(((from >> 8) & 0xFF) + ((((int)((to >> 8) & 0xFF)) - (int)((from >> 8) & 0xFF)) * amount));
+        uint b = (uint)((from & 0xFF) + ((((int)(to & 0xFF)) - (int)(from & 0xFF)) * amount));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    // Edge k of the band as x, y pairs: bottom bar, left diagonal, top bar, the X diagonal.
+    private static double[] Edge(int k) =>
+    [
+        Left, B[k],
+        C[k] + (Slope * B[k]), B[k],
+        C[k] + (Slope * T[k]), T[k],
+        D[k] + (Slope * T[k]), T[k],
+        D[k] + (Slope * Bottom), Bottom,
+    ];
+
+    // The middle line of the band (the middle of the yellow stripe), the path the pen follows.
+    private static double[] Middle()
+    {
+        double[] a = Edge(1), b = Edge(2);
+        var m = new double[a.Length];
+        for (int i = 0; i < a.Length; i++)
+        {
+            m[i] = (a[i] + b[i]) / 2;
+        }
+
+        return m;
+    }
+
+    // How far along the polyline (0…1) the point nearest to (x, y) is.
+    private static double Along(double[] line, double x, double y)
+    {
+        double total = 0, best = double.MaxValue, at = 0;
+        for (int i = 0; i + 3 < line.Length; i += 2)
+        {
+            double ax = line[i], ay = line[i + 1], dx = line[i + 2] - ax, dy = line[i + 3] - ay;
+            double length = Math.Sqrt((dx * dx) + (dy * dy));
+            double t = Math.Clamp((((x - ax) * dx) + ((y - ay) * dy)) / (length * length), 0, 1);
+            double ex = ax + (t * dx) - x, ey = ay + (t * dy) - y;
+            double distance = (ex * ex) + (ey * ey);
+            if (distance < best)
+            {
+                best = distance;
+                at = total + (t * length);
+            }
+
+            total += length;
+        }
+
+        return at / total;
+    }
+
+    // Even-odd point-in-polygon test; the polygon is x, y pairs.
+    private static bool Inside(double[] polygon, double x, double y)
+    {
+        bool inside = false;
+        int n = polygon.Length / 2;
+        for (int i = 0, j = n - 1; i < n; j = i++)
+        {
+            double xi = polygon[2 * i], yi = polygon[(2 * i) + 1], xj = polygon[2 * j], yj = polygon[(2 * j) + 1];
+            if ((yi > y) != (yj > y) && x < ((xj - xi) * (y - yi) / (yj - yi)) + xi)
+            {
+                inside = true != inside;
+            }
+        }
+
+        return inside;
+    }
+}

@@ -11,6 +11,7 @@ namespace ZTX16.Platform.Authoring;
 /// <item><c>order</c>: the system apps on F1 … F9, comma-separated;</item>
 /// <item><c>defaultProject</c>: the project the code editor opens at start, e.g. <c>/PlatformerDemo</c>;</item>
 /// <item><c>bigFont</c>: 1 for the big (8×8) text font in the code editor and help, 0 for the standard one.</item>
+/// <item><c>tps</c>: ticks per second of the system apps, one of <see cref="TickRates"/>.</item>
 /// </list>
 /// Unknown keys and bad values are ignored (the default stays).
 /// </summary>
@@ -31,6 +32,9 @@ public sealed class EnvironmentSettings
         (384, 288), (512, 384), (384, 256), (480, 320), (448, 280), (512, 320), (512, 288), (512, 256),
     };
 
+    /// <summary>The tick rates offered for the system apps.</summary>
+    public static readonly int[] TickRates = { 30, 50, 60, 75, 90, 120, 144 };
+
     /// <summary>Screen width of the system apps and of new projects.</summary>
     public int ScreenWidth { get; set; } = 384;
 
@@ -42,6 +46,9 @@ public sealed class EnvironmentSettings
 
     /// <summary>Workspace path of the project the code editor opens at start.</summary>
     public string DefaultProject { get; set; } = "/PlatformerDemo";
+
+    /// <summary>Ticks per second of the system apps (Console and editors).</summary>
+    public int Tps { get; set; } = 60;
 
     /// <summary>Big (8x8) text font in the code editor and help.</summary>
     public bool BigFont { get; set; }
@@ -81,6 +88,9 @@ public sealed class EnvironmentSettings
                 case "defaultProject" when value.StartsWith('/'):
                     settings.DefaultProject = value;
                     break;
+                case "tps" when int.TryParse(value, out int tps) && Array.IndexOf(TickRates, tps) >= 0:
+                    settings.Tps = tps;
+                    break;
                 case "bigFont":
                     settings.BigFont = value == "1";
                     break;
@@ -98,6 +108,7 @@ public sealed class EnvironmentSettings
         text.Append("order=").Append(string.Join(',', Order)).Append('\n');
         text.Append("defaultProject=").Append(DefaultProject).Append('\n');
         text.Append("bigFont=").Append(BigFont ? '1' : '0').Append('\n');
+        text.Append("tps=").Append(Tps).Append('\n');
         return text.ToString();
     }
 

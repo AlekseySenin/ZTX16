@@ -81,6 +81,11 @@ internal sealed unsafe class SdlHost : IDisposable
     public int RunEnvironment(ZTX16.Platform.Authoring.AppEnvironment environment, string? edit = null)
     {
         CreateWindowAndRenderer();
+        if (!RunSplash(environment.EditorWidth, environment.EditorHeight))
+        {
+            return 0;       // the window was closed during the splash
+        }
+
         _environment = environment;
         environment.Clipboard = new SdlClipboard();
         environment.CodeAnalysis = new HostCodeAnalysis();
@@ -128,6 +133,11 @@ internal sealed unsafe class SdlHost : IDisposable
                 SDL_SetWindowTitle(_window, active.Title);
                 bound = active;
                 scheduler.Rate = active.Session.Machine.TickRate;     // a cartridge may run at its own tps
+            }
+
+            if (scheduler.Rate != active.Session.Machine.TickRate)
+            {
+                scheduler.Rate = active.Session.Machine.TickRate;    // the system settings changed the tps
             }
 
             if (!PumpEvents(active.Session))
@@ -479,6 +489,53 @@ internal sealed unsafe class SdlHost : IDisposable
         }
 
         _showTime += Stopwatch.GetTimestamp() - framed;
+    }
+
+    // The animated logo at the start of the environment (SplashScreen). A key or a click ends it early. Returns
+    // false when the window is closed meanwhile.
+    private bool RunSplash(int width, int height)
+    {
+        var splash = new SplashScreen(width, height);
+        UseScreen(width, height);
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            SDL_Event e;
+            bool skip = false;
+            while (SDL_PollEvent(&e))
+            {
+                if (e.Type == SDL_EventType.SDL_EVENT_QUIT)
+                {
+                    return false;
+                }
+
+                skip |= e.Type is SDL_EventType.SDL_EVENT_KEY_DOWN or SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN;
+            }
+
+            if (skip || !splash.Render(_argb, clock.Elapsed.TotalSeconds))
+            {
+                return true;
+            }
+
+            if (_direct)
+            {
+                PresentDirect();
+            }
+            else
+            {
+                fixed (uint* pixels = _argb)
+                {
+                    SDL_UpdateTexture(_texture, null, (IntPtr)pixels, _width * sizeof(uint));
+                }
+
+                SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255);
+                SDL_RenderClear(_renderer);
+                SDL_RenderTexture(_renderer, _texture, null, null);
+                SDL_RenderPresent(_renderer);
+            }
+
+            SDL_Delay(15);
+        }
     }
 
     // Without a renderer: the frame is scaled up by a whole number with plain copies straight into the window's

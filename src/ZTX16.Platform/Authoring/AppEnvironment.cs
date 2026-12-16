@@ -185,6 +185,11 @@ public sealed class AppEnvironment
     public void ApplySettings()
     {
         ReloadSettings();
+        foreach (AppSession app in _system.Values)
+        {
+            app.Session.Machine.TickRate = Settings.Tps;    // the host scheduler follows the active app's rate
+        }
+
         if (Settings.ScreenWidth == EditorWidth && Settings.ScreenHeight == EditorHeight)
         {
             return;
@@ -455,7 +460,7 @@ public sealed class AppEnvironment
     private AppSession StartSystem(string name, AppSession? launcher)
     {
         LoadedProgram loaded = _loadSystemApp(name);
-        var session = new RuntimeSession(loaded.Program, _sampleRate, loaded.Resources, loaded.Storage, EditorWidth, EditorHeight);
+        var session = new RuntimeSession(loaded.Program, _sampleRate, loaded.Resources, loaded.Storage, EditorWidth, EditorHeight, Settings.Tps);
         var app = new AppSession(name.ToLowerInvariant(), true, session, loaded.Title, launcher);
         session.Authoring = new AuthoringContext(this, app);
         session.Input.Layout = _layout;

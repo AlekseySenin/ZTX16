@@ -10,7 +10,9 @@
 #
 # Other systems go to their own folder, e.g. -Runtime linux-x64 gives dist/ZTX16-linux-x64/ZTX16 (on Linux, run
 # "chmod +x ZTX16" once after copying). .NET has no 32-bit Linux, so linux-x64 needs a 64-bit Linux.
-param([string]$Runtime = "win-x64")
+# -Store also puts the packed build into builds/ of the repository (ZTX16-win-x64.zip or ZTX16-<runtime>.tar.gz),
+# so a copy of the latest build travels with the sources (done on request and on merges to main, not on every build).
+param([string]$Runtime = "win-x64", [switch]$Store)
 
 $ErrorActionPreference = "Stop"
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
@@ -71,6 +73,20 @@ if ($Runtime -like "linux-*") {
     & (Join-Path $env:SystemRoot "System32/tar.exe") -czf $archive -C (Split-Path $out) (Split-Path $out -Leaf)
     if ($LASTEXITCODE -ne 0) { throw "packing $archive failed" }
     Write-Host "Packed $archive"
+}
+
+if ($Store) {
+    $builds = Join-Path $root "builds"
+    New-Item -ItemType Directory -Force $builds | Out-Null
+    if ($Runtime -like "linux-*") {
+        Copy-Item "$out.tar.gz" $builds -Force
+    }
+    else {
+        $zip = Join-Path $builds "ZTX16-$Runtime.zip"
+        if (Test-Path $zip) { Remove-Item -Force $zip }
+        Compress-Archive -Path $out -DestinationPath $zip -CompressionLevel Optimal
+    }
+    Write-Host "Stored in $builds"
 }
 
 Write-Host ""

@@ -18,8 +18,10 @@ a built exe, the rules the work follows and where to look for what. What was don
    `... tools/publish.ps1 -Runtime linux-x64` gives `dist/ZTX16-linux-x64/` and `dist/ZTX16-linux-x64.tar.gz`
    (installer `install-ztx16.sh`, see `tools/linux/`).
 6. Optional, for working with Claude Code: open the folder in VS Code with the Claude Code extension. `CLAUDE.md` at
-   the root is read automatically; the rules in section 3 below repeat what Claude keeps in its local memory (that
-   memory does not travel with the repository).
+   the root is read automatically; the rules in section 3 below repeat what Claude keeps in its local memory. A copy
+   of that memory is in `Documents/claude-context/memory/`; its README says where to copy it back.
+7. Ready builds without building: `builds/ZTX16-win-x64.zip` and `builds/ZTX16-linux-x64.tar.gz` (the latest stored
+   ones, see section 3).
 
 `dist/` and `temp assets/` (the user's own art sources, e.g. `PixelArt`) are not in git.
 
@@ -33,8 +35,8 @@ a built exe, the rules the work follows and where to look for what. What was don
 | `src/ZTX16.Core` | the core library compiled into every cartridge (Level, Strings, collections...) |
 | `src/ZTX16.Cartridge` | project and cartridge formats (`ztx16.project.json`, `.ztx`, resources) |
 | `src/ZTX16.Toolchain` | `ztx16c`: Roslyn → IL → VM translation, project creation (`ProjectTools`, standard assets in `Template/`) |
-| `src/ZTX16.Host` | the SDL3 host (window, input, audio, app bar, file dialogs), `Program.cs`, embedded apps and demo |
-| `apps/*` | the system apps, each an ordinary ZTX16 project: Help, Console, Code, Graphics, Sound, Font, Level, Settings |
+| `src/ZTX16.Host` | the SDL3 host (window, input, audio, app bar, file dialogs, the start splash: `SplashScreen` in Platform `Authoring/`, logo `Documents/images/ztx16-logo.png`), `Program.cs`, embedded apps and demo |
+| `apps/*` | the system apps, each an ordinary ZTX16 project: Help, Console, Code, Graphics, Sound, Font, Level, Project (F8), Settings (F9, system settings) |
 | `samples/*` | sample projects; only `PlatformerDemo` ships (and is the default project) |
 | `tests/ZTX16.Tests` | xUnit tests; `EnvironmentDriver` (in `EnvironmentTests.cs`) runs the real apps headless |
 | `tools/publish.ps1` | single-file publish for win-x64 / linux-x64 |
@@ -56,6 +58,9 @@ After every finished piece of work, in this order:
    user to close it;
 4. `powershell -ExecutionPolicy Bypass -File tools/publish.ps1 -Runtime linux-x64`;
 5. say in the reply when both were built ("exe зібрано о HH:MM").
+
+On a merge to `main` or when the user asks, the builds also go into the repository: both publish commands with
+`-Store` put the archives into `builds/`; commit and push them (not on every build: about 100 MB of history each time).
 
 The user tests **only through the built exe**, so the exe must always match the last commit.
 

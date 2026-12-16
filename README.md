@@ -1,6 +1,8 @@
 # ZTX16
 
-Fantasy computer platform. The architecture and specifications are in [Documents/](Documents/README.md); decisions taken during implementation are in [Documents/IMPLEMENTATION_NOTES.md](Documents/IMPLEMENTATION_NOTES.md).
+![ZTX16](Documents/images/ztx16-logo.png)
+
+Fantasy computer platform. Ready builds: [builds/](builds/) (`ZTX16-win-x64.zip`, `ZTX16-linux-x64.tar.gz`). The architecture and specifications are in [Documents/](Documents/README.md); decisions taken during implementation are in [Documents/IMPLEMENTATION_NOTES.md](Documents/IMPLEMENTATION_NOTES.md).
 
 ## Requirements
 

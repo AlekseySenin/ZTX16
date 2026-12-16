@@ -140,7 +140,7 @@ public static class AppBar
 
     private static int ButtonWidth(string app) => (Label(app).Length * 8) + (2 * Padding);
 
-    private static void DrawText(Span<uint> argb, int width, string text, int x, int top, uint colour)
+    internal static void DrawText(Span<uint> argb, int width, string text, int x, int top, uint colour)
     {
         _glyphs ??= SystemFont.Rows();
         for (int c = 0; c < text.Length; c++)

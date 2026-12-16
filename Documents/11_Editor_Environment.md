@@ -64,6 +64,8 @@ The system settings app (`apps/Settings`, bar label SYS; its app id stays `setti
 - **Function keys**: which app is on F1 … F9 (UP / DOWN move an app); the app bar follows the same order.
 - **Project opened at start**: the code editor opens its `code/Game.cs` (or first code file); the Font, Level and
   Sound editors start in it. PlatformerDemo is unpacked again only while it is the chosen project.
+- **Ticks per second of the tools**: 30, 50, 60 (default), 75, 90, 120 or 144 (`tps`); APPLY sets it for every
+  running system app at once. A project's own rate is set in the project settings (F8).
 - **Text font of the code editor and help**: standard (4×7) or big (8×8); the FONT buttons of those apps change
   the same setting.
 

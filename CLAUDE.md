@@ -3,6 +3,8 @@
 Read `Documents/SESSION_CONTEXT.md` first: it has the state of the work and what happened in earlier sessions.
 `Documents/DEVELOPMENT_PROCESS.md` has the whole working context (machine setup, layout of the code, workflow, rules,
 decisions) for continuing on another machine.
+`Documents/claude-context/` keeps a copy of Claude Code's memory for this project (how to restore it is in its README);
+update the copy when a memory file changes.
 
 ## How the user wants to work
 
@@ -16,6 +18,9 @@ decisions) for continuing on another machine.
   4. also rebuild for Linux: `... tools/publish.ps1 -Runtime linux-x64`
      (gives `dist/ZTX16-linux-x64/` and `dist/ZTX16-linux-x64.tar.gz`);
   5. say in the reply that the builds were made and at what time ("exe зібрано о HH:MM").
+- On a merge to `main`, or when the user asks, also keep the builds in the repository: run both publish commands with
+  `-Store` (they put `ZTX16-win-x64.zip` and `ZTX16-linux-x64.tar.gz` into `builds/`), then commit `builds/` and push.
+  Not on every build: each stored build adds about 100 MB to the git history.
 - The user tests only through the built exe.
 
 ## Safety
@@ -32,6 +37,8 @@ decisions) for continuing on another machine.
 - Perl/sed replacements turn `\n`, `\t` inside C# literals into real characters; use `(char)10` / `(char)9` or the
   Edit tool for such lines.
 - There is no Python on the Windows machine.
+- The ZTX16 logo is `Documents/images/ztx16-logo.png`; the start splash draws it from polygons measured on that
+  picture (`src/ZTX16.Platform/Authoring/SplashScreen.cs`).
 
 ## Plans the user decided
 

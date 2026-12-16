@@ -27,7 +27,7 @@ public sealed class App : ICartridge
     private static readonly string[] AppLabels = { "HELP", "CONSOLE", "CODE EDITOR", "GRAPHICS", "SOUND", "FONT EDITOR", "LEVEL EDITOR", "PROJECT SETTINGS", "SYSTEM SETTINGS" };
 
     // Action ids of clickable areas: kind * 100 + index.
-    private const int ScreenSize = 1, Apply = 2, MoveUp = 3, MoveDown = 4, PickProject = 5, PickFont = 6, Page = 7, Cancel = 8;
+    private const int ScreenSize = 1, Apply = 2, MoveUp = 3, MoveDown = 4, PickProject = 5, PickFont = 6, Page = 7, Cancel = 8, PickTps = 9;
     private const int ProjectsPerPage = 8;
 
     private string _screen = "384x256";
@@ -35,6 +35,8 @@ public sealed class App : ICartridge
     private readonly List<string> _order = new();
     private string _defaultProject = "/PlatformerDemo";
     private bool _bigFont;
+    private string _tps = "60";
+    private static readonly string[] Rates = { "30", "50", "60", "75", "90", "120", "144" };
     private readonly List<string> _projects = new();
     private int _projectPage;
     private int _activations = -1;
@@ -62,6 +64,7 @@ public sealed class App : ICartridge
         _screen = SettingsFile.Get("screen", "384x256");
         _defaultProject = SettingsFile.Get("defaultProject", "/PlatformerDemo");
         _bigFont = SettingsFile.Get("bigFont", "0") == "1";
+        _tps = SettingsFile.Get("tps", "60");
         _order.Clear();
         List<string> order = Strings.Split(SettingsFile.Get("order", ""), ',');
         if (order.Count == DefaultOrder.Length)
@@ -117,7 +120,7 @@ public sealed class App : ICartridge
     // The settings being edited, as one string (equal to _saved when nothing is pending).
     private string Snapshot()
     {
-        return _screen + ";" + OrderText() + ";" + _defaultProject + ";" + (_bigFont ? "1" : "0");
+        return _screen + ";" + OrderText() + ";" + _defaultProject + ";" + (_bigFont ? "1" : "0") + ";" + _tps;
     }
 
     private bool Pending => Snapshot() != _saved;
@@ -172,6 +175,7 @@ public sealed class App : ICartridge
             SettingsFile.Set("order", OrderText());
             SettingsFile.Set("defaultProject", _defaultProject);
             SettingsFile.Set("bigFont", _bigFont ? "1" : "0");
+            SettingsFile.Set("tps", _tps);
             Apps.ApplySettings();
             _saved = Snapshot();
             _status = "Applied: the screen is " + _screen + ".";
@@ -204,6 +208,11 @@ public sealed class App : ICartridge
         else if (kind == PickFont)
         {
             _bigFont = index == 1;
+            _status = "";
+        }
+        else if (kind == PickTps)
+        {
+            _tps = Rates[index];
             _status = "";
         }
         else if (kind == Page)
@@ -297,6 +306,15 @@ public sealed class App : ICartridge
         Heading("TEXT FONT OF THE CODE EDITOR AND HELP", 6, fontTop);
         int x = Radio(10, fontTop - 12, "STANDARD", !_bigFont, PickFont * 100) + 6;
         Radio(x, fontTop - 12, "BIG", _bigFont, (PickFont * 100) + 1);
+
+        // Ticks per second of the tools.
+        int tpsTop = fontTop - 28;
+        Heading("TICKS PER SECOND OF THE TOOLS (A PROJECT SETS ITS OWN IN F8)", 6, tpsTop);
+        x = 10;
+        for (int i = 0; i < Rates.Length; i++)
+        {
+            x = Radio(x, tpsTop - 12, Rates[i], Rates[i] == _tps, (PickTps * 100) + i) + 8;
+        }
 
         // Apply and cancel.
         Button(W - 98, 3, "APPLY", Apply * 100, pending);

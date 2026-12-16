@@ -522,6 +522,48 @@ public class CodeEditorTests
     }
 
     [Fact]
+    public void TheSystemSettingsSetTheTicksPerSecondOfTheTools()
+    {
+        Assert.Equal(120, EnvironmentSettings.Parse("tps=120\n").Tps);
+        Assert.Equal(60, EnvironmentSettings.Parse("tps=77\n").Tps);          // not offered: the default
+
+        using var env = new EnvironmentDriver("tps=30\n");
+        Assert.Equal(30, env.Active.Session.Machine.TickRate);                // the tools start at the setting
+        Assert.True(env.Environment.SwitchTo("settings"));
+        env.Environment.AfterTick();
+        env.Tick(2);
+        int tpsTop = 256 - 11 - 14 - 42 - 110 - 28;
+        env.Click(10 + (5 * 27) + 2, tpsTop - 9);       // 120
+        env.Tick();
+        Assert.Equal(30, env.Active.Session.Machine.TickRate);                // waits for APPLY
+        env.Click(384 - 98 + 5, 8);                     // APPLY
+        env.Tick();
+        Assert.Contains("tps=120", env.Workspace.ReadText(EnvironmentSettings.Path));
+        Assert.Equal(120, env.Active.Session.Machine.TickRate);
+        env.Environment.SwitchTo("console");
+        env.Environment.AfterTick();
+        Assert.Equal(120, env.Active.Session.Machine.TickRate);
+    }
+
+    [Fact]
+    public void TheSplashDrawsTheLogoAndEnds()
+    {
+        var splash = new SplashScreen(384, 256);
+        var argb = new uint[384 * 256];
+        Assert.True(splash.Render(argb, 0));
+        Assert.All(argb, p => Assert.Equal(0xFF000000u, p));                  // black before the band starts
+        Assert.True(splash.Render(argb, 2.6));
+        Assert.Contains(0xFF009B48u, argb);                                    // green, yellow, red and white
+        Assert.Contains(0xFFFFDD00u, argb);
+        Assert.Contains(0xFFE30A2Au, argb);
+        Assert.Contains(0xFFF8F6F0u, argb);
+        Assert.False(splash.Render(argb, SplashScreen.Duration));
+        var wide = new uint[512 * 288];
+        new SplashScreen(512, 288).Render(wide, 2.6);
+        Assert.True(wide.Count(p => p == 0xFFF8F6F0u) > argb.Count(p => p == 0xFFF8F6F0u));    // bigger on a bigger screen
+    }
+
+    [Fact]
     public void CancelDropsPendingSettings()
     {
         using var env = new EnvironmentDriver();

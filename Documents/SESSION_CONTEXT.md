@@ -11,6 +11,14 @@ Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F
 
 ## Done in the latest sessions
 
+Splash, system TPS, builds in the repo (2026-12-17): the environment starts with an animated logo
+(`SplashScreen` in `src/ZTX16.Platform/Authoring`, drawn by `SdlHost.RunSplash` before `environment.Start()`; the logo
+is `Documents/images/ztx16-logo.png`, traced into polygons: the band draws itself like a pen, T X 1 6 rise in, a
+light sweeps, "FANTASY COMPUTER" types itself, fade out; 3.2 s, a key or click skips it). System settings (F9) have
+TICKS PER SECOND OF THE TOOLS (`tps` in `/.settings`, 30…144; `EnvironmentSettings.Tps`, applied to every system app's
+`Machine.TickRate` on APPLY; the host scheduler follows the active app's rate every frame). `builds/` holds the latest
+stored builds (`tools/publish.ps1 -Store`), `Documents/claude-context/` a copy of Claude Code's memory.
+
 Projects and settings (2026-12-15): Console `CD ROOT` goes to the top of the workspace; `STARTPROJECT "My Game"`
 makes the folder My_Game in the current folder (a project with the standard assets) and makes it the current project;
 CD into a project also makes it current (`apps.project` / `apps.set_project`, `AppEnvironment.CurrentProject`, used by
