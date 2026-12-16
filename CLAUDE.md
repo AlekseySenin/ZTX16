@@ -38,7 +38,9 @@ update the copy when a memory file changes.
   Edit tool for such lines.
 - There is no Python on the Windows machine.
 - The ZTX16 logo is `Documents/images/ztx16-logo.png`; the start splash draws it from polygons measured on that
-  picture (`src/ZTX16.Platform/Authoring/SplashScreen.cs`).
+  picture (`src/ZTX16.Platform/Authoring/SplashScreen.cs`). The app icon is the striped Z of that logo
+  (`SplashScreen.Icon(size)`): the window icon at run time, and `src/ZTX16.Host/ztx16.ico` (16…256 px) and
+  `tools/linux/ztx16.png` were written from it by a temporary test (PNG frames packed into an ICO).
 
 ## Plans the user decided
 

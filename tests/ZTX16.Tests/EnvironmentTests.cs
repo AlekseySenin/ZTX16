@@ -564,6 +564,23 @@ public class CodeEditorTests
     }
 
     [Fact]
+    public void TheIconIsTheStripedZOnARoundedSquare()
+    {
+        foreach (int size in new[] { 16, 64, 256 })
+        {
+            uint[] icon = SplashScreen.Icon(size);
+            Assert.Equal(0u, icon[0]);                                         // transparent corners
+            Assert.Equal(0u, icon[(size * size) - 1]);
+            Assert.Equal(0xFF000000u, icon[(size / 10 * size) + (size / 2)]);  // the black square
+        }
+
+        uint[] big = SplashScreen.Icon(256);
+        Assert.Contains(0xFF009B48u, big);                                     // the three stripes
+        Assert.Contains(0xFFFFDD00u, big);
+        Assert.Contains(0xFFE30A2Au, big);
+    }
+
+    [Fact]
     public void CancelDropsPendingSettings()
     {
         using var env = new EnvironmentDriver();

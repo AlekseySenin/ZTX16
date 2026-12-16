@@ -72,21 +72,7 @@ public sealed class SplashScreen
         _taglineX = (width - (Tagline.Length * 8)) / 2;
         _taglineY = Math.Min(height - 8, oy + logoH + Math.Max(8, stripe * 2));
 
-        double[][] stripes = new double[3][];
-        for (int k = 0; k < 3; k++)
-        {
-            double[] outer = Edge(k), inner = Edge(k + 1);
-            var polygon = new double[outer.Length * 2];
-            outer.CopyTo(polygon, 0);
-            for (int i = 0; i < inner.Length; i += 2)
-            {
-                polygon[outer.Length + i] = inner[inner.Length - 2 - i];
-                polygon[outer.Length + i + 1] = inner[inner.Length - 1 - i];
-            }
-
-            stripes[k] = polygon;
-        }
-
+        double[][] stripes = Stripes();
         double[] middle = Middle();
         for (int y = oy; y < Math.Min(height, oy + logoH); y++)
         {
@@ -179,6 +165,89 @@ public sealed class SplashScreen
         }
 
         return seconds < Duration;
+    }
+
+    /// <summary>
+    /// The application icon: the striped Z of the logo on a black rounded square, <paramref name="size"/>×<paramref name="size"/>
+    /// ARGB pixels (rows top down, transparent around the square), smoothed with 4×4 samples per pixel so it reads at
+    /// 16 pixels too.
+    /// </summary>
+    public static uint[] Icon(int size)
+    {
+        const double ZRight = 733, Samples = 4;            // the Z: from Left to the tip of its bottom bar
+        double[][] stripes = Stripes();
+        double margin = size * 0.13, scale = (size - (2 * margin)) / (ZRight - Left);
+        double oy = (size - ((Bottom - Top) * scale)) / 2, radius = size * 0.2;
+        var argb = new uint[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                double a = 0, r = 0, g = 0, b = 0;
+                for (int sy = 0; sy < Samples; sy++)
+                {
+                    for (int sx = 0; sx < Samples; sx++)
+                    {
+                        double px = x + ((sx + 0.5) / Samples), py = y + ((sy + 0.5) / Samples);
+                        if (!InRoundedSquare(px, py, size, radius))
+                        {
+                            continue;
+                        }
+
+                        uint colour = Background;
+                        double lx = Left + ((px - margin) / scale), ly = Top + ((py - oy) / scale);
+                        for (int k = 0; k < 3 && lx >= Left && lx <= ZRight; k++)
+                        {
+                            if (Inside(stripes[k], lx, ly))
+                            {
+                                colour = Colours[Green + k];
+                                break;
+                            }
+                        }
+
+                        a++;
+                        r += (colour >> 16) & 0xFF;
+                        g += (colour >> 8) & 0xFF;
+                        b += colour & 0xFF;
+                    }
+                }
+
+                if (a > 0)
+                {
+                    uint alpha = (uint)Math.Round(a * 255 / (Samples * Samples));
+                    argb[(y * size) + x] = (alpha << 24) | ((uint)Math.Round(r / a) << 16) | ((uint)Math.Round(g / a) << 8) | (uint)Math.Round(b / a);
+                }
+            }
+        }
+
+        return argb;
+    }
+
+    private static bool InRoundedSquare(double x, double y, int size, double radius)
+    {
+        double cx = Math.Clamp(x, radius, size - radius), cy = Math.Clamp(y, radius, size - radius);
+        return ((x - cx) * (x - cx)) + ((y - cy) * (y - cy)) <= radius * radius;
+    }
+
+    // The green, yellow and red stripes as polygons (x, y pairs): the area between two neighbouring edges.
+    private static double[][] Stripes()
+    {
+        var stripes = new double[3][];
+        for (int k = 0; k < 3; k++)
+        {
+            double[] outer = Edge(k), inner = Edge(k + 1);
+            var polygon = new double[outer.Length * 2];
+            outer.CopyTo(polygon, 0);
+            for (int i = 0; i < inner.Length; i += 2)
+            {
+                polygon[outer.Length + i] = inner[inner.Length - 2 - i];
+                polygon[outer.Length + i + 1] = inner[inner.Length - 1 - i];
+            }
+
+            stripes[k] = polygon;
+        }
+
+        return stripes;
     }
 
     // 0 before start, 1 after end, linear between.

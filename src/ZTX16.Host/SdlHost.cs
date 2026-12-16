@@ -291,6 +291,8 @@ internal sealed unsafe class SdlHost : IDisposable
             throw new InvalidOperationException($"SDL_CreateWindow failed: {SDL_GetError()}");
         }
 
+        SetWindowIcon();
+
         // OpenGL first; old graphics cards (or drivers) without it get SDL's best other renderer, and at last
         // drawing without the graphics card ("software"): slower, but it always works.
         // ZTX16_RENDERER picks another SDL renderer to try first (e.g. "software", "opengles2", "vulkan"), or
@@ -489,6 +491,22 @@ internal sealed unsafe class SdlHost : IDisposable
         }
 
         _showTime += Stopwatch.GetTimestamp() - framed;
+    }
+
+    // The striped Z of the logo (SplashScreen.Icon) as the window icon; SDL copies the pixels.
+    private void SetWindowIcon()
+    {
+        const int size = 64;
+        uint[] icon = SplashScreen.Icon(size);
+        fixed (uint* pixels = icon)
+        {
+            SDL_Surface* surface = SDL_CreateSurfaceFrom(size, size, SDL_PixelFormat.SDL_PIXELFORMAT_ARGB8888, (IntPtr)pixels, size * sizeof(uint));
+            if (surface != null)
+            {
+                SDL_SetWindowIcon(_window, surface);
+                SDL_DestroySurface(surface);
+            }
+        }
     }
 
     // The animated logo at the start of the environment (SplashScreen). A key or a click ends it early. Returns
