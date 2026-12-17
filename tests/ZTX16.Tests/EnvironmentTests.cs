@@ -564,7 +564,7 @@ public class CodeEditorTests
     }
 
     [Fact]
-    public void TheIconIsTheStripedZOnARoundedSquare()
+    public void TheIconIsThe16OverTheStripesOnARoundedSquare()
     {
         foreach (int size in new[] { 16, 64, 256 })
         {
@@ -575,6 +575,7 @@ public class CodeEditorTests
         }
 
         uint[] big = SplashScreen.Icon(256);
+        Assert.Contains(0xFFF8F6F0u, big);                                     // the white 16
         Assert.Contains(0xFF009B48u, big);                                     // the three stripes
         Assert.Contains(0xFFFFDD00u, big);
         Assert.Contains(0xFFE30A2Au, big);

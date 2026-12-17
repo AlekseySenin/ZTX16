@@ -168,16 +168,17 @@ public sealed class SplashScreen
     }
 
     /// <summary>
-    /// The application icon: the striped Z of the logo on a black rounded square, <paramref name="size"/>×<paramref name="size"/>
-    /// ARGB pixels (rows top down, transparent around the square), smoothed with 4×4 samples per pixel so it reads at
-    /// 16 pixels too.
+    /// The application icon: the white "16" of the logo over its green, yellow and red stripes, on a black rounded
+    /// square; <paramref name="size"/>×<paramref name="size"/> ARGB pixels (rows top down, transparent around the
+    /// square), smoothed with 4×4 samples per pixel so it reads at 16 pixels too.
     /// </summary>
     public static uint[] Icon(int size)
     {
-        const double ZRight = 733, Samples = 4;            // the Z: from Left to the tip of its bottom bar
-        double[][] stripes = Stripes();
-        double margin = size * 0.13, scale = (size - (2 * margin)) / (ZRight - Left);
-        double oy = (size - ((Bottom - Top) * scale)) / 2, radius = size * 0.2;
+        const double Samples = 4, X0 = 1507, X1 = 2076, Gap = 45;      // "16" spans X0…X1; the stripes go under it
+        const double StripesTop = Bottom + Gap, ContentBottom = StripesTop + (3 * StripeUnits);
+        double margin = size * 0.14, side = Math.Max(X1 - X0, ContentBottom - Top);
+        double scale = (size - (2 * margin)) / side;
+        double ox = (size - ((X1 - X0) * scale)) / 2, oy = (size - ((ContentBottom - Top) * scale)) / 2, radius = size * 0.2;
         var argb = new uint[size * size];
         for (int y = 0; y < size; y++)
         {
@@ -195,14 +196,15 @@ public sealed class SplashScreen
                         }
 
                         uint colour = Background;
-                        double lx = Left + ((px - margin) / scale), ly = Top + ((py - oy) / scale);
-                        for (int k = 0; k < 3 && lx >= Left && lx <= ZRight; k++)
+                        double lx = X0 + ((px - ox) / scale), ly = Top + ((py - oy) / scale);
+                        bool hole = lx >= SixHole[0] && lx < SixHole[2] && ly >= SixHole[1] && ly < SixHole[3];
+                        if (!hole && (Inside(Glyphs[3], lx, ly) || Inside(Glyphs[4], lx, ly)))
                         {
-                            if (Inside(stripes[k], lx, ly))
-                            {
-                                colour = Colours[Green + k];
-                                break;
-                            }
+                            colour = White;
+                        }
+                        else if (lx >= X0 && lx < X1 && ly >= StripesTop && ly < ContentBottom)
+                        {
+                            colour = Colours[Green + (int)((ly - StripesTop) / StripeUnits)];
                         }
 
                         a++;

@@ -493,7 +493,7 @@ internal sealed unsafe class SdlHost : IDisposable
         _showTime += Stopwatch.GetTimestamp() - framed;
     }
 
-    // The striped Z of the logo (SplashScreen.Icon) as the window icon; SDL copies the pixels.
+    // The "16" of the logo over its stripes (SplashScreen.Icon) as the window icon; SDL copies the pixels.
     private void SetWindowIcon()
     {
         const int size = 64;
