@@ -57,9 +57,11 @@ public sealed class VmInstance : ISyscallContext
     private readonly int[] _frameResumePc = new int[MaxCallDepth + 2];
     private readonly long[] _frameConstructed = new long[MaxCallDepth + 2];
     private readonly List<long> _temporaryRoots = [];
+    private readonly NativeEngine? _native;
     private VmFunction? _syscallFunction;
     private int _syscallOffset;
     private long _budget = long.MaxValue;
+    private long _lastInstructionCount;
     private int _depth;
 
     /// <summary>Instantiates <paramref name="module"/> and links its imports against <paramref name="syscalls"/>.</summary>
@@ -79,23 +81,39 @@ public sealed class VmInstance : ISyscallContext
         // String literals are allocated once and stay alive for the instance's lifetime.
         _stringHandles = module.Module.Strings.Select(s => _heap.Add(new StringObject(s))).ToArray();
         _assignableTo = BuildAssignability(module.Module);
+        if (NativeEngine.Enabled)
+        {
+            _native = new NativeEngine(this, module, _syscalls);
+        }
     }
+
+    /// <summary>Which interpreter new instances use: "native" (C++) or "managed".</summary>
+    public static string Backend => NativeEngine.Enabled ? "native" : "managed";
+
+    /// <summary>The interpreter this instance runs on.</summary>
+    public string InstanceBackend => _native is null ? "managed" : "native";
 
     /// <summary>The module being executed.</summary>
     public VmModule Module => _verified.Module;
 
     /// <summary>Number of live heap objects (including string literals).</summary>
-    public int HeapObjectCount => _heap.ObjectCount;
+    public int HeapObjectCount => _native?.HeapObjectCount ?? _heap.ObjectCount;
 
     /// <summary>Approximate bytes held by heap objects.</summary>
-    public long HeapBytes => _heap.LiveBytes;
+    public long HeapBytes => _native?.HeapBytes ?? _heap.LiveBytes;
 
     /// <summary>Number of garbage collections performed.</summary>
-    public int GarbageCollections => _heap.Collections;
+    public int GarbageCollections => _native?.GarbageCollections ?? _heap.Collections;
 
     /// <summary>Runs a full collection. Only valid between invocations.</summary>
     public void CollectGarbage()
     {
+        if (_native is not null)
+        {
+            _native.CollectGarbage();
+            return;
+        }
+
         if (_depth != 0)
         {
             throw new InvalidOperationException("Cannot collect explicitly while code is running.");
@@ -105,7 +123,7 @@ public sealed class VmInstance : ISyscallContext
     }
 
     /// <summary>Instructions executed by the most recent <see cref="Invoke"/> call.</summary>
-    public long LastInstructionCount { get; private set; }
+    public long LastInstructionCount { get => _native?.LastInstructionCount ?? _lastInstructionCount; private set => _lastInstructionCount = value; }
 
     /// <summary>
     /// Invokes function <paramref name="functionIndex"/>. At most <paramref name="instructionBudget"/>
@@ -132,6 +150,11 @@ public sealed class VmInstance : ISyscallContext
         }
 
         ArgumentOutOfRangeException.ThrowIfNegative(instructionBudget);
+        if (_native is not null)
+        {
+            return _native.Invoke(functionIndex, args, instructionBudget);
+        }
+
         _budget = instructionBudget;
         args.CopyTo(_stack);
         try
@@ -892,6 +915,11 @@ public sealed class VmInstance : ISyscallContext
     /// <inheritdoc />
     string? ISyscallContext.ReadString(long handle)
     {
+        if (_native is not null)
+        {
+            return _native.ReadString(handle);
+        }
+
         if (handle == 0)
         {
             return null;
@@ -903,6 +931,11 @@ public sealed class VmInstance : ISyscallContext
     /// <inheritdoc />
     int[]? ISyscallContext.ReadInt32Array(long handle)
     {
+        if (_native is not null)
+        {
+            return _native.ReadInt32Array(handle);
+        }
+
         if (handle == 0)
         {
             return null;
@@ -916,6 +949,11 @@ public sealed class VmInstance : ISyscallContext
     /// <inheritdoc />
     byte[]? ISyscallContext.ReadByteArray(long handle)
     {
+        if (_native is not null)
+        {
+            return _native.ReadByteArray(handle);
+        }
+
         if (handle == 0)
         {
             return null;
@@ -930,6 +968,11 @@ public sealed class VmInstance : ISyscallContext
     long ISyscallContext.NewInt32Array(int[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
+        if (_native is not null)
+        {
+            return _native.NewInt32Array(value);
+        }
+
         var array = new ArrayObject(VmArrayKind.Bits32, value.Length);
         value.CopyTo((int[])array.Data, 0);
         return Allocate(array, _syscallFunction ?? _functions[0], _syscallOffset);
@@ -939,6 +982,11 @@ public sealed class VmInstance : ISyscallContext
     long ISyscallContext.NewByteArray(byte[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
+        if (_native is not null)
+        {
+            return _native.NewByteArray(value);
+        }
+
         var array = new ArrayObject(VmArrayKind.Bits8, value.Length);
         value.CopyTo((byte[])array.Data, 0);
         return Allocate(array, _syscallFunction ?? _functions[0], _syscallOffset);
@@ -948,6 +996,10 @@ public sealed class VmInstance : ISyscallContext
     long ISyscallContext.NewString(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
+        if (_native is not null)
+        {
+            return _native.NewString(value);
+        }
 
         // A syscall is a safepoint: its arguments are rooted by the stack map, so collecting here is safe.
         return Allocate(new StringObject(value), _syscallFunction ?? _functions[0], _syscallOffset);

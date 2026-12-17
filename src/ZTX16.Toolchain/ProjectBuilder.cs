@@ -131,7 +131,8 @@ public static class ProjectBuilder
 #pragma warning disable IL3000 // Empty in a single-file host: handled just below.
         string sdk = typeof(SyscallAttribute).Assembly.Location;
 #pragma warning restore IL3000
-        if (string.IsNullOrEmpty(sdk) && Directory.Exists(refDirectory))
+        // On Android the location names an assembly inside the APK, not a file: the ref/ copies are used there too.
+        if ((string.IsNullOrEmpty(sdk) || !File.Exists(sdk)) && Directory.Exists(refDirectory))
         {
             return Directory.GetFiles(refDirectory, "*.dll").Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToArray();
         }

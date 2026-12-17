@@ -11,6 +11,27 @@ Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F
 
 ## Done in the latest sessions
 
+C++ VM and Android (2026-12-17, branch `vm-cpp`): the interpreter and heap are ported to C++
+(`native/ztx16vm/ztx16vm.cpp`, C ABI, same semantics and trap messages). `src/ZTX16.VM/NativeEngine.cs` loads it
+(P/Invoke, syscalls call back into managed code); `VmInstance` delegates to it when the library loads, otherwise
+the managed interpreter runs. `ZTX16_VM=managed` forces C#; `ZTX16 --vm` prints which one; Ctrl+F1 shows "C++" or
+"C#" on the VM line. All tests run on the native VM (and pass with `ZTX16_VM=managed` too). Speed (Release,
+`NativeVmTests` workload): managed 181 ms, native 81 ms per call, about 2.2 times faster. Libraries are built by
+`tools/build-native.ps1` (Zig for win-x64/linux-x64, Android NDK for android-arm64/x64) into `native/bin/` (kept
+in git; `native/ztx16vm.props` copies the right one next to the program).
+Android: `src/ZTX16.Android` (net10.0-android, not in the .sln) compiles the desktop host sources into an
+`SDLActivity` (SDL3-CS); `HostMain` (was the top-level Program.cs) is the shared start. Workspace:
+Android/data/org.ztx16.app/files/ZTX16. Touch = mouse; the back button/gesture toggles the on-screen keyboard;
+host output goes to `adb logcat -s ZTX16`. `tools/publish-android.ps1` gives `dist/ZTX16-android-arm64.apk`
+(`-Emulator`: x86_64 for the emulator; `-Store`: copy into `builds/`). Signing key: `%USERPROFILE%\.android\
+ztx16.keystore` (not in git; keep a copy, updates need the same key). Checked in the Android 14 emulator: the
+environment starts, PlatformerDemo builds on the device and runs. Marshal methods and AOT are off (they broke
+the activity's native registration / need trimming).
+Linux updates: the installer's TAG is stamped by publish.ps1 from the branch (main/editors: `latest-build`,
+other branch X: `X-build`); CI publishes a push to vm-cpp as the pre-release `vm-cpp-build`, so
+`curl -fsSL https://github.com/AlekseySenin/ZTX16/releases/download/vm-cpp-build/install-ztx16.sh | bash`
+switches an installed ZTX16 to the C++ build (and its "Оновити ZTX16" stays on that branch).
+
 AI app and alphabets (2026-12-17): F10 = AI (`apps/Assistant`, cartridge `ai`), a chat with Claude Code in the
 current project's folder (host `ClaudeCodeAssistant` in Platform `Authoring/Assistant.cs`: `claude -p
 --output-format stream-json --resume`, acceptEdits, no Bash/PowerShell, prompt on stdin; finds `claude` on PATH,

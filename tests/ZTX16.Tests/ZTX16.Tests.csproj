@@ -18,4 +18,5 @@
     <ProjectReference Include="..\..\src\ZTX16.Toolchain\ZTX16.Toolchain.csproj" />
     <ProjectReference Include="..\..\src\ZTX16.Cartridge\ZTX16.Cartridge.csproj" />
   </ItemGroup>
+  <Import Project="..\..\native\ztx16vm.props" />
 </Project>

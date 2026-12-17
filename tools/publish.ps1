@@ -61,6 +61,15 @@ if ($Runtime -like "linux-*") {
         Copy-Item (Join-Path $PSScriptRoot "linux/$file") $out
     }
 
+    # The installer updates from the release of the branch this build comes from (TAG in install-ztx16.sh):
+    # main and editors give "latest-build", another branch X gives "X-build".
+    $branch = $env:GITHUB_REF_NAME
+    if (-not $branch) { $branch = (& git -C $root rev-parse --abbrev-ref HEAD 2>$null) }
+    $tag = if (-not $branch -or $branch -in "main", "editors", "HEAD") { "latest-build" } else { "$branch-build" }
+    $installer = Join-Path $out "install-ztx16.sh"
+    $text = [IO.File]::ReadAllText($installer).Replace('TAG="${ZTX16_TAG:-latest-build}"', 'TAG="${ZTX16_TAG:-' + $tag + '}"')
+    [IO.File]::WriteAllText($installer, $text)
+
     # The installer compares this line with the one it has, to know whether there is a newer build.
     $commit = (& git -C $root rev-parse --short HEAD 2>$null)
     if (-not $commit) { $commit = "local" }

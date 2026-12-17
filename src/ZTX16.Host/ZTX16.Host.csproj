@@ -43,31 +43,12 @@
     <ProjectReference Include="..\..\apps\Project\Project.csproj" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
     <ProjectReference Include="..\..\apps\Assistant\Assistant.csproj" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
   </ItemGroup>
-  <!-- Everything the environment needs is also embedded, so ZTX16.exe works alone: the system apps, the core
-       library sources and the reference assemblies for building cartridges (unpacked on demand). -->
-  <Target Name="EmbedEnvironment" AfterTargets="ResolveAssemblyReferences" BeforeTargets="PrepareResources">
-    <ItemGroup>
-      <ZTX16EmbedApp Include="$(MSBuildThisFileDirectory)..\..\apps\*\bin\$(Configuration)\net10.0\*.ztx" />
-      <ZTX16EmbedDemo Include="$(MSBuildThisFileDirectory)..\..\samples\PlatformerDemo\**\*" Exclude="$(MSBuildThisFileDirectory)..\..\samples\PlatformerDemo\bin\**;$(MSBuildThisFileDirectory)..\..\samples\PlatformerDemo\obj\**" />
-      <ZTX16EmbedCore Include="$(MSBuildThisFileDirectory)..\ZTX16.Core\*.cs" />
-      <ZTX16EmbedRef Include="$(NetCoreRoot)shared\Microsoft.NETCore.App\$(BundledNETCoreAppPackageVersion)\System.Private.CoreLib.dll" />
-      <ZTX16EmbedRef Include="$(NetCoreRoot)shared\Microsoft.NETCore.App\$(BundledNETCoreAppPackageVersion)\System.Runtime.dll" />
-      <ZTX16EmbedRef Include="@(ReferencePath->WithMetadataValue('Filename', 'ZTX16.Sdk'))" />
-      <!-- The SDK's XML documentation: the Help app's API reference reads it. -->
-      <ZTX16EmbedRef Include="@(ReferencePath->WithMetadataValue('Filename', 'ZTX16.Sdk')->'%(RootDir)%(Directory)%(Filename).xml')" />
-      <EmbeddedResource Include="@(ZTX16EmbedApp)" LogicalName="system/%(ZTX16EmbedApp.Filename)%(ZTX16EmbedApp.Extension)" />
-      <!-- The default project (samples/PlatformerDemo), unpacked into the workspace when it is missing. -->
-      <EmbeddedResource Include="@(ZTX16EmbedDemo)" LogicalName="demo/%(ZTX16EmbedDemo.RecursiveDir)%(ZTX16EmbedDemo.Filename)%(ZTX16EmbedDemo.Extension)" />
-      <EmbeddedResource Include="@(ZTX16EmbedCore)" LogicalName="core/%(ZTX16EmbedCore.Filename)%(ZTX16EmbedCore.Extension)" />
-      <EmbeddedResource Include="@(ZTX16EmbedRef)" LogicalName="ref/%(ZTX16EmbedRef.Filename)%(ZTX16EmbedRef.Extension)" />
-    </ItemGroup>
-    <Error Condition="!Exists('$(NetCoreRoot)shared\Microsoft.NETCore.App\$(BundledNETCoreAppPackageVersion)\System.Private.CoreLib.dll')"
-           Text="The .NET runtime $(BundledNETCoreAppPackageVersion) was not found under $(NetCoreRoot)shared (needed to embed reference assemblies)." />
-  </Target>
+  <Import Project="EmbedEnvironment.targets" />
   <Target Name="CopySystemApps" AfterTargets="Build">
     <ItemGroup>
       <ZTX16SystemApp Include="$(MSBuildThisFileDirectory)..\..\apps\*\bin\$(Configuration)\net10.0\*.ztx" />
     </ItemGroup>
     <Copy SourceFiles="@(ZTX16SystemApp)" DestinationFolder="$(OutDir)system" SkipUnchangedFiles="true" />
   </Target>
+  <Import Project="..\..\native\ztx16vm.props" />
 </Project>

@@ -1,0 +1,13 @@
+<Project>
+  <!-- The C++ VM library (native/ztx16vm) for the target system, copied next to the program.
+       Without it the managed interpreter runs; ZTX16_VM=managed forces the managed one. -->
+  <PropertyGroup>
+    <ZTX16NativeRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</ZTX16NativeRid>
+    <ZTX16NativeRid Condition="'$(ZTX16NativeRid)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">win-x64</ZTX16NativeRid>
+    <ZTX16NativeRid Condition="'$(ZTX16NativeRid)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</ZTX16NativeRid>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)bin\$(ZTX16NativeRid)\*ztx16vm.*" Link="%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+</Project>

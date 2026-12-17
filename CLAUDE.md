@@ -18,6 +18,8 @@ update the copy when a memory file changes.
   4. also rebuild for Linux: `... tools/publish.ps1 -Runtime linux-x64`
      (gives `dist/ZTX16-linux-x64/` and `dist/ZTX16-linux-x64.tar.gz`);
   5. say in the reply that the builds were made and at what time ("exe зібрано о HH:MM").
+  On branch `vm-cpp` also: `powershell -ExecutionPolicy Bypass -File tools/publish-android.ps1 -Store` (APK into
+  `builds/`), and after changing `native/ztx16vm/` first `tools/build-native.ps1`.
 - On a merge to `main`, or when the user asks, also keep the builds in the repository: run both publish commands with
   `-Store` (they put `ZTX16-win-x64.zip` and `ZTX16-linux-x64.tar.gz` into `builds/`), then commit `builds/` and push.
   Not on every build: each stored build adds about 100 MB to the git history.

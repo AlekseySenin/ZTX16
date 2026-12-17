@@ -1,10 +1,11 @@
-# Builds ZTX16 on every push to main or editors and publishes the builds as the release "latest-build".
+# Builds ZTX16 on every push to main or editors and publishes the builds as the release "latest-build"; a push to
+# vm-cpp (the C++ VM) gives the release "vm-cpp-build" (its installer keeps updating from that release).
 # The Linux installer (tools/linux/install-ztx16.sh) downloads from that release.
 name: Build and publish
 
 on:
   push:
-    branches: [ main, editors ]
+    branches: [ main, editors, vm-cpp ]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +13,7 @@ permissions:
 
 # A newer push replaces a build that is still running.
 concurrency:
-  group: latest-build
+  group: release-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -61,12 +62,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(head -n 1 dist/ZTX16-linux-x64/version.txt)
-          gh release delete latest-build --yes --cleanup-tag || true
-          gh release create latest-build \
+          tag=latest-build
+          flags=""
+          case "$GITHUB_REF_NAME" in main|editors) ;; *) tag="$GITHUB_REF_NAME-build"; flags="--prerelease --latest=false" ;; esac
+          gh release delete "$tag" --yes --cleanup-tag || true
+          gh release create "$tag" $flags \
             dist/ZTX16-linux-x64.tar.gz \
             dist/ZTX16-win-x64.zip \
             dist/ZTX16-linux-x64/version.txt \
-            tools/linux/install-ztx16.sh \
+            dist/ZTX16-linux-x64/install-ztx16.sh \
             tools/linux/INSTALL-DEBIAN.txt \
             --target "$GITHUB_SHA" \
             --title "Остання збірка ($version)" \

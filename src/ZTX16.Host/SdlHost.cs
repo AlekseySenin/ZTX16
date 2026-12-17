@@ -281,6 +281,9 @@ internal sealed unsafe class SdlHost : IDisposable
 
     private void CreateWindowAndRenderer()
     {
+        // Android: the back button comes to ZTX16 (it toggles the keyboard) instead of closing the app.
+        SDL_SetHint("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
+
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO | SDL_InitFlags.SDL_INIT_AUDIO | SDL_InitFlags.SDL_INIT_GAMEPAD))
         {
             throw new InvalidOperationException($"SDL_Init failed: {SDL_GetError()}");
@@ -356,8 +359,12 @@ internal sealed unsafe class SdlHost : IDisposable
             _gpu = "";
         }
 
-        // Text input events (Input.GetText) for typing; key events keep flowing as well.
-        SDL_StartTextInput(_window);
+        // Text input events (Input.GetText) for typing; key events keep flowing as well. On Android this would open the
+        // on-screen keyboard over half the screen: there the back button opens it.
+        if (!OperatingSystem.IsAndroid())
+        {
+            SDL_StartTextInput(_window);
+        }
 
         if (_fullscreen)
         {
@@ -711,7 +718,7 @@ internal sealed unsafe class SdlHost : IDisposable
         string[] lines =
         {
             _tps + " TPS",
-            "VM    " + _vmMs.ToString("0.0", invariant) + " MS",
+            "VM    " + _vmMs.ToString("0.0", invariant) + " MS " + (ZTX16.VM.VmInstance.Backend == "native" ? "C++" : "C#"),
             "FRAME " + _frameMs.ToString("0.0", invariant) + " MS",
             "SHOW  " + _showMs.ToString("0.0", invariant) + " MS",
             _drawingWith.ToUpperInvariant(),
@@ -840,6 +847,19 @@ internal sealed unsafe class SdlHost : IDisposable
     {
         switch (scancode)
         {
+            // Android: the back button (or gesture) shows or hides the on-screen keyboard.
+            case SDL_Scancode.SDL_SCANCODE_AC_BACK when OperatingSystem.IsAndroid():
+                if (SDL_TextInputActive(_window))
+                {
+                    SDL_StopTextInput(_window);
+                }
+                else
+                {
+                    SDL_StartTextInput(_window);
+                }
+
+                return true;
+
             case SDL_Scancode.SDL_SCANCODE_F11:
                 _fullscreen = !_fullscreen;
                 SDL_SetWindowFullscreen(_window, _fullscreen);

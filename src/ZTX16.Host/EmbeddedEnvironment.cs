@@ -32,7 +32,8 @@ internal static class EmbeddedEnvironment
     public static void PrepareToolchain()
     {
 #pragma warning disable IL3000 // Empty in a single-file host: that is what this checks.
-        bool hasLocation = !string.IsNullOrEmpty(typeof(SyscallAttribute).Assembly.Location);
+        string location = typeof(SyscallAttribute).Assembly.Location;
+        bool hasLocation = !string.IsNullOrEmpty(location) && File.Exists(location); // Android: a name inside the APK
 #pragma warning restore IL3000
         bool hasCore = Directory.Exists(Path.Combine(AppContext.BaseDirectory, "core"));
         bool hasRef = Directory.Exists(Path.Combine(AppContext.BaseDirectory, "ref"));

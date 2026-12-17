@@ -4,6 +4,7 @@
   <PropertyGroup>
     <RootNamespace>ZTX16.VM</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ZTX16.Tests" />

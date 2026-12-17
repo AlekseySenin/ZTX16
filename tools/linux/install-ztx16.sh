@@ -10,7 +10,9 @@
 set -u
 
 REPO="AlekseySenin/ZTX16"
-TAG="latest-build"
+# The release to install from. publish.ps1 puts the branch's release here (main and editors: latest-build; another
+# branch X: X-build), so an installed build keeps updating from its own branch. ZTX16_TAG overrides it.
+TAG="${ZTX16_TAG:-latest-build}"
 BASE="${ZTX16_BASE:-https://github.com/$REPO/releases/download/$TAG}"   # ZTX16_BASE: another place, for testing
 APP_DIR="$HOME/.local/share/ztx16-app"
 MENU_DIR="$HOME/.local/share/applications"

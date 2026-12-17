@@ -22,6 +22,14 @@ a built exe, the rules the work follows and where to look for what. What was don
    of that memory is in `Documents/claude-context/memory/`; its README says where to copy it back.
 7. Ready builds without building: `builds/ZTX16-win-x64.zip` and `builds/ZTX16-linux-x64.tar.gz` (the latest stored
    ones, see section 3).
+8. Only to change the C++ VM (`native/ztx16vm/`) or to build for Android (branch `vm-cpp`): Zig in
+   `C:\Tools\zig-x86_64-windows-0.14.1` (zip from ziglang.org); `dotnet workload install android`; the Android SDK,
+   JDK and NDK in `C:\Tools\android-sdk` / `C:\Tools\jdk` (`dotnet build src/ZTX16.Android -t:InstallAndroidDependencies
+   -f net10.0-android -p:AndroidSdkDirectory=C:\Tools\android-sdk -p:JavaSdkDirectory=C:\Tools\jdk
+   -p:AcceptAndroidSDKLicenses=True`, then `sdkmanager "ndk;30.0.16248370"`). Then `tools/build-native.ps1` rebuilds
+   `native/bin/*` and `tools/publish-android.ps1` makes the APK. The APK signing key
+   `%USERPROFILE%\.android\ztx16.keystore` must be copied over from the old machine (updates of the installed app
+   need the same key).
 
 `dist/` and `temp assets/` (the user's own art sources, e.g. `PixelArt`) are not in git.
 
