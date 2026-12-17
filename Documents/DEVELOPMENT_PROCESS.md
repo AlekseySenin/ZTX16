@@ -31,7 +31,7 @@ a built exe, the rules the work follows and where to look for what. What was don
    `%USERPROFILE%\.android\ztx16.keystore` must be copied over from the old machine (updates of the installed app
    need the same key).
 
-`dist/` and `temp assets/` (the user's own art sources, e.g. `PixelArt`) are not in git.
+`temp assets/` (the user's own art sources, e.g. `PixelArt`) is not in git. `dist/` (the latest builds) is committed.
 
 ## 2. Where things are
 

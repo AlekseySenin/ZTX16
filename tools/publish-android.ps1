@@ -35,7 +35,7 @@ Get-ChildItem (Join-Path $root "apps") -Directory | ForEach-Object {
     if ($LASTEXITCODE -ne 0) { throw "building $($_.Name) failed" }
 }
 
-$out = Join-Path $root "dist/android"
+$out = Join-Path $root "src/ZTX16.Android/obj/publish-$rid"  # intermediate output; only the APK goes to dist/
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 & $dotnet publish (Join-Path $root "src/ZTX16.Android") -c Release -f net10.0-android -r $rid "-p:RuntimeIdentifiers=$rid" -o $out --nologo `
     "-p:AndroidSdkDirectory=$Sdk" "-p:JavaSdkDirectory=$Jdk" `

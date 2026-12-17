@@ -4,5 +4,4 @@ obj/
 *.user
 *.suo
 TestResults/
-dist/
 !native/bin/
