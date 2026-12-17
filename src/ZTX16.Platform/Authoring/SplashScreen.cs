@@ -16,15 +16,8 @@ public sealed class SplashScreen
 
     // ---- the logo, in the units of the source picture (2172×724; the logo spans x 228…2076, y 137…540) ----------
 
-    private const double Left = 228, Top = 137, Right = 2076, Bottom = 540, Slope = 0.97;
+    private const double Left = 228, Top = 137, Right = 2076, Bottom = 540;
     private const double StripeUnits = 34.5;          // the thickness of one colour stripe
-
-    // The four edges of the band (outer green edge … inner red edge): the bottom bar at y B from x = Left, the
-    // diagonal x = C + Slope*y up to the top bar at y T, the top bar, then the X diagonal x = D + Slope*y down to Bottom.
-    private static readonly double[] B = { 428, 462.5, 498, 540 };
-    private static readonly double[] T = { 137, 172.5, 206, 239.5 };
-    private static readonly double[] C = { 82.5, 123, 164, 209 };
-    private static readonly double[] D = { 996, 951, 906.5, 862 };
 
     private static readonly double[][] Glyphs =
     {
@@ -66,41 +59,130 @@ public sealed class SplashScreen
             stripe--;
         }
 
-        double scale = stripe / StripeUnits;
-        int logoW = (int)Math.Round((Right - Left) * scale), logoH = (int)Math.Round((Bottom - Top) * scale);
-        int ox = (width - logoW) / 2, oy = Math.Max(0, ((height - logoH) / 2) - 8);
+        var logo = new PixelLogo(stripe);
+        int ox = (width - logo.Width) / 2, oy = Math.Max(0, ((height - logo.Height) / 2) - 8);
         _taglineX = (width - (Tagline.Length * 8)) / 2;
-        _taglineY = Math.Min(height - 8, oy + logoH + Math.Max(8, stripe * 2));
+        _taglineY = Math.Min(height - 8, oy + logo.Height + Math.Max(8, stripe * 2));
 
-        double[][] stripes = Stripes();
-        double[] middle = Middle();
-        for (int y = oy; y < Math.Min(height, oy + logoH); y++)
+        for (int y = Math.Max(0, oy); y < Math.Min(height, oy + logo.Height); y++)
         {
-            for (int x = Math.Max(0, ox); x < Math.Min(width, ox + logoW); x++)
+            for (int x = Math.Max(0, ox); x < Math.Min(width, ox + logo.Width); x++)
             {
-                double lx = Left + ((x - ox + 0.5) / scale), ly = Top + ((y - oy + 0.5) / scale);
+                double lx = x - ox + 0.5, ly = y - oy + 0.5;      // pixel centres: 45° edges step one pixel per row
                 int at = (y * width) + x;
-                _across[at] = (float)((lx - Left + ((Bottom - ly) * 0.5)) / (Right - Left + ((Bottom - Top) * 0.5)));
+                _across[at] = (float)((lx + ((logo.Height - ly) * 0.5)) / (logo.Width + (logo.Height * 0.5)));
                 for (int k = 0; k < 3 && _kind[at] == 0; k++)
                 {
-                    if (Inside(stripes[k], lx, ly))
+                    if (Inside(logo.Stripes[k], lx, ly))
                     {
                         _kind[at] = (byte)(Green + k);
-                        _along[at] = (float)Along(middle, lx, ly);
+                        _along[at] = (float)Along(logo.Middle, lx, ly);
                     }
                 }
 
-                for (int g = 0; g < Glyphs.Length && _kind[at] == 0; g++)
+                for (int g = 0; g < logo.Glyphs.Length && _kind[at] == 0; g++)
                 {
-                    bool hole = g == Glyphs.Length - 1 && lx >= SixHole[0] && lx < SixHole[2] && ly >= SixHole[1] && ly < SixHole[3];
-                    if (!hole && Inside(Glyphs[g], lx, ly))
+                    int[] hole = logo.Hole;
+                    bool inHole = g == logo.Glyphs.Length - 1 && lx >= hole[0] && lx < hole[2] && ly >= hole[1] && ly < hole[3];
+                    if (!inHole && Inside(logo.Glyphs[g], lx, ly))
                     {
                         _kind[at] = (byte)(FirstGlyph + g);
-                        _along[at] = (float)((Bottom - ly) / (Bottom - Top));
+                        _along[at] = (float)((logo.Height - ly) / logo.Height);
                     }
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The logo laid out on whole pixels for one stripe thickness, for crisp pixel art: every stripe is exactly
+    /// <c>stripe</c> pixels thick, every diagonal is exactly 45° (one pixel step per row) and every corner sits on the
+    /// pixel grid. Coordinates are pixels from the logo's top left, y down.
+    /// </summary>
+    private sealed class PixelLogo
+    {
+        public PixelLogo(int stripe)
+        {
+            double scale = stripe / StripeUnits;
+            int R(double units) => (int)Math.Round(units * scale);
+            int s = stripe, dw = Math.Max(1, (int)Math.Round(stripe * 1.2));   // diagonal stripes: a bit wider across
+            int h = R(Bottom - Top), gap = R(31);
+            Width = R(Right - Left);
+            Height = h;
+
+            // The band's edges: bottom bar (y = Height - (3-k)s), the left diagonal x = y + c, the top bar
+            // (y = ks), the X diagonal x = y + d, down to the bottom.
+            int c0 = R(-18), d3 = R(759);
+            var edges = new double[4][];
+            for (int k = 0; k < 4; k++)
+            {
+                int b = h - ((3 - k) * s), t = k * s, c = c0 + (k * dw), d = d3 + ((3 - k) * dw);
+                edges[k] = [0, b, b + c, b, t + c, t, t + d, t, h + d, h];
+            }
+
+            Stripes = new double[3][];
+            for (int k = 0; k < 3; k++)
+            {
+                double[] outer = edges[k], inner = edges[k + 1];
+                var polygon = new double[outer.Length * 2];
+                outer.CopyTo(polygon, 0);
+                for (int i = 0; i < inner.Length; i += 2)
+                {
+                    polygon[outer.Length + i] = inner[inner.Length - 2 - i];
+                    polygon[outer.Length + i + 1] = inner[inner.Length - 1 - i];
+                }
+
+                Stripes[k] = polygon;
+            }
+
+            Middle = new double[edges[1].Length];
+            for (int i = 0; i < Middle.Length; i++)
+            {
+                Middle[i] = (edges[1][i] + edges[2][i]) / 2;
+            }
+
+            // The X: two slanted pieces (x + y constant along their long sides), cut parallel to the band.
+            int d0 = d3 + (3 * dw), ua = R(1399 - Left), ub = R(1520 - Left), la = R(967 - Left) + h, lb = R(1101 - Left) + h;
+            int upperCut = d0 + gap, lowerCut = d3 - gap;
+            double[] upper = [ua, 0, ub, 0, (ub + upperCut) / 2.0, (ub - upperCut) / 2.0, (ua + upperCut) / 2.0, (ua - upperCut) / 2.0];
+            double[] lower = [la - h, h, lb - h, h, (lb + lowerCut) / 2.0, (lb - lowerCut) / 2.0, (la + lowerCut) / 2.0, (la - lowerCut) / 2.0];
+
+            // The 1: stem and a 45° flag.
+            int oneTip = R(1635 - Left), oneRight = R(1702 - Left), oneStem = R(1588 - Left), flag = R(265 - Top);
+            double[] one = [oneTip, 0, oneRight, 0, oneRight, h, oneStem, h, oneStem, flag, oneTip - flag, flag];
+
+            // The 6: a 45° top stroke, the bowl with a 45° chamfer, and its square hole.
+            int sixTip = R(1949 - Left), sixTop = R(1991 - Left), sixLeft = R(1784 - Left), sixRight = R(2076 - Left);
+            int sixInner = R(224 - Top), bowl = R(305 - Top), chamfer = R(78);
+            double[] six =
+            [
+                sixTip, 0, sixTop, 0, sixTop, sixInner, sixTop - (bowl - sixInner), bowl, sixRight, bowl,
+                sixRight, h - chamfer, sixRight - chamfer, h, sixLeft, h, sixLeft, sixTip - sixLeft,
+            ];
+            Hole = [R(1875 - Left), R(362 - Top), R(1979 - Left), R(456 - Top)];
+
+            int stemLeft = R(742 - Left), stemRight = R(850 - Left);
+            Glyphs =
+            [
+                [stemLeft, 3 * s, stemRight, 3 * s, stemRight, h, stemLeft, h],
+                upper,
+                lower,
+                one,
+                six,
+            ];
+        }
+
+        public int Width { get; }
+
+        public int Height { get; }
+
+        public double[][] Stripes { get; }
+
+        public double[] Middle { get; }
+
+        public double[][] Glyphs { get; }
+
+        public int[] Hole { get; }
     }
 
     /// <summary>Screen width the splash was laid out for.</summary>
@@ -231,27 +313,6 @@ public sealed class SplashScreen
         return ((x - cx) * (x - cx)) + ((y - cy) * (y - cy)) <= radius * radius;
     }
 
-    // The green, yellow and red stripes as polygons (x, y pairs): the area between two neighbouring edges.
-    private static double[][] Stripes()
-    {
-        var stripes = new double[3][];
-        for (int k = 0; k < 3; k++)
-        {
-            double[] outer = Edge(k), inner = Edge(k + 1);
-            var polygon = new double[outer.Length * 2];
-            outer.CopyTo(polygon, 0);
-            for (int i = 0; i < inner.Length; i += 2)
-            {
-                polygon[outer.Length + i] = inner[inner.Length - 2 - i];
-                polygon[outer.Length + i + 1] = inner[inner.Length - 1 - i];
-            }
-
-            stripes[k] = polygon;
-        }
-
-        return stripes;
-    }
-
     // 0 before start, 1 after end, linear between.
     private static double Phase(double t, double start, double end) => t <= start ? 0 : t >= end ? 1 : (t - start) / (end - start);
 
@@ -262,29 +323,6 @@ public sealed class SplashScreen
         uint g = (uint)(((from >> 8) & 0xFF) + ((((int)((to >> 8) & 0xFF)) - (int)((from >> 8) & 0xFF)) * amount));
         uint b = (uint)((from & 0xFF) + ((((int)(to & 0xFF)) - (int)(from & 0xFF)) * amount));
         return 0xFF000000 | (r << 16) | (g << 8) | b;
-    }
-
-    // Edge k of the band as x, y pairs: bottom bar, left diagonal, top bar, the X diagonal.
-    private static double[] Edge(int k) =>
-    [
-        Left, B[k],
-        C[k] + (Slope * B[k]), B[k],
-        C[k] + (Slope * T[k]), T[k],
-        D[k] + (Slope * T[k]), T[k],
-        D[k] + (Slope * Bottom), Bottom,
-    ];
-
-    // The middle line of the band (the middle of the yellow stripe), the path the pen follows.
-    private static double[] Middle()
-    {
-        double[] a = Edge(1), b = Edge(2);
-        var m = new double[a.Length];
-        for (int i = 0; i < a.Length; i++)
-        {
-            m[i] = (a[i] + b[i]) / 2;
-        }
-
-        return m;
     }
 
     // How far along the polyline (0…1) the point nearest to (x, y) is.
