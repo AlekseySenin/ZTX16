@@ -22,9 +22,9 @@ public sealed class App : ICartridge
 
     private static readonly string[] Sizes = { "384x288", "512x384", "384x256", "480x320", "448x280", "512x320", "512x288", "512x256" };
     private static readonly string[] Ratios = { "4:3", "4:3", "3:2", "3:2", "16:10", "16:10", "16:9", "2:1" };
-    private static readonly string[] DefaultOrder = { "help", "console", "code", "graphics", "sound", "font", "level", "project", "settings" };
-    private static readonly string[] AppNames = { "help", "console", "code", "graphics", "sound", "font", "level", "project", "settings" };
-    private static readonly string[] AppLabels = { "HELP", "CONSOLE", "CODE EDITOR", "GRAPHICS", "SOUND", "FONT EDITOR", "LEVEL EDITOR", "PROJECT SETTINGS", "SYSTEM SETTINGS" };
+    private static readonly string[] DefaultOrder = { "help", "console", "code", "graphics", "sound", "font", "level", "project", "settings", "ai" };
+    private static readonly string[] AppNames = { "help", "console", "code", "graphics", "sound", "font", "level", "project", "settings", "ai" };
+    private static readonly string[] AppLabels = { "HELP", "CONSOLE", "CODE EDITOR", "GRAPHICS", "SOUND", "FONT EDITOR", "LEVEL EDITOR", "PROJECT SETTINGS", "SYSTEM SETTINGS", "AI (CLAUDE CODE)" };
 
     // Action ids of clickable areas: kind * 100 + index.
     private const int ScreenSize = 1, Apply = 2, MoveUp = 3, MoveDown = 4, PickProject = 5, PickFont = 6, Page = 7, Cancel = 8, PickTps = 9;
@@ -67,16 +67,19 @@ public sealed class App : ICartridge
         _tps = SettingsFile.Get("tps", "60");
         _order.Clear();
         List<string> order = Strings.Split(SettingsFile.Get("order", ""), ',');
-        if (order.Count == DefaultOrder.Length)
+        // The saved order (known apps only, once each), then the apps it does not name yet (new ones) in the default order.
+        for (int i = 0; i < order.Count; i++)
         {
-            for (int i = 0; i < order.Count; i++)
+            string app = Strings.Trim(order[i]);
+            if (Known(app) && !_order.Contains(app))
             {
-                _order.Add(Strings.Trim(order[i]));
+                _order.Add(app);
             }
         }
-        else
+
+        for (int i = 0; i < DefaultOrder.Length; i++)
         {
-            for (int i = 0; i < DefaultOrder.Length; i++)
+            if (!_order.Contains(DefaultOrder[i]))
             {
                 _order.Add(DefaultOrder[i]);
             }
@@ -85,6 +88,19 @@ public sealed class App : ICartridge
         _projects.Clear();
         ScanProjects("/", 0);
         _saved = Snapshot();
+    }
+
+    private static bool Known(string app)
+    {
+        for (int i = 0; i < DefaultOrder.Length; i++)
+        {
+            if (DefaultOrder[i] == app)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Projects anywhere in the workspace (three folders deep), except the tools' own sources in /tools.
@@ -267,15 +283,15 @@ public sealed class App : ICartridge
         {
             int y = keysTop - 12 - (i * 10);
             Text.Draw(Layer, "F" + Number(i + 1), 10, y + 1, Accent, Font);
-            Text.Draw(Layer, Label(_order[i]), 24, y + 1, Ink, Font);
+            Text.Draw(Layer, Label(_order[i]), 26, y + 1, Ink, Font);
             if (i > 0)
             {
-                SmallButton(92, y, "UP", (MoveUp * 100) + i);
+                SmallButton(95, y, "UP", (MoveUp * 100) + i);
             }
 
             if (i < _order.Count - 1)
             {
-                SmallButton(110, y, "DOWN", (MoveDown * 100) + i);
+                SmallButton(113, y, "DOWN", (MoveDown * 100) + i);
             }
         }
 
@@ -302,7 +318,7 @@ public sealed class App : ICartridge
         }
 
         // Text font.
-        int fontTop = keysTop - 110;
+        int fontTop = keysTop - 120;
         Heading("TEXT FONT OF THE CODE EDITOR AND HELP", 6, fontTop);
         int x = Radio(10, fontTop - 12, "STANDARD", !_bigFont, PickFont * 100) + 6;
         Radio(x, fontTop - 12, "BIG", _bigFont, (PickFont * 100) + 1);

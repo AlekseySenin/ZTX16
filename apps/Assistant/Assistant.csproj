@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The ZTX16 AI app (F10): a chat with Claude Code. A system app, built into ai.ztx. -->
+  <PropertyGroup>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>ai</AssemblyName>
+  </PropertyGroup>
+  <Import Project="../../src/ZTX16.Toolchain/build/ZTX16.Cartridge.targets" />
+</Project>

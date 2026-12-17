@@ -41,6 +41,7 @@
     <ProjectReference Include="..\..\apps\Help\Help.csproj" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
     <ProjectReference Include="..\..\apps\Settings\Settings.csproj" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
     <ProjectReference Include="..\..\apps\Project\Project.csproj" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
+    <ProjectReference Include="..\..\apps\Assistant\Assistant.csproj" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
   </ItemGroup>
   <!-- Everything the environment needs is also embedded, so ZTX16.exe works alone: the system apps, the core
        library sources and the reference assemblies for building cartridges (unpacked on demand). -->

@@ -55,6 +55,7 @@ internal static class FontCodec
             data[(3 + FontFormat.Codes)..(3 + (2 * FontFormat.Codes))])
         {
             Unicode = data[(3 + (2 * FontFormat.Codes))..],
+            Fallback = KeptFallback(workspace, path),
         };
 
         string json = FontFormat.FormatJson(font);
@@ -68,6 +69,20 @@ internal static class FontCodec
         }
 
         return workspace.WriteText(path, json);
+    }
+
+    // The editor does not edit the fallback chain: a font saved over an existing file keeps the file's fallback.
+    private static string KeptFallback(Workspace workspace, string path)
+    {
+        string? old = workspace.ReadText(path);
+        try
+        {
+            return old is null ? "" : FontFormat.ParseJson(old, path).Fallback;
+        }
+        catch (ProjectException)
+        {
+            return "";
+        }
     }
 
     /// <summary>The built-in 8×8 glyphs of ASCII 32..126: 8 rows each, top row first, bit 0 the leftmost pixel.</summary>

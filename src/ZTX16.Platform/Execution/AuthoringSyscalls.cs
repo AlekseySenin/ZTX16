@@ -198,6 +198,25 @@ internal static class AuthoringSyscalls
         bind("apps.activations", (_, _) => context!.App.Activations);
         bind("apps.back", (_, _) => { Env().Back(context!.App); return 0; });
         bind("apps.apply_settings", (_, _) => { Env().ApplySettings(); return 0; });
+        // The AI app (F10): a chat with the host's assistant in the current project's folder. poll returns the new
+        // events, each a kind letter (T text, A action, E error, D done) and its text, separated by (char)30.
+        bind("assistant.check", (c, _) => c.NewString(Env().Assistant is { } a ? a.Check() : "This ZTX16 has no assistant."));
+        bind("assistant.send", (c, a) =>
+        {
+            if (Env().Assistant is not { } assistant)
+            {
+                return c.NewString("This ZTX16 has no assistant.");
+            }
+
+            string folder = Ws().Resolve(Env().CurrentProject, out _) is { } dir && Directory.Exists(dir) ? dir : Ws().Root;
+            return c.NewString(assistant.Send(Text(c, a[0]), folder));
+        });
+        bind("assistant.poll", (c, _) => c.NewString(Env().Assistant is { } a
+            ? string.Join((char)30, a.Drain().Select(e => e.Code + e.Text))
+            : ""));
+        bind("assistant.busy", (_, _) => Env().Assistant is { Busy: true } ? 1 : 0);
+        bind("assistant.stop", (_, _) => { Env().Assistant?.Stop(); return 0; });
+        bind("assistant.reset", (_, _) => { Env().Assistant?.Reset(); return 0; });
         bind("apps.new_window", (_, _) => Env().NewWindow is { } open && open() ? 1 : 0);
         bind("apps.get_clipboard", (c, _) => c.NewString(Env().Clipboard.GetText()));
         bind("apps.set_clipboard", (c, a) => { Env().Clipboard.SetText(Text(c, a[0])); return 0; });

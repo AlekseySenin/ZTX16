@@ -237,6 +237,9 @@ public sealed class AppEnvironment
     /// <summary>Live code analysis for the code editor, or null if the host has none.</summary>
     public ICodeAnalysis? CodeAnalysis { get; set; }
 
+    /// <summary>The chat assistant of the AI app (F10), or null if the host has none.</summary>
+    public IAssistant? Assistant { get; set; }
+
     /// <summary>The microphone for recording samples, or null if the host has none.</summary>
     public IMicrophone? Microphone { get; set; }
 

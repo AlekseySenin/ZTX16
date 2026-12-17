@@ -6,10 +6,20 @@ Last updated: 2026-12-15. Branch: `editors`. Main branch: `main`.
 
 A fantasy computer: a 384×256 screen (by default), 8 audio channels, a typed-stack VM that runs cartridges compiled from C# with
 Roslyn. .NET 10, SDL3 (only in `src/ZTX16.Host`). The environment has system apps, each one a cartridge in `apps/`:
-Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F5), Font editor (F6), Level editor (F7), Project settings (F8), System settings (F9) (default order; F9 changes it). Design documents are in
+Console (F2), Help (F1), Code editor (F3), Graphics editor (F4), Sound editor (F5), Font editor (F6), Level editor (F7), Project settings (F8), System settings (F9), AI (F10) (default order; F9 changes it). Design documents are in
 `Documents/` (00…19); `Documents/IMPLEMENTATION_NOTES.md` says how things are actually built.
 
 ## Done in the latest sessions
+
+AI app and alphabets (2026-12-17): F10 = AI (`apps/Assistant`, cartridge `ai`), a chat with Claude Code in the
+current project's folder (host `ClaudeCodeAssistant` in Platform `Authoring/Assistant.cs`: `claude -p
+--output-format stream-json --resume`, acceptEdits, no Bash/PowerShell, prompt on stdin; finds `claude` on PATH,
+`~/.local/bin`, npm, or inside the VS Code extension; syscalls `assistant.*`; tests use `EnvironmentDriver.Assistant`,
+a fake). Fonts have an optional `fallback` (a chain of fonts, one alphabet each, max 8; `RuntimeFont.Resolve`,
+JSON/binary/FontCodec keep it): the chat uses `latin` → `cyrillic` (glyphs from samples/UkrainianText); kana would
+be one more font. The bar label CONSOLE became CMD (ten buttons + "+" fit 384); host window scale moved to Ctrl+F10
+in the environment; an old saved F-key order gets new apps appended instead of being reset. The splash logo is laid
+out on whole pixels (exact 45° diagonals). The app icon is the "16" over the three stripes.
 
 Splash, system TPS, builds in the repo (2026-12-17): the environment starts with an animated logo
 (`SplashScreen` in `src/ZTX16.Platform/Authoring`, drawn by `SdlHost.RunSplash` before `environment.Start()`; the logo

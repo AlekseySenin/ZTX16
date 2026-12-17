@@ -206,6 +206,40 @@ public static class Apps
 }
 
 /// <summary>
+/// The chat assistant of the AI app (F10): Claude Code working in the current project's folder (it may read and
+/// edit the project's files). A turn runs in the background: send a prompt, then poll for its events.
+/// </summary>
+public static class Assistant
+{
+    /// <summary>"" when the assistant can be used, otherwise what is missing (e.g. how to install Claude Code).</summary>
+    [Syscall("assistant.check")]
+    public static string Check() => throw new NotInVmException();
+
+    /// <summary>Starts a turn with the prompt (continuing the conversation). Returns "" or an error.</summary>
+    [Syscall("assistant.send")]
+    public static string Send(string prompt) => throw new NotInVmException();
+
+    /// <summary>
+    /// The events since the last poll, separated by (char)30; each starts with its kind: T text of the answer,
+    /// A an action of the agent ("Edit code/Game.cs"), E an error, D the turn is done (how long it took).
+    /// </summary>
+    [Syscall("assistant.poll")]
+    public static string Poll() => throw new NotInVmException();
+
+    /// <summary>True while a turn runs.</summary>
+    [Syscall("assistant.busy")]
+    public static bool Busy() => throw new NotInVmException();
+
+    /// <summary>Stops the running turn.</summary>
+    [Syscall("assistant.stop")]
+    public static void Stop() => throw new NotInVmException();
+
+    /// <summary>Starts a new conversation.</summary>
+    [Syscall("assistant.reset")]
+    public static void Reset() => throw new NotInVmException();
+}
+
+/// <summary>
 /// Live code analysis for the code editor. Requests run in the background: start one, then poll until it is
 /// ready (a new request is refused while one runs). Lines and columns are 0-based.
 /// </summary>

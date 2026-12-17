@@ -152,6 +152,12 @@ public sealed record FontDefinition(string Tilemap, int GlyphWidth, int GlyphHei
     /// </summary>
     public int[] Unicode { get; init; } = new int[FontFormat.CustomSlots];
 
+    /// <summary>
+    /// The font that draws the characters this one does not map ("" for none): a chain of fonts, one per alphabet
+    /// (Latin and Cyrillic in one, kana in the next...), each with its own 128 custom slots.
+    /// </summary>
+    public string Fallback { get; init; } = "";
+
     /// <summary>The slot that renders a Unicode code point, or -1 when this font does not map it.</summary>
     public int SlotOf(int codePoint)
     {
@@ -264,7 +270,7 @@ public static class FontFormat
             }
         }
 
-        var font = new FontDefinition(tilemap, glyphWidth, glyphHeight, lineHeight, tiles, advances) { Unicode = unicode };
+        var font = new FontDefinition(tilemap, glyphWidth, glyphHeight, lineHeight, tiles, advances) { Unicode = unicode, Fallback = root["fallback"] is JsonValue f && f.TryGetValue(out string? fallback) ? fallback : "" };
         Validate(font, file);
         return font;
     }
@@ -292,6 +298,11 @@ public static class FontFormat
         var text = new StringBuilder();
         text.Append("{\n  \"tilemap\": ").Append(JsonSerializer.Serialize(font.Tilemap)).Append(",\n");
         text.Append($"  \"glyphWidth\": {font.GlyphWidth},\n  \"glyphHeight\": {font.GlyphHeight},\n");
+        if (font.Fallback.Length > 0)
+        {
+            text.Append("  \"fallback\": ").Append(JsonSerializer.Serialize(font.Fallback)).Append(",\n");
+        }
+
         text.Append($"  \"lineHeight\": {font.LineHeight},\n  \"advance\": {commonAdvance},\n  \"characters\": [\n");
         var entries = new List<string>();
         for (int code = 0; code < Codes; code++)
@@ -332,6 +343,9 @@ public static class FontFormat
             writer.Write(font.Unicode[i]);
         }
 
+        // Then the fallback font's name; older data ends before it.
+        FormatHelpers.WriteName(writer, font.Fallback);
+
         writer.Flush();
         return stream.ToArray();
     }
@@ -360,7 +374,9 @@ public static class FontFormat
                 }
             }
 
-            var font = new FontDefinition(tilemap, glyphWidth, glyphHeight, lineHeight, tiles, advances) { Unicode = unicode };
+            string fallback = reader.BaseStream.Position < reader.BaseStream.Length ? FormatHelpers.ReadName(reader) : "";
+
+            var font = new FontDefinition(tilemap, glyphWidth, glyphHeight, lineHeight, tiles, advances) { Unicode = unicode, Fallback = fallback };
             Validate(font, $"Font '{name}'");
             return font;
         }

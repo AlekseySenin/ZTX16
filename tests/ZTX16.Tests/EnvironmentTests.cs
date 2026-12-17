@@ -103,6 +103,9 @@ internal sealed class EnvironmentDriver : IDisposable
     private static readonly Lazy<byte[]> ProjectCartridge = new(() =>
         CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Project"), ProjectFixtures.CoreDirectory)));
 
+    private static readonly Lazy<byte[]> AiCartridge = new(() =>
+        CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Assistant"), ProjectFixtures.CoreDirectory)));
+
     private static readonly Lazy<byte[]> ConsoleCartridge = new(() =>
         CartridgeFile.Write(ProjectBuilder.Build(Path.Combine(CartridgeCompiler.RepositoryRoot, "apps", "Console"), ProjectFixtures.CoreDirectory)));
 
@@ -117,12 +120,13 @@ internal sealed class EnvironmentDriver : IDisposable
             Workspace.WriteText(EnvironmentSettings.Path, settings);
         }
 
-        Environment = new AppEnvironment(Workspace, new Tools(), ["code", "console", "font", "graphics", "help", "level", "project", "settings", "sound"],
-            name => Load(name == "project" ? ProjectCartridge.Value : name == "settings" ? SettingsCartridge.Value : name == "code" ? CodeCartridge.Value : name == "graphics" ? GraphicsCartridge.Value : name == "help" ? HelpCartridge.Value : name == "sound" ? SoundCartridge.Value : name == "font" ? FontCartridge.Value : name == "level" ? LevelCartridge.Value : ConsoleCartridge.Value),
+        Environment = new AppEnvironment(Workspace, new Tools(), ["ai", "code", "console", "font", "graphics", "help", "level", "project", "settings", "sound"],
+            name => Load(name == "ai" ? AiCartridge.Value : name == "project" ? ProjectCartridge.Value : name == "settings" ? SettingsCartridge.Value : name == "code" ? CodeCartridge.Value : name == "graphics" ? GraphicsCartridge.Value : name == "help" ? HelpCartridge.Value : name == "sound" ? SoundCartridge.Value : name == "font" ? FontCartridge.Value : name == "level" ? LevelCartridge.Value : ConsoleCartridge.Value),
             path => Load(File.ReadAllBytes(path)), 48000);
         Environment.Dialogs = Dialogs;
         Environment.Microphone = Microphone;
         Environment.CodeAnalysis = new TestCodeAnalysis();
+        Environment.Assistant = Assistant;
         Environment.Start();
     }
 
@@ -227,6 +231,51 @@ internal sealed class EnvironmentDriver : IDisposable
         {
             CodeCompletionResult r = CodeIntelligence.Complete(projectDirectory, file, text, line, column, ProjectFixtures.CoreDirectory);
             return new CodeCompletionInfo(r.StartColumn, r.Items.Select(i => new CodeCompletionEntry(i.Label, (int)i.Kind, i.Detail)).ToList());
+        }
+    }
+
+    /// <summary>An assistant that records the prompts and answers what a test queues.</summary>
+    public FakeAssistant Assistant { get; } = new();
+
+    public sealed class FakeAssistant : IAssistant
+    {
+        private readonly List<AssistantEvent> _events = [];
+
+        public List<(string Prompt, string Folder)> Prompts { get; } = [];
+
+        public bool Busy { get; set; }
+
+        public int Resets { get; private set; }
+
+        public string Check() => "";
+
+        public string Send(string prompt, string workingDirectory)
+        {
+            Prompts.Add((prompt, workingDirectory));
+            Busy = true;
+            return "";
+        }
+
+        /// <summary>Queues the answer of the running turn and ends it.</summary>
+        public void Answer(params AssistantEvent[] events)
+        {
+            _events.AddRange(events);
+            Busy = false;
+        }
+
+        public IReadOnlyList<AssistantEvent> Drain()
+        {
+            var drained = _events.ToList();
+            _events.Clear();
+            return drained;
+        }
+
+        public void Stop() => Busy = false;
+
+        public void Reset()
+        {
+            Resets++;
+            Busy = false;
         }
     }
 
@@ -491,6 +540,7 @@ public class CodeEditorTests
         Assert.Equal("/Mine", parsed.DefaultProject);
         Assert.Equal(384, EnvironmentSettings.Parse("screen=400x300\norder=help\n").ScreenWidth);   // not offered: defaults
         Assert.Equal(EnvironmentSettings.DefaultOrder, EnvironmentSettings.Parse("order=help\n").Order);
+        Assert.Equal("ai", parsed.AppOnKey(10));                              // an order saved before the AI app gets it at the end
 
         // The editors run at the settings' screen size; a choice waits for APPLY, which resizes them at once.
         using var env = new EnvironmentDriver("screen=480x320\n");
@@ -532,7 +582,7 @@ public class CodeEditorTests
         Assert.True(env.Environment.SwitchTo("settings"));
         env.Environment.AfterTick();
         env.Tick(2);
-        int tpsTop = 256 - 11 - 14 - 42 - 110 - 28;
+        int tpsTop = 256 - 11 - 14 - 42 - 120 - 28;
         env.Click(10 + (5 * 27) + 2, tpsTop - 9);       // 120
         env.Tick();
         Assert.Equal(30, env.Active.Session.Machine.TickRate);                // waits for APPLY
@@ -603,11 +653,13 @@ public class CodeEditorTests
     public void TheAppBarHasOneButtonPerFunctionKey()
     {
         string[] order = EnvironmentSettings.DefaultOrder;
-        Assert.Equal(9, order.Length);
+        Assert.Equal(10, order.Length);
         Assert.Equal("help", ZTX16.Platform.Authoring.AppBar.HitTest(order, 5, 5));
         (int x, int w) = ZTX16.Platform.Authoring.AppBar.Button(order, 8);
         Assert.Equal("settings", ZTX16.Platform.Authoring.AppBar.HitTest(order, x + 1, 5));
-        Assert.True(x + w <= 384);                     // all nine fit the narrowest editor screen
+        (x, w) =ZTX16.Platform.Authoring.AppBar.Button(order, 9);
+        Assert.Equal("ai", ZTX16.Platform.Authoring.AppBar.HitTest(order, x + 1, 5));
+        Assert.True(x + w < ZTX16.Platform.Authoring.AppBar.NewWindowButton(384).X);    // all ten and the + fit the narrowest editor screen
         Assert.Null(ZTX16.Platform.Authoring.AppBar.HitTest(order, 5, ZTX16.Platform.Authoring.AppBar.Height));
         var argb = new uint[384 * ZTX16.Platform.Authoring.AppBar.Height];
         ZTX16.Platform.Authoring.AppBar.Draw(argb, 384, order, "code", n => true, -1, -1);

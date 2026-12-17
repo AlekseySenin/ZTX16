@@ -22,7 +22,7 @@ a hand-written OpenGL pipeline. This fulfils "SDL3/host presentation → OpenGL"
 scaling and letterboxing use `SDL_LOGICAL_PRESENTATION_INTEGER_SCALE`, with nearest-neighbour texture
 sampling. A custom OpenGL path can replace it later without changing platform code. (`SdlHost`)
 
-Host hotkeys F11 (fullscreen), F10 (cycle window scale 1–4×) and Ctrl+F1 (ticks-per-second counter) are taken by
+Host hotkeys F11 (fullscreen), F10 (cycle window scale 1–4×; Ctrl+F10 in the environment, where F10 is the AI app) and Ctrl+F1 (ticks-per-second counter) are taken by
 the host and are not forwarded to the session.
 
 ### Graphics

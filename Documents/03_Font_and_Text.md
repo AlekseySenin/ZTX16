@@ -51,7 +51,22 @@ So the same text can be drawn with different fonts, and changing a font's mappin
 Unicode normalization, combining marks and grapheme clusters are not specified (section 8). There is no text-shaping
 system.
 
-### 2.4 Input is a separate system
+### 2.4 Fallback fonts: one font per alphabet
+
+128 custom slots hold one alphabet (the Ukrainian one needs 67), not several. A font may therefore name a **fallback**
+font: a character it does not map is looked up there, then in that font's fallback, and so on (at most 8 fonts; a loop
+ends the chain). The glyph is drawn from the font that maps it, with that font's own glyph size, tilemap and advance;
+the line height is the first font's.
+
+```
+latin (ASCII)  ->  cyrillic (А…Я, а…я, Ґ Є І Ї, №)  ->  kana (あ…, ア…)  ->  ...
+```
+
+Adding an alphabet is adding one font at the end of a chain; the fonts before it do not change. The AI app (F10)
+draws its chat with such a chain (`apps/Assistant/fonts`: `latin` → `cyrillic`). A fallback that names a font the
+cartridge does not have is ignored.
+
+### 2.5 Input is a separate system
 
 - The Input System decides which character a key or input method produces.
 - The Font decides which glyph draws a Unicode character.
@@ -61,9 +76,9 @@ A keyboard layout may produce a Cyrillic letter; the font then looks that letter
 behaviour does not belong in the Font: it is a separate Layout resource of the Input System (`07_Input.md`). The Font
 Editor only offers a menu that writes the layout file named after the font.
 
-### 2.5 Missing glyphs
+### 2.6 Missing glyphs
 
-The policy for a character the font does not map is **open** (section 8).
+The policy for a character no font of the chain maps is **open** (section 8).
 
 Interim behaviour, kept from before the mapping existed: the renderer draws the font's `?` glyph. It is one constant in
 the renderer (`TextRenderer.MissingSlot`), so a decided policy changes only that place. The Font Editor's preview marks
@@ -78,6 +93,7 @@ A Font contains:
 - Line Height in pixels;
 - for each of the 256 slots: the tile of its glyph (or none) and its Advance X in pixels;
 - for each custom slot `128–255`: the Unicode character it draws (or none).
+- optionally, the name of its fallback font (section 2.4).
 
 Glyph bitmaps use the Tilemap model; there is no separate bitmap format. A glyph is the region of the Font's Tilemap,
 of the common Glyph size, whose lower-left tile is the slot's tile. Several slots may use the same glyph. Unused slots
@@ -102,13 +118,14 @@ of the glyph height. Baselines and advanced typography are outside the base mode
 }
 ```
 
+- `fallback` (optional): the name of the font that draws the characters this one does not map (section 2.4).
 - `ranges` place consecutive slots on the sheet, left to right from `tile`, wrapping to the next glyph row below.
 - `characters` set one slot: `char` (an ASCII character) or `code` (the slot number), then `tile`, `advance` and, for
   custom slots only, `unicode` (exactly one character, written as itself).
 - The build rejects: `unicode` on an ASCII slot, an ASCII character in `unicode`, one character on two slots, a glyph
   that does not fit the tilemap.
 - In a cartridge, the Unicode table follows the per-slot data. Font data built before the table existed still loads
-  (no custom slot is mapped).
+  (no custom slot is mapped). The fallback name comes last; older data has none.
 
 ## 4. Glyph colour
 
@@ -220,7 +237,7 @@ These are design questions for a later pass, not implementation tasks:
 
 ## 9. Non-goals
 
-- Keyboard layouts inside the font (a layout is a separate Input resource, see 2.4).
+- Keyboard layouts inside the font (a layout is a separate Input resource, see 2.5).
 - A universal extended character table for slots `128–255`.
 - Storing ordinary text as slot numbers.
 - Text shaping or a typography engine.

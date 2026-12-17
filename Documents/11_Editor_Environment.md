@@ -33,7 +33,7 @@ Typical editor shortcuts may launch Code, Graphics and Sound editors, but the ex
 
 ## App bar
 
-Above every system app the host shows a row of app buttons, HELP CONSOLE CODE GFX SOUND FONT LEVEL PROJ SYS (F1 … F9), with a + at the right end that opens another window:
+Above every system app the host shows a row of app buttons, HELP CMD CODE GFX SOUND FONT LEVEL PROJ SYS AI (F1 … F10), with a + at the right end that opens another window:
 the active app is lit with a dot under it, a click switches apps like the function key, apps that are not installed
 are dimmed. It is 12 pixels high and is not part of the app's screen (`AppBar` in the platform, drawn by the host
 with the built-in font); games started from the environment do not get it. The help app (F1) has FONT (standard /
@@ -61,13 +61,39 @@ The system settings app (`apps/Settings`, bar label SYS; its app id stays `setti
   (and the sound editor's piano) grow. APPLY resizes every running system app at once (their layers are cleared and
   redrawn); projects made with NEW get the size as `screen` in their `ztx16.project.json`. A project keeps its own
   size when it runs.
-- **Function keys**: which app is on F1 … F9 (UP / DOWN move an app); the app bar follows the same order.
+- **Function keys**: which app is on F1 … F10 (UP / DOWN move an app); the app bar follows the same order.
 - **Project opened at start**: the code editor opens its `code/Game.cs` (or first code file); the Font, Level and
   Sound editors start in it. PlatformerDemo is unpacked again only while it is the chosen project.
 - **Ticks per second of the tools**: 30, 50, 60 (default), 75, 90, 120 or 144 (`tps`); APPLY sets it for every
   running system app at once. A project's own rate is set in the project settings (F8).
 - **Text font of the code editor and help**: standard (4×7) or big (8×8); the FONT buttons of those apps change
   the same setting.
+
+An order saved before an app existed keeps its apps in place; the new apps go at the end (F10 for AI).
+
+## AI (F10)
+
+The AI app (`apps/Assistant`, cartridge `ai`, bar label AI) is a chat with Claude Code about the current project:
+
+- The host's `ClaudeCodeAssistant` (Platform `Authoring/Assistant.cs`) runs `claude -p --output-format stream-json`
+  once per prompt in the current project's folder (the workspace root when there is none), continuing the
+  conversation with `--resume <session>`. The prompt goes in on stdin (UTF-8). `--permission-mode acceptEdits`
+  lets the agent read and edit files inside that folder; Bash and PowerShell are not allowed. An appended system
+  prompt tells it about ZTX16 (the VM limits, the API) and asks for plain text in the user's language.
+- The executable is `claude` on the PATH, in `~/.local/bin` or npm's folder, or the copy inside the Claude Code
+  extension of VS Code / Cursor. Without one the app says how to install Claude Code. The account is Claude Code's
+  own sign-in.
+- Syscalls (system apps only): `assistant.check`, `send`, `poll` (events: T text, A action such as
+  "Edit code/Game.cs", E error, D done with the time), `busy`, `stop`, `reset`.
+- The text is made plain for the pixel fonts: typographic quotes, dashes, ellipses, bullets and arrows become ASCII,
+  Markdown `**` and backticks are dropped.
+- Screen: the chat (word-wrapped, the wheel or the bar on the right scrolls), a three-line prompt box (Enter sends,
+  Shift+Enter starts a new line, Ctrl+V pastes), SEND / STOP and NEW (a new chat).
+- The chat text uses a chain of fonts (see `03_Font_and_Text.md`, "Fallback fonts"): `latin` (ASCII) falls back to
+  `cyrillic` (the Ukrainian alphabet); another alphabet, such as kana, is one more font at the end of the chain.
+
+In the environment F10 opens this app; the window scale moved to Ctrl+F10 (plain F10 still changes it when a
+cartridge runs on its own).
 
 ## 2. Code Editor
 

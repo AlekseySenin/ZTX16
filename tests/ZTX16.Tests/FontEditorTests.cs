@@ -39,7 +39,7 @@ public class FontUnicodeTests
     {
         FontDefinition font = FontFormat.ParseJson(Json, "u.font");
         byte[] data = FontFormat.Encode(font);
-        byte[] old = data[..^(FontFormat.CustomSlots * 4)];
+        byte[] old = data[..^((FontFormat.CustomSlots * 4) + 2)];      // without the Unicode table and the (empty) fallback name
         FontDefinition decoded = FontFormat.Decode(old, "old");
         Assert.Equal(font.GlyphTiles, decoded.GlyphTiles);
         Assert.All(decoded.Unicode, point => Assert.Equal(0, point));

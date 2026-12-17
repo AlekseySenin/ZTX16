@@ -8,7 +8,7 @@ namespace ZTX16.Platform.Authoring;
 /// <list type="bullet">
 /// <item><c>screen</c>: one screen size for the system apps (Console and editors) and for new projects, one of
 /// <see cref="ScreenSizes"/>, e.g. <c>512x288</c>;</item>
-/// <item><c>order</c>: the system apps on F1 … F9, comma-separated;</item>
+/// <item><c>order</c>: the system apps on F1 … F10, comma-separated;</item>
 /// <item><c>defaultProject</c>: the project the code editor opens at start, e.g. <c>/PlatformerDemo</c>;</item>
 /// <item><c>bigFont</c>: 1 for the big (8×8) text font in the code editor and help, 0 for the standard one.</item>
 /// <item><c>tps</c>: ticks per second of the system apps, one of <see cref="TickRates"/>.</item>
@@ -21,7 +21,7 @@ public sealed class EnvironmentSettings
     public const string Path = "/.settings";
 
     /// <summary>The system apps in their default function-key order.</summary>
-    public static readonly string[] DefaultOrder = { "help", "console", "code", "graphics", "sound", "font", "level", "project", "settings" };
+    public static readonly string[] DefaultOrder = { "help", "console", "code", "graphics", "sound", "font", "level", "project", "settings", "ai" };
 
     /// <summary>
     /// The screen sizes offered: standard aspect ratios (4:3, 3:2, 16:10, 16:9, 2:1), each at least 384×256
@@ -79,9 +79,11 @@ public sealed class EnvironmentSettings
                     break;
                 case "order":
                     string[] apps = value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-                    if (apps.Length == DefaultOrder.Length && apps.All(a => DefaultOrder.Contains(a)) && apps.Distinct().Count() == apps.Length)
+                    // Known apps once each in the saved order, then the apps it does not name yet (added in a newer ZTX16).
+                    string[] known = apps.Where(a => DefaultOrder.Contains(a)).Distinct().ToArray();
+                    if (known.Length > 1)
                     {
-                        settings.Order = apps;
+                        settings.Order = [.. known, .. DefaultOrder.Where(a => !known.Contains(a))];
                     }
 
                     break;

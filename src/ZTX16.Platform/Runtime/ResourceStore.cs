@@ -220,6 +220,11 @@ public sealed class ResourceStore
         FontDefinition definition = FontFormat.Decode(data, name);
         var font = new Graphics.RuntimeFont(definition, Tilemap(definition.Tilemap));
         _fonts[name] = font;
+        if (definition.Fallback.Length > 0 && _data.ContainsKey((ResourceType.Font, definition.Fallback)))
+        {
+            font.Fallback = Font(definition.Fallback);     // cached first, so a loop in the chain ends here
+        }
+
         return font;
     }
 

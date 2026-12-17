@@ -16,7 +16,7 @@ namespace ZTX16.Host;
 /// uploaded to a streaming texture and shown with integer logical-presentation scaling
 /// and nearest sampling, which also produces the letterbox borders.
 /// Host hotkeys (not forwarded to the session): F11 toggles fullscreen, F10 cycles the
-/// window scale.
+/// window scale (Ctrl+F10 in the environment, where F10 opens the AI app).
 /// </remarks>
 internal sealed unsafe class SdlHost : IDisposable
 {
@@ -91,6 +91,7 @@ internal sealed unsafe class SdlHost : IDisposable
         environment.CodeAnalysis = new HostCodeAnalysis();
         environment.Dialogs = new SdlFileDialogs(_window);
         environment.Microphone = new SdlMicrophone();
+        environment.Assistant = new ClaudeCodeAssistant(ClaudeCodeAssistant.FindExecutable());
         environment.NewWindow = () => HostShell.StartInstance(environment.Workspace.Root);
         environment.AppFailed += (app, message) => Console.Error.WriteLine($"ZTX16: {app.Name} failed: {message}");
         environment.Start();
@@ -189,6 +190,7 @@ internal sealed unsafe class SdlHost : IDisposable
             }
         }
 
+        environment.Assistant?.Stop();
         environment.Shutdown();
         return 0;
     }
@@ -843,23 +845,22 @@ internal sealed unsafe class SdlHost : IDisposable
                 SDL_SetWindowFullscreen(_window, _fullscreen);
                 return true;
 
-            // F1 … F9 switch between the environment's apps (also out of a running cartridge), in the order of the
-            // settings (default: help, Console, code, graphics, sound, font, level, project, system settings); F12: Console.
+            // F1 … F10 switch between the environment's apps (also out of a running cartridge), in the order of the
+            // settings (default: help, Console, code, graphics, sound, font, level, project, system settings, AI); F12: Console.
             // Ctrl+F1 shows or hides the ticks-per-second counter.
             case SDL_Scancode.SDL_SCANCODE_F1 when (SDL_GetModState() & SDL_Keymod.SDL_KMOD_CTRL) != 0:
                 _showTps = !_showTps;
                 return true;
-            case SDL_Scancode.SDL_SCANCODE_F12 when _environment is not null:
-                return SwitchApp(AppEnvironment.ShellApp);
-            case >= SDL_Scancode.SDL_SCANCODE_F1 and <= SDL_Scancode.SDL_SCANCODE_F9 when _environment is not null:
-                _environment.ReloadSettings();
-                return _environment.Settings.AppOnKey((int)scancode - (int)SDL_Scancode.SDL_SCANCODE_F1 + 1) is { } app && SwitchApp(app);
-
-            case SDL_Scancode.SDL_SCANCODE_F10 when !_fullscreen:
-                SDL_RestoreWindow(_window);         // F10 leaves the maximized size for a fixed scale
+            case SDL_Scancode.SDL_SCANCODE_F10 when !_fullscreen && (_environment is null || (SDL_GetModState() & SDL_Keymod.SDL_KMOD_CTRL) != 0):
+                SDL_RestoreWindow(_window);         // F10 (Ctrl+F10 in the environment) leaves the maximized size for a fixed scale
                 _scale = _scale >= 4 ? 1 : _scale + 1;
                 SDL_SetWindowSize(_window, _width * _scale, _height * _scale);
                 return true;
+            case SDL_Scancode.SDL_SCANCODE_F12 when _environment is not null:
+                return SwitchApp(AppEnvironment.ShellApp);
+            case >= SDL_Scancode.SDL_SCANCODE_F1 and <= SDL_Scancode.SDL_SCANCODE_F10 when _environment is not null:
+                _environment.ReloadSettings();
+                return _environment.Settings.AppOnKey((int)scancode - (int)SDL_Scancode.SDL_SCANCODE_F1 + 1) is { } app && SwitchApp(app);
 
             default:
                 return false;

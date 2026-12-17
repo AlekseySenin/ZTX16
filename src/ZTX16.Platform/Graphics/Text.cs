@@ -5,6 +5,9 @@ namespace ZTX16.Platform.Graphics;
 /// <summary>A font ready for rendering: its definition plus the pixels of its tilemap.</summary>
 public sealed class RuntimeFont
 {
+    /// <summary>How many fonts a fallback chain may hold (a longer chain, or a loop, is cut there).</summary>
+    public const int MaxChain = 8;
+
     internal RuntimeFont(FontDefinition definition, byte[] tilemapPixels)
     {
         Definition = definition;
@@ -20,13 +23,35 @@ public sealed class RuntimeFont
     /// <summary>Line height in pixels.</summary>
     public int LineHeight => Definition.LineHeight;
 
+    /// <summary>The font that draws the characters this one does not map (its definition's <c>fallback</c>), or null.</summary>
+    public RuntimeFont? Fallback { get; internal set; }
+
     private Dictionary<int, int>? _slots;
 
     /// <summary>
-    /// The glyph slot that renders a Unicode code point: ASCII directly, other characters through the font's own
-    /// table of custom slots. A character the font does not map gets <see cref="TextRenderer.MissingSlot"/>.
+    /// The glyph slot that renders a Unicode code point and the font of the fallback chain it belongs to: ASCII in
+    /// this font, other characters in the first font of the chain whose custom slots map them. A character no font
+    /// maps gets <see cref="TextRenderer.MissingSlot"/> of this font.
     /// </summary>
-    internal int Slot(int codePoint)
+    internal int Resolve(int codePoint, out RuntimeFont owner)
+    {
+        RuntimeFont? font = this;
+        for (int depth = 0; font is not null && depth < MaxChain; depth++, font = font.Fallback)
+        {
+            int slot = font.OwnSlot(codePoint);
+            if (slot >= 0)
+            {
+                owner = font;
+                return slot;
+            }
+        }
+
+        owner = this;
+        return TextRenderer.MissingSlot;
+    }
+
+    // ASCII directly, other characters through the font's own table of custom slots; -1 when it does not map them.
+    private int OwnSlot(int codePoint)
     {
         if (codePoint is >= 0 and < FontFormat.FirstCustomSlot)
         {
@@ -47,7 +72,7 @@ public sealed class RuntimeFont
             _slots = slots;
         }
 
-        return _slots.TryGetValue(codePoint, out int slot) ? slot : TextRenderer.MissingSlot;
+        return _slots.TryGetValue(codePoint, out int slot) ? slot : -1;
     }
 
     /// <summary>The built-in system font: 8×8 monospaced glyphs for ASCII 32..126, line height 9.</summary>
@@ -81,10 +106,9 @@ internal static class TextRenderer
     {
         Palette.ValidateIndex(color, nameof(color));
         FontDefinition def = font.Definition;
-        int glyphWidth = def.GlyphWidth * TilemapFormat.TileSize, glyphHeight = def.GlyphHeight * TilemapFormat.TileSize;
         int top = maxHeight > 0 ? y + maxHeight - def.LineHeight : y;
 
-        Layout(font, text, maxWidth, wordWrap, (code, penX, line, currentColor) =>
+        Layout(font, text, maxWidth, wordWrap, (owner, code, penX, line, currentColor) =>
         {
             int lineY = top - (line * def.LineHeight);
             if (maxHeight > 0 && lineY < y)
@@ -92,10 +116,12 @@ internal static class TextRenderer
                 return false; // reached the bottom of the box
             }
 
-            int tile = def.GlyphTiles[code];
+            // The glyph comes from the font of the chain that maps the character, with that font's own size.
+            FontDefinition glyphs = owner.Definition;
+            int tile = glyphs.GlyphTiles[code];
             if (tile >= 0 && currentColor != Palette.Transparent)
             {
-                DrawGlyph(layer, font.TilemapPixels, tile, glyphWidth, glyphHeight, x + penX, lineY, currentColor);
+                DrawGlyph(layer, owner.TilemapPixels, tile, glyphs.GlyphWidth * TilemapFormat.TileSize, glyphs.GlyphHeight * TilemapFormat.TileSize, x + penX, lineY, currentColor);
             }
 
             return true;
@@ -106,9 +132,9 @@ internal static class TextRenderer
     public static int Measure(RuntimeFont font, string text)
     {
         int widest = 0;
-        Layout(font, text, Unbounded, wordWrap: false, (code, penX, _, _) =>
+        Layout(font, text, Unbounded, wordWrap: false, (owner, code, penX, _, _) =>
         {
-            widest = Math.Max(widest, penX + font.Definition.Advances[code]);
+            widest = Math.Max(widest, penX + owner.Definition.Advances[code]);
             return true;
         }, color: 1);
         return widest;
@@ -118,7 +144,7 @@ internal static class TextRenderer
     public static int CountLines(RuntimeFont font, string text, int maxWidth, bool wordWrap)
     {
         int lines = 0;
-        Layout(font, text, maxWidth, wordWrap, (_, _, line, _) =>
+        Layout(font, text, maxWidth, wordWrap, (_, _, _, line, _) =>
         {
             lines = Math.Max(lines, line + 1);
             return true;
@@ -127,12 +153,11 @@ internal static class TextRenderer
     }
 
     /// <summary>
-    /// Places every character; <paramref name="place"/> receives (code, pen x, line index, color) and returns
+    /// Places every character; <paramref name="place"/> receives (the font of the chain that draws the character, its slot there, pen x, line index, color) and returns
     /// false to stop.
     /// </summary>
-    private static void Layout(RuntimeFont font, string text, int maxWidth, bool wordWrap, Func<int, int, int, int, bool> place, int color)
+    private static void Layout(RuntimeFont font, string text, int maxWidth, bool wordWrap, Func<RuntimeFont, int, int, int, int, bool> place, int color)
     {
-        int[] advances = font.Definition.Advances;
         int penX = 0, line = 0;
         bool wrapped = false;
 
@@ -160,7 +185,8 @@ internal static class TextRenderer
             bool isSpace = c is ' ' or '\t';
             bool wordStart = i == 0 || text[i - 1] is ' ' or '\t' or '\n';
             int start = i;
-            int code = font.Slot(CodePoint(text, ref i));
+            int code = font.Resolve(CodePoint(text, ref i), out RuntimeFont owner);
+            int advance = owner.Definition.Advances[code];
 
             if (maxWidth > 0)
             {
@@ -180,7 +206,7 @@ internal static class TextRenderer
                     continue; // spaces at the start of a wrapped line are dropped
                 }
 
-                if (penX > 0 && penX + advances[code] > maxWidth)
+                if (penX > 0 && penX + advance > maxWidth)
                 {
                     line++;
                     penX = 0;
@@ -192,12 +218,12 @@ internal static class TextRenderer
                 }
             }
 
-            if (!place(code, penX, line, color))
+            if (!place(owner, code, penX, line, color))
             {
                 return;
             }
 
-            penX += advances[code];
+            penX += advance;
             if (penX > 0)
             {
                 wrapped = false;
@@ -207,7 +233,6 @@ internal static class TextRenderer
 
     private static int WordWidth(RuntimeFont font, string text, int start)
     {
-        int[] advances = font.Definition.Advances;
         int width = 0;
         for (int i = start; i < text.Length && text[i] is not (' ' or '\t' or '\n'); i++)
         {
@@ -217,7 +242,8 @@ internal static class TextRenderer
                 continue;
             }
 
-            width += advances[font.Slot(CodePoint(text, ref i))];
+            int code = font.Resolve(CodePoint(text, ref i), out RuntimeFont owner);
+            width += owner.Definition.Advances[code];
         }
 
         return width;

@@ -36,7 +36,7 @@ a built exe, the rules the work follows and where to look for what. What was don
 | `src/ZTX16.Cartridge` | project and cartridge formats (`ztx16.project.json`, `.ztx`, resources) |
 | `src/ZTX16.Toolchain` | `ztx16c`: Roslyn → IL → VM translation, project creation (`ProjectTools`, standard assets in `Template/`) |
 | `src/ZTX16.Host` | the SDL3 host (window, input, audio, app bar, file dialogs, the start splash: `SplashScreen` in Platform `Authoring/`, logo `Documents/images/ztx16-logo.png`), `Program.cs`, embedded apps and demo |
-| `apps/*` | the system apps, each an ordinary ZTX16 project: Help, Console, Code, Graphics, Sound, Font, Level, Project (F8), Settings (F9, system settings) |
+| `apps/*` | the system apps, each an ordinary ZTX16 project: Help, Console, Code, Graphics, Sound, Font, Level, Project (F8), Settings (F9, system settings), Assistant (F10, the AI chat with Claude Code) |
 | `samples/*` | sample projects; only `PlatformerDemo` ships (and is the default project) |
 | `tests/ZTX16.Tests` | xUnit tests; `EnvironmentDriver` (in `EnvironmentTests.cs`) runs the real apps headless |
 | `tools/publish.ps1` | single-file publish for win-x64 / linux-x64 |
