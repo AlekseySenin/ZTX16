@@ -1,2 +1,3 @@
 - [Distribution plan: browser PWA](distribution-plan-pwa.md) — no exe signing for now; the future way to run ZTX16 is a web host installable as a PWA
 - [Publish exe every version](publish-exe-every-version.md) — run tools/publish.ps1 after each change and say when the exe was built
+- [dist/ in git is temporary](dist-in-git-temporary.md) — commit dist/ only until the move to the new machine, then ignore it again

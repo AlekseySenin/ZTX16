@@ -17,7 +17,7 @@ update the copy when a memory file changes.
      (gives `dist/ZTX16/ZTX16.exe`; it fails if the exe is running, then ask the user to close it);
   4. also rebuild for Linux: `... tools/publish.ps1 -Runtime linux-x64`
      (gives `dist/ZTX16-linux-x64/` and `dist/ZTX16-linux-x64.tar.gz`);
-  5. commit `dist/` (the fresh builds are kept in git; about 190 MB per build in the history) and push;
+  5. commit `dist/` and push (temporary, until the move to the new machine; about 190 MB per build in the history);
   6. say in the reply that the builds were made and at what time ("exe зібрано о HH:MM").
   On branch `vm-cpp` also: `powershell -ExecutionPolicy Bypass -File tools/publish-android.ps1 -Store` (APK into
   `builds/`), and after changing `native/ztx16vm/` first `tools/build-native.ps1`.
