@@ -1,6 +1,6 @@
 # Session context (for continuing on another machine)
 
-Last updated: 2026-12-15. Branch: `editors`. Main branch: `main`.
+Last updated: 2026-12-24. Branch: `editors`. Main branch: `main` (since 2026-12-24 it has the C++ VM and Android work of `vm-cpp`).
 
 ## What ZTX16 is
 
